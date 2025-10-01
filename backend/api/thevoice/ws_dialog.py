@@ -11,6 +11,8 @@ import importlib
 import os
 import inspect  # 🔧 neu
 from typing import Callable
+import asyncio
+import threading
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -30,6 +32,7 @@ log = logging.getLogger("crownland.dialog")
 
 # einheitlicher ENV-Schalter
 TEXT_ONLY = os.getenv("TEXT_ONLY", "").strip().lower() in {"1", "true", "yes"}
+OPENAI_STREAM = os.getenv("OPENAI_STREAM", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _load_is_probe() -> Callable[[str], bool]:
@@ -78,6 +81,145 @@ async def _maybe_await(x):
     if inspect.isawaitable(x):
         return await x
     return x
+
+
+def _persona_prefix(name: str) -> str:
+    n = (name or "").strip().lower()
+    if n.startswith("sam"):
+        return "In the voice of a technologist:"
+    if n.startswith("anita"):
+        return "From the perspective of government & inclusion:"
+    if n.startswith("nora"):
+        return "As a journalist focused on evidence:"
+    if n in {"vancouver sun", "the vancouver sun", "the sun", "sun"}:
+        return "Editorial note:"
+    return "In a neutral, direct tone:"
+
+
+async def _stream_openai_text(ws: WebSocket, persona: str, context: str, question: str, *, temperature: float = 0.3) -> str:
+    """
+    Streams OpenAI chat completion deltas to the client via WS while accumulating
+    the final text. Uses a background thread to avoid blocking the event loop.
+    Returns the final concatenated text (may be empty on failure).
+    """
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return ""
+
+    try:
+        from openai import OpenAI  # type: ignore
+    except Exception:
+        return ""
+
+    client = OpenAI()
+
+    system_msg = _persona_prefix(persona)
+    if context:
+        user_content = f"{context}\n\nAnswer the user’s question directly:\n{question}"
+    else:
+        user_content = question
+
+    model = os.getenv("OPENAI_MODEL", os.getenv("OPENAI_MODEL_GPT4O", "gpt-4o"))
+
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue = asyncio.Queue()
+    done = threading.Event()
+    final_parts: list[str] = []
+
+    def producer():
+        try:
+            # Chat Completions streaming iterator (synchronous API)
+            stream = client.chat.completions.create(
+                model=model,
+                temperature=temperature,
+                max_tokens=600,
+                messages=[
+                    {"role": "system", "content": system_msg},
+                    {"role": "user", "content": user_content},
+                ],
+                stream=True,
+            )
+            for chunk in stream:
+                try:
+                    delta = getattr(chunk.choices[0], "delta", None)
+                    content = None
+                    if delta is None:
+                        # Fallback to dict-style
+                        choice0 = chunk.choices[0]
+                        if hasattr(choice0, "to_dict"):
+                            d = choice0.to_dict()
+                            content = (((d or {}).get("delta") or {}).get("content"))
+                    else:
+                        content = getattr(delta, "content", None)
+                    if content:
+                        if isinstance(content, str):
+                            text_piece = content
+                        elif isinstance(content, list):
+                            # content-parts API: concatenate text parts
+                            parts = []
+                            for it in content:
+                                try:
+                                    t = (it.get("text") if isinstance(it, dict) else getattr(it, "text", None))
+                                    if t:
+                                        parts.append(str(t))
+                                except Exception:
+                                    continue
+                            text_piece = "".join(parts)
+                        else:
+                            text_piece = str(content)
+                        if text_piece:
+                            final_parts.append(text_piece)
+                            loop.call_soon_threadsafe(queue.put_nowait, text_piece)
+                except Exception:
+                    # ignore malformed chunks
+                    continue
+        except Exception as e:
+            # Signal error as diagnostic (best-effort)
+            loop.call_soon_threadsafe(queue.put_nowait, json.dumps({
+                "__type": "diagnostic", "stage": "openai_stream", "level": "error", "detail": str(e)
+            }))
+        finally:
+            done.set()
+            loop.call_soon_threadsafe(queue.put_nowait, None)  # sentinel
+
+    threading.Thread(target=producer, daemon=True).start()
+
+    try:
+        await ws.send_json({"type": "text_stream_start", "persona": persona})
+    except Exception:
+        # If we cannot notify start, still drain to finish gracefully
+        pass
+
+    # Drain queue and forward deltas
+    while True:
+        piece = await queue.get()
+        if piece is None:
+            break
+        # If producer signaled diagnostic as JSON string, try to forward
+        try:
+            if isinstance(piece, str) and piece.startswith("{") and "__type" in piece:
+                obj = json.loads(piece)
+                await ws.send_json({
+                    "type": obj.get("__type", "diagnostic"),
+                    "stage": obj.get("stage", "openai_stream"),
+                    "level": obj.get("level", "warning"),
+                    "detail": obj.get("detail", "")
+                })
+                continue
+        except Exception:
+            pass
+        try:
+            await ws.send_json({"type": "text_stream_delta", "delta": piece})
+        except Exception:
+            # If client disconnected, just stop
+            break
+
+    try:
+        await ws.send_json({"type": "text_stream_end", "persona": persona})
+    except Exception:
+        pass
+
+    return "".join(final_parts).strip()
 
 
 @ws_router_dialog.websocket("/ws/dialog")
@@ -189,7 +331,16 @@ async def thevoice_dialog(ws: WebSocket):
 
         # Non-Sun: NLG + optional TTS
         try:
-            text_response = generate_response(filtered_text, persona, grounding=chunks)
+            if OPENAI_STREAM:
+                # Stream deltas to client while building the final text.
+                text_response = await _stream_openai_text(ws, persona, context_block, filtered_text, temperature=0.3)
+                if not text_response:
+                    # Fallback to non-streaming generation if stream failed/disabled
+                    from backend.core.response import generate_response as _gen
+                    text_response = _gen(filtered_text, persona, grounding=chunks)
+            else:
+                from backend.core.response import generate_response as _gen
+                text_response = _gen(filtered_text, persona, grounding=chunks)
         except Exception as gen_err:
             log.warning("[NLG] failing (%s) -> echo", gen_err)
             text_response = filtered_text
@@ -199,6 +350,7 @@ async def thevoice_dialog(ws: WebSocket):
 
         # Text-Only: Antwort als JSON-Objekt, nie nackter String
         if TEXT_ONLY:
+            # If streaming was enabled, we already sent deltas; still send final payload
             payload = {"type": "response_text", "persona": persona, "text": text_response}
             await ws.send_json(payload)
             await _maybe_await(log_turn(session_id=sid, input_text=filtered_text, persona=persona,

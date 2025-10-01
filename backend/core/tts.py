@@ -6,6 +6,8 @@ import os
 import json
 import logging
 from typing import AsyncGenerator, Optional, Dict
+import asyncio
+import threading
 
 import httpx
 
@@ -30,6 +32,9 @@ DEF_STABILITY        = float(os.getenv("ELEVEN_STABILITY", "0.40"))
 DEF_SIMILARITY       = float(os.getenv("ELEVEN_SIMILARITY", "0.80"))
 DEF_STYLE            = float(os.getenv("ELEVEN_STYLE", "0.00"))
 DEF_SPEAKER_BOOST    = os.getenv("ELEVEN_SPEAKER_BOOST", "true").strip().lower() in {"1","true","yes","on"}
+
+# Optional: prefer official SDK for streaming
+ELEVEN_USE_SDK = os.getenv("ELEVEN_USE_SDK", "").strip().lower() in {"1","true","yes","on"}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -114,6 +119,49 @@ async def astream_tts_for_persona(text: str, persona: Optional[str]) -> AsyncGen
         log.error("No ElevenLabs voice configured for persona=%r (ELEVEN_VOICE_* or ELEVEN_VOICE)", persona)
         return
 
+    # Preferred: official SDK (if opted-in and installed). Fallback: raw httpx stream
+    if ELEVEN_USE_SDK:
+        try:
+            from elevenlabs.client import ElevenLabs  # type: ignore
+        except Exception:
+            log.warning("ELEVEN_USE_SDK=true but 'elevenlabs' package not installed; falling back to httpx")
+        else:
+            try:
+                client = ElevenLabs(api_key=ELEVEN_API_KEY)
+                stream_iter = client.text_to_speech.stream(
+                    text=text,
+                    voice_id=voice_id,
+                    model_id=ELEVEN_MODEL,
+                    # SDK infers output format from headers/models; explicit settings via kwargs may differ by version
+                    # We keep server-side voice settings consistent:
+                    voice_settings=_voice_settings_for_persona(persona),
+                )
+
+                loop = asyncio.get_running_loop()
+                queue: asyncio.Queue = asyncio.Queue()
+
+                def producer():
+                    try:
+                        for part in stream_iter:
+                            if isinstance(part, (bytes, bytearray)) and part:
+                                loop.call_soon_threadsafe(queue.put_nowait, bytes(part))
+                    except Exception as e:
+                        log.exception("elevenlabs SDK stream failed: %s", e)
+                    finally:
+                        loop.call_soon_threadsafe(queue.put_nowait, None)
+
+                threading.Thread(target=producer, daemon=True).start()
+
+                while True:
+                    chunk = await queue.get()
+                    if chunk is None:
+                        break
+                    yield chunk
+                return
+            except Exception as e:
+                log.exception("astream via SDK failed, falling back: %s", e)
+
+    # Fallback: direct HTTP chunked stream
     url = f"{ELEVEN_API_BASE}/v1/text-to-speech/{voice_id}/stream"
     headers = {
         "xi-api-key": ELEVEN_API_KEY,
@@ -134,9 +182,15 @@ async def astream_tts_for_persona(text: str, persona: Optional[str]) -> AsyncGen
             async with client.stream("POST", url, headers=headers, json=payload) as resp:
                 if resp.status_code != 200:
                     body = await resp.aread()
-                    log.error("ElevenLabs STREAM %s (voice=%s, model=%s, fmt=%s, lat=%s) body=%r",
-                              resp.status_code, voice_id, ELEVEN_MODEL, ELEVEN_OUTPUT_FORMAT, ELEVEN_OPT_LAT,
-                              body[:600])
+                    log.error(
+                        "ElevenLabs STREAM %s (voice=%s, model=%s, fmt=%s, lat=%s) body=%r",
+                        resp.status_code,
+                        voice_id,
+                        ELEVEN_MODEL,
+                        ELEVEN_OUTPUT_FORMAT,
+                        ELEVEN_OPT_LAT,
+                        body[:600],
+                    )
                     return
                 async for chunk in resp.aiter_bytes():
                     if chunk:
