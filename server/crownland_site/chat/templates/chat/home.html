@@ -16,11 +16,11 @@
         </svg>
       </div>
       <h1 class="text-5xl md:text-6xl font-black tracking-tight header-glow">The Voice</h1>
-      <p class="mt-4 text-lg md:text-xl text-gray-300">Crownland AIs strukturierter, sprachbasierter Assistent.</p>
+      <p class="mt-4 text-lg md:text-xl text-gray-300">Crownland AI’s structured, voice-first assistant.</p>
       <div class="onboarding mt-12 mb-8">
-        <div class="onboard-step"><span>1</span> {% trans "Drücken Sie Start, um zu verbinden." %}</div>
-        <div class="onboard-step"><span>2</span> {% trans "Wählen Sie eine Persona für Ton und Kontext." %}</div>
-        <div class="onboard-step"><span>3</span> {% trans "Stellen Sie Ihre Frage per Mikrofon oder Tastatur." %}</div>
+        <div class="onboard-step"><span>1</span> {% trans "Press Start to connect." %}</div>
+        <div class="onboard-step"><span>2</span> {% trans "Choose a persona for tone and context." %}</div>
+        <div class="onboard-step"><span>3</span> {% trans "Ask by microphone or keyboard." %}</div>
       </div>
       <button id="start-button" class="btn btn-primary btn-large">{% trans "Start" %}</button>
     </div>
@@ -28,24 +28,24 @@
 
   <section id="persona-screen" class="voice-view">
     <div class="view-content">
-      <h2 class="text-4xl font-bold text-center">{% trans "Wählen Sie eine Persona" %}</h2>
-      <p class="text-gray-400 text-center mt-2 mb-12">Die Persona bestimmt den Antwortstil und den Fokus der KI.</p>
+      <h2 class="text-4xl font-bold text-center">{% trans "Choose a Persona" %}</h2>
+      <p class="text-gray-400 text-center mt-2 mb-12">The persona sets the AI’s tone and focus.</p>
       <div id="persona-controls" class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <button class="persona-card persona-btn" data-persona="altman">
           <h3 class="font-bold text-xl">{% trans "Technologist" %}</h3>
-          <p class="text-gray-400">Pragmatisch, zukunftsorientiert, systemisches Denken.</p>
+          <p class="text-gray-400">Pragmatic, future‑oriented, systems thinking.</p>
         </button>
         <button class="persona-card persona-btn" data-persona="anand">
           <h3 class="font-bold text-xl">{% trans "Government" %}</h3>
-          <p class="text-gray-400">Verantwortungsbewusst, inklusiv, richtlinienorientiert.</p>
+          <p class="text-gray-400">Responsible, inclusive, policy‑oriented.</p>
         </button>
         <button class="persona-card persona-btn" data-persona="young">
           <h3 class="font-bold text-xl">{% trans "Journalist" %}</h3>
-          <p class="text-gray-400">Prüfende Fragen und evidenzbasierte Einwände.</p>
+          <p class="text-gray-400">Probing questions and evidence‑based challenges.</p>
         </button>
         <button class="persona-card persona-btn" data-persona="sun">
           <h3 class="font-bold text-xl">{% trans "Editorial" %}</h3>
-          <p class="text-gray-400">Erstellt einen strukturierten Artikel zum Lesen und Teilen.</p>
+          <p class="text-gray-400">Writes a structured article for reading and sharing.</p>
         </button>
       </div>
     </div>
@@ -56,19 +56,26 @@
       <header id="interaction-header" class="interaction-header">
         <button id="back-to-persona" class="btn btn-secondary back-button">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-          <span>{% trans "Zurück" %}</span>
+          <span>{% trans "Back" %}</span>
         </button>
         <div id="active-persona-display" class="active-persona-display"></div>
         <span id="status-badge" class="status-badge">{% trans "Offline" %}</span>
       </header>
       <main id="output-container" class="output-container">
         <div id="suggestions" class="suggestions">
-            <h3 class="suggestions-title">{% trans "Versuchen Sie es mit einer dieser Fragen:" %}</h3>
+            <h3 class="suggestions-title">{% trans "Try one of these questions:" %}</h3>
             <div class="suggestions-grid">
               <button class="suggestion">{% trans "What are your data sources?" %}</button>
               <button class="suggestion">{% trans "Explain your safety and audit model." %}</button>
               <button class="suggestion">{% trans "How would you brief a minister on AI risk?" %}</button>
             </div>
+        </div>
+        <div id="live-text" class="live-text hidden" aria-hidden="true"></div>
+        <!-- Sun-style speaking visualizer -->
+        <div id="speaking-sun" class="speaking-sun hidden" aria-live="polite" aria-label="{% trans 'Speaking…' %}">
+          <div class="sun-core"></div>
+          <div class="sun-ring ring1" aria-hidden="true"></div>
+          <div class="sun-ring ring2" aria-hidden="true"></div>
         </div>
         <div id="sun-output" class="hidden">
             <div id="article-status" class="hidden">{% trans "Writing…" %}</div>
@@ -86,7 +93,7 @@
       <div id="progress" class="progress hidden"><div class="bar"></div></div>
       <footer id="ask-ui" class="input-area">
         <form id="typed-form" class="typed-form">
-          <input id="typed-input" type="text" placeholder="{% trans 'Stellen Sie eine Frage oder drücken Sie das Mikrofon…' %}" aria-label="{% trans 'Type your question' %}">
+          <input id="typed-input" type="text" placeholder="{% trans 'Type a question or use the mic…' %}" aria-label="{% trans 'Type your question' %}">
           <button id="typed-send" class="btn btn-secondary" type="submit">{% trans "Send" %}</button>
         </form>
         <button id="askBtn" class="btn btn-primary record-button" type="button" title="Ask with your voice">

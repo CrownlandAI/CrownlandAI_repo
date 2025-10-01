@@ -24,6 +24,13 @@ body {
   color: var(--fg-bright);
 }
 
+/* === HEADER / NAV === */
+.site-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; padding: .75rem 1.25rem; background: linear-gradient(180deg, rgba(11,16,27,0.95), rgba(11,16,27,0.75)); border-bottom: 1px solid var(--border-color); backdrop-filter: blur(6px); }
+.site-logo { display: inline-flex; align-items: center; gap: .5rem; color: var(--fg-bright); text-decoration: none; font-weight: 800; letter-spacing: .2px; }
+.site-logo .logo-mark { color: var(--cyan); }
+.site-nav a { color: var(--fg-medium); text-decoration: none; margin-left: 1rem; padding: .35rem .5rem; border-radius: .375rem; border: 1px solid transparent; transition: color .2s ease, border-color .2s ease, background .2s ease; }
+.site-nav a:hover { color: var(--fg-bright); border-color: var(--border-color); background: var(--bg-light); }
+
 body::before {
   content: '';
   position: fixed;
@@ -60,6 +67,10 @@ body::before {
 .text-gray-400 { color: var(--fg-dark); }
 .header-glow { text-shadow: 0 0 10px var(--glow-color-1), 0 0 20px var(--glow-color-2); }
 .section-divider { height: 1px; background: linear-gradient(90deg, transparent, rgba(0, 255, 255, 0.2), transparent); margin: 5rem 0; }
+
+/* Anchor offset for sticky header */
+#start-screen, #persona-screen, #interaction-screen,
+#about, #careers, #contact { scroll-margin-top: 72px; }
 
 /* Responsive utilities for Tailwind-like classes */
 @media (min-width: 768px){
@@ -145,3 +156,79 @@ body::before {
 .notice.error { background:#7f1d1d; color:#fee2e2 }
 
 .static-content { padding-top: 5rem; }
+
+/* --- Live Text Stream (OpenAI) --- */
+.live-text {
+  white-space: pre-wrap;
+  background: var(--bg-light);
+  border: 1px solid var(--border-color);
+  border-radius: .5rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: var(--fg-medium);
+}
+
+/* --- Speaking Visualizer — Sun Style --- */
+.speaking-sun {
+  --speak: 0; /* JS updates 0..1 based on audio energy */
+  position: relative;
+  width: clamp(220px, 32vw, 360px);
+  aspect-ratio: 1;
+  margin: 6vh auto 1.5rem;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 0 24px rgba(0, 191, 255, .35));
+}
+.speaking-sun .sun-core {
+  position: relative;
+  width: 64%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0,205,255,.95), rgba(0,120,255,.55) 60%, rgba(0,205,255,.18) 100%);
+  box-shadow:
+    0 0 calc(18px + 40px * var(--speak)) rgba(0, 180, 255, .55),
+    inset 0 0 calc(8px + 18px * var(--speak)) rgba(0, 255, 255, .7);
+  animation: sun-rotate 16s linear infinite;
+}
+.speaking-sun .sun-core::before,
+.speaking-sun .sun-core::after {
+  content: '';
+  position: absolute;
+  inset: -8%;
+  border-radius: 50%;
+  background:
+    conic-gradient(from 0deg,
+      rgba(0,255,255,0) 0 55deg,
+      rgba(56,205,255,.45) 70deg,
+      rgba(0,255,255,0) 110deg,
+      rgba(0,255,255,0) 180deg,
+      rgba(56,205,255,.35) 205deg,
+      rgba(0,255,255,0) 250deg,
+      rgba(0,255,255,0) 360deg);
+  mix-blend-mode: screen;
+  filter: blur(2px);
+  opacity: calc(.15 + .45 * var(--speak));
+}
+.speaking-sun .sun-core::before { animation: corona 9s linear infinite; }
+.speaking-sun .sun-core::after  { animation: corona 6s linear infinite reverse; opacity: calc(.10 + .40 * var(--speak)); }
+
+.speaking-sun .sun-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 195, 255, .22);
+  transform: scale(calc(1 + var(--speak) * .22));
+  opacity: calc(.35 + .40 * var(--speak));
+  animation: sun-pulse 1.9s ease-out infinite;
+}
+.speaking-sun .sun-ring.ring2 { border-color: rgba(0, 225, 255, .18); animation-delay: .95s; }
+
+@keyframes sun-pulse {
+  0%   { transform: scale(1); opacity: .28; }
+  50%  { transform: scale(calc(1.10 + var(--speak) * .28)); opacity: calc(.35 + .35 * var(--speak)); }
+  100% { transform: scale(1); opacity: .22; }
+}
+@keyframes sun-rotate { 0% { transform: rotate(0deg) } 100% { transform: rotate(360deg) } }
+@keyframes corona { to { transform: rotate(360deg) } }

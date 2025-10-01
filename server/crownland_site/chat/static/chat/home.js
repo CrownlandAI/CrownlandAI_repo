@@ -27,6 +27,7 @@
   let askUI, askBtn, askBtnText, micIcon;
   let typedForm, typedInput, suggestionsBox, statusBadge, progressEl;
   let sunOutput, sunHeadline, sunSubheadline, sunBody, sunHistoryList, articleStatus;
+  let liveTextEl, speakingSunEl;
   let sunHistory = [];
 
   document.addEventListener('DOMContentLoaded', initUI);
@@ -63,6 +64,8 @@
     sunBody           = $('#sun-body');
     sunHistoryList    = $('#sun-history-list');
     articleStatus     = $('#article-status');
+    liveTextEl        = $('#live-text');
+    speakingSunEl     = $('#speaking-sun');
 
     // Wire up events
     if (startBtn) startBtn.addEventListener('click', onStartClicked);
@@ -99,10 +102,11 @@
             currentPersona = p;
             if (askBtn) askBtn.disabled = false;
             if (typedInput) try { typedInput.disabled = false; } catch {}
-            const isSun = p === 'sun';
-            if (sunOutput) sunOutput.classList.toggle('hidden', !isSun);
-            if (suggestionsBox) suggestionsBox.classList.toggle('hidden', isSun);
-            if (isSun) stopAudioPlayback();
+          const isSun = p === 'sun';
+          if (sunOutput) sunOutput.classList.toggle('hidden', !isSun);
+          if (suggestionsBox) suggestionsBox.classList.toggle('hidden', isSun);
+          if (liveTextEl) liveTextEl.classList.add('hidden');
+          if (isSun) stopAudioPlayback();
           } catch (e) {
             console.warn('[Persona] ACK failed', e);
             showPersonaScreen();
@@ -121,10 +125,12 @@
   }
   function showPersonaScreen() { stopAudioPlayback(); showView(personaScreen); }
   function showInteractionScreen() { showView(interactionScreen); }
+  const PERSONA_LABELS = { altman: 'Technologist', anand: 'Government', young: 'Journalist', sun: 'Editorial' };
   function updateActivePersonaDisplay(persona) {
     if (!activePersonaDisplay) return;
-    const personaName = persona.charAt(0).toUpperCase() + persona.slice(1);
-    activePersonaDisplay.textContent = `Persona: ${personaName}`;
+    const key = (persona||'').toLowerCase();
+    const label = PERSONA_LABELS[key] || (key.charAt(0).toUpperCase() + key.slice(1));
+    activePersonaDisplay.textContent = `Persona: ${label}`;
   }
 
   // WS: Dialog
@@ -151,7 +157,10 @@
     if (typeof ev.data === 'string'){
       const msg = safeParse(ev.data);
       if (msg?.type === 'ready' && msg?.sid){ SID = msg.sid; setStatus('ready'); return; }
-      if (msg?.type === 'interrupt'){ stopAudioPlayback(); showArticleStatus(true); return; }
+      if (msg?.type === 'interrupt'){ stopAudioPlayback(); setSpeaking(false); showArticleStatus(true); if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); } return; }
+      if (msg?.type === 'text_stream_start'){ if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); } setLoading(true); return; }
+      if (msg?.type === 'text_stream_delta'){ /* intentionally hidden: no text UI */ return; }
+      if (msg?.type === 'text_stream_end'){ setLoading(false); return; }
       if (msg?.type === 'sun_progress') { showArticleStatus(true); setLoading(true); return; }
       if (msg?.type === 'sun_article' || (msg && msg.headline && msg.body)){
         setLoading(false);
@@ -169,8 +178,11 @@
         return;
       }
       if (msg?.type === 'audio_stream_start'){
+        if (liveTextEl){ liveTextEl.classList.add('hidden'); }
+        setLoading(false); // stop progress when speaking starts
+        setSpeaking(true);
         streamCodec  = (msg.codec && typeof msg.codec === 'string') ? msg.codec : DEFAULT_AUDIO_MIME;
-        streamActive = true; streamChunks = []; return; // keep loading until audio plays
+        streamActive = true; streamChunks = []; return;
       }
       if (msg?.type === 'audio_stream_end'){
         try {
@@ -294,6 +306,13 @@
   }
 
   // Audio playback helpers
+  // audio analysis state for sun visualizer
+  let audioCtx = null;
+  let analyser = null;
+  let mediaElSource = null;
+  let analyserData = null;
+  let vizRAF = null;
+
   function playBytes(buffer, mime){
     try {
       stopAudioPlayback();
@@ -301,6 +320,11 @@
       const url  = URL.createObjectURL(blob);
       const audio = new Audio(url);
       currentAudio = audio;
+      // speaking indicator tied to real playback state
+      audio.addEventListener('playing', () => { setSpeaking(true); startSunAnalyzer(audio); });
+      audio.addEventListener('ended',   () => { setSpeaking(false); stopSunAnalyzer(); });
+      audio.addEventListener('pause',   () => { setSpeaking(false); stopSunAnalyzer(); });
+      audio.addEventListener('error',   () => { setSpeaking(false); stopSunAnalyzer(); });
       const p = audio.play();
       if (p && typeof p.then === 'function') {
         p.then(() => setLoading(false)).catch(() => setLoading(false)).finally(() => { try { URL.revokeObjectURL(url); } catch {} });
@@ -310,7 +334,62 @@
       }
     } catch (e) { console.error('[AUDIO] play failed:', e); }
   }
-  function stopAudioPlayback(){ try{ if (currentAudio){ try { currentAudio.pause(); } catch {} try { currentAudio.src = ''; } catch {} currentAudio = null; } }catch(e){ console.warn('[UI] Audio stop failed:', e); } }
+  function stopAudioPlayback(){ try{ if (currentAudio){ try { currentAudio.pause(); } catch {} try { currentAudio.src = ''; } catch {} currentAudio = null; } setSpeaking(false); stopSunAnalyzer(); }catch(e){ console.warn('[UI] Audio stop failed:', e); } }
+
+  function startSunAnalyzer(audio){
+    try {
+      if (!speakingSunEl) return;
+      if (!(window.AudioContext || window.webkitAudioContext)) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      // resume context on user gesture if needed
+      if (typeof audioCtx.resume === 'function') audioCtx.resume().catch(()=>{});
+
+      mediaElSource = audioCtx.createMediaElementSource(audio);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.7;
+      mediaElSource.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      analyserData = new Uint8Array(analyser.fftSize);
+
+      // drive CSS var --speak with RMS
+      const tick = () => {
+        try {
+          if (!analyser) return;
+          analyser.getByteTimeDomainData(analyserData);
+          let sum = 0;
+          for (let i = 0; i < analyserData.length; i++){
+            const v = (analyserData[i] - 128) / 128;
+            sum += v*v;
+          }
+          const rms = Math.sqrt(sum / analyserData.length);
+          // map to 0..1 with gentle curve
+          let level = Math.max(0, (rms - 0.015) / 0.20);
+          if (level > 1) level = 1;
+          if (speakingSunEl) speakingSunEl.style.setProperty('--speak', level.toFixed(3));
+        } finally {
+          vizRAF = requestAnimationFrame(tick);
+        }
+      };
+      if (vizRAF) cancelAnimationFrame(vizRAF);
+      vizRAF = requestAnimationFrame(tick);
+    } catch (e) {
+      console.warn('[SUN] analyzer init failed', e);
+    }
+  }
+
+  function stopSunAnalyzer(){
+    try {
+      if (vizRAF) cancelAnimationFrame(vizRAF);
+      vizRAF = null;
+      if (speakingSunEl) speakingSunEl.style.setProperty('--speak', '0');
+      // let GC clean nodes; closing audioCtx could break future playbacks, so keep it.
+      try { if (mediaElSource) mediaElSource.disconnect(); } catch {}
+      try { if (analyser) analyser.disconnect(); } catch {}
+      mediaElSource = null;
+      analyser = null; analyserData = null;
+    } catch {}
+  }
 
   // Silence detector
   function startSilenceDetector(stream, mediaRecorder){
@@ -386,6 +465,13 @@
     }
   }
 
+  function setSpeaking(on){
+    try {
+      if (speakingSunEl) speakingSunEl.classList.toggle('hidden', !on);
+      if (!on && speakingSunEl) speakingSunEl.style.setProperty('--speak', '0');
+    } catch {}
+  }
+
   // Suggestions: click to send question
   document.addEventListener('click', (e) => {
     const el = e.target.closest('.suggestion');
@@ -399,4 +485,3 @@
     }
   });
 })();
-
