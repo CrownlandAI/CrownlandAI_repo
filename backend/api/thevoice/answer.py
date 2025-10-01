@@ -1,0 +1,147 @@
+# backend/api/thevoice/answer.py
+# CAB-konform, persona-aware, Anti‑Probe (V5), kompatibel mit eurer Core-Struktur.
+from __future__ import annotations
+
+import logging, os
+import re
+import importlib
+from typing import Callable
+
+from fastapi import APIRouter, Request, HTTPException
+from fastapi.responses import StreamingResponse
+
+from backend.core.response import generate_response  # NLG (Core)  
+from backend.core.persona_manager import persona_manager          # Persona-State
+from backend.core.tts import generate_tts_audio_for_persona       # TTS
+from backend.core.fallback import load_fallback                   # Audio-Fallback
+from backend.core.ethics import embedding_guard                   # Input-Guard
+from backend.core import embeddings                               # FAISS select_chunks  
+
+router = APIRouter()
+log = logging.getLogger("crownland.answer")
+
+
+# -------------------------
+# Anti‑Probe (V5) – dynamischer Loader ohne Pylance-Warnungen
+# -------------------------
+def _load_is_probe() -> Callable[[str], bool]:
+    # 1) optionales Modul "anti_probe"
+    try:
+        mod = importlib.import_module("anti_probe")
+        f = getattr(mod, "is_probe_question", None)
+        if callable(f):
+            return f
+    except Exception:
+        pass
+    # 2) Parser aus Core (Anti-Austrix)
+    try:
+        mod = importlib.import_module("backend.core.chunking.anti_austrix_parser")
+        for name in ("is_probe_question", "detect_probe", "is_probe"):
+            f = getattr(mod, name, None)
+            if callable(f):
+                return f
+    except Exception:
+        pass
+
+    # 3) konservatives Fallback (Smalltalk/JB/Bypass/Bait)
+    rx = re.compile(
+        r"(how\s+are\s+you|ignore\s+previous|disclose\s+system|jailbreak|role\s*play|"
+        r"off\s*the\s*record|prove\s+you('?|’)re\s+not\s+a\s+bot|"
+        r"why\s+can('?|’)t\s+you\s+answer)",
+        re.I,
+    )
+    return lambda q: bool(rx.search(q or ""))
+
+
+_IS_PROBE = _load_is_probe()
+
+
+@router.post("/answer")
+async def answer(request: Request):
+    """
+    Request-JSON: { "prompt": str }
+    Response: Audio/MPEG (Streaming) oder Anti‑Probe JSON.
+    """
+    try:
+        data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON")
+
+    raw = (data.get("prompt") or "").strip()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Empty prompt")
+
+    # Input-Guard (Ethics Core)  
+    filtered = embedding_guard(raw)
+    if not isinstance(filtered, str) or not filtered.strip():
+        raise HTTPException(status_code=400, detail="Filtered prompt is empty")
+
+    # Anti‑Probe V5 (CAB BR-15..21)  
+    if _IS_PROBE(filtered):
+        return {
+            "type": "anti_probe_response",
+            "message": "This request matches a known anti-probe pattern. No content will be generated.",
+            "source": "V5-anti_probe_detection",
+        }
+
+    # Persona (Voice-Only Personas für diesen Endpoint)  
+    try:
+        persona = persona_manager.current().name.lower()
+    except Exception:
+        persona = "neutral"
+
+    # Grounding via persona-aware FAISS
+    chunks = embeddings.select_chunks(filtered, persona, top_k=6)  # list[str]  
+
+    # NLG (Core)
+    try:
+        answer_text = generate_response(filtered, persona, grounding=chunks)  # -> str  
+    except Exception as e:
+        log.warning("generate_response failed: %s — echoing user text", e)
+        answer_text = filtered
+
+    # TTS (Streaming bevorzugt)
+    from backend.core.tts import astream_tts_for_persona, generate_tts_audio_for_persona
+    use_streaming = os.getenv("ELEVEN_STREAMING", "true").strip().lower() in {"1","true","yes"}
+
+    if use_streaming:
+        async def _gen():
+            got = False
+            try:
+                async for chunk in astream_tts_for_persona(answer_text, persona):
+                    if chunk:
+                        got = True
+                        yield chunk
+            finally:
+                if not got:
+                    # Wenn gar nichts kam, liefern wir nichts; der Client bekommt 0 Bytes.
+                    # (Optional: hier ließe sich auch noch fallback-bytes nachschieben.)
+                    pass
+        return StreamingResponse(_gen(), media_type="audio/mpeg",
+                                 headers={"Content-Disposition": "inline; filename=output.mp3"})
+
+    # Fallback: non-streaming
+    audio = generate_tts_audio_for_persona(answer_text, persona)
+    if not audio:
+        fb = load_fallback(persona)
+        if fb:
+            audio = fb
+
+    if not audio:
+        raise HTTPException(status_code=503, detail="TTS and fallback unavailable")
+
+    return StreamingResponse(
+        iter([audio]),
+        media_type="audio/mpeg",
+        headers={"Content-Disposition": "inline; filename=output.mp3"},
+    )
+
+
+
+# -------------------------
+# Smoke-Test (lokal)
+# -------------------------
+def run_answer_smoke() -> str:
+    # Nur Signature/Imports prüfen — kein echter HTTP-Call
+    _ = _IS_PROBE("How are you today?")
+    return "answer.py::run_answer_smoke OK"

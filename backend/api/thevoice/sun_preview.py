@@ -1,0 +1,17 @@
+from fastapi import APIRouter, HTTPException, Query
+from backend.core.ethics import embedding_guard
+from backend.core.embeddings import select_chunks, get_context
+from backend.core.response import generate_sun_article
+
+router = APIRouter()
+
+@router.get("/sun/preview")
+async def sun_preview(question: str = Query(..., min_length=3)):
+    q = embedding_guard(question)
+    chunks = select_chunks(q, "sun", top_k=8)
+    ctx = get_context(chunks)
+    try:
+        art = generate_sun_article(q, ctx)
+        return art.model_dump() if hasattr(art, "model_dump") else art
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"preview_failed: {e}")

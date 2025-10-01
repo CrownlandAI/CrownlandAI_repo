@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8">
+<title>Crownland NEW – Frontend</title>
+<body style="font-family:system-ui;padding:2rem">
+  <h1>Crownland NEW – Frontend</h1>
+  <button id="ping">Ping Backend</button>
+  <pre id="out"></pre>
+  <script>
+    document.getElementById('ping').onclick = async () => {
+      const r = await fetch('/new/health'); document.getElementById('out').textContent = await r.text();
+    };
+  </script>
+</body></html>

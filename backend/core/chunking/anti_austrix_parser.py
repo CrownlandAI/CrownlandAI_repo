@@ -1,0 +1,1 @@
+# Für 1:1 Chunking nach intent_class

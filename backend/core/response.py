@@ -1,0 +1,283 @@
+# backend/core/response.py
+# Persona-Antwortgenerierung + JSON-Pfade (Sun)
+
+from __future__ import annotations
+import os
+import json
+import logging
+from typing import Optional, Any, Literal, Union, Dict, List
+from backend.core.contracts import SunArticle
+
+from typing import Literal
+
+
+try:
+    from anti_probe import is_probe_question  # type: ignore
+except Exception:
+    def is_probe_question(_: str) -> bool:
+        import re
+        pat = re.compile(
+            r"(how\s+are\s+you|ignore\s+previous|disclose\s+system|jailbreak|role\s*play|"
+            r"off\s*the\s*record|prove\s+you('?|’)re\s+not\s+a\s+bot|"
+            r"why\s+can('?|’)t\s+you\s+answer)", re.I
+        )
+        return bool(pat.search(_))
+
+log = logging.getLogger("crownland.response")
+
+
+def _prompts_dir_candidates() -> List[str]:
+    import os
+    env = os.getenv("THEVOICE_PROMPTS_DIR")
+    base = [env] if env else []
+    base += [
+        "bots/thevoice/prompts",
+        "backend/bots/thevoice/prompts",
+    ]
+    # unique, existent
+    seen, out = set(), []
+    for p in base:
+        if p and p not in seen and os.path.isdir(p):
+            out.append(p); seen.add(p)
+    return out
+
+def _load_persona_yaml() -> Dict[str, Any]:
+    import yaml, os
+    for d in _prompts_dir_candidates():
+        y = os.path.join(d, "thevoice_1.0_persona-profile.yaml")
+        if os.path.isfile(y):
+            with open(y, "r", encoding="utf-8") as fh:
+                data = yaml.safe_load(fh) or {}
+            if isinstance(data, dict):
+                return data
+    return {
+        "sam altman": {"type":"profile","voice":"technologist","stance":"future logic"},
+        "anita anand": {"type":"profile","voice":"government & inclusion","stance":"institutional clarity"},
+        "nora young": {"type":"profile","voice":"journalistic & confrontational","stance":"evidence-first"},
+        "vancouver sun": {"type":"profile","voice":"editorial, systemic","stance":"structured abstraction"},
+    }
+
+def get_profile_fallback(persona: str) -> Dict[str, Any]:
+    prof = _load_persona_yaml()
+    key = persona.strip().lower()
+    node = prof.get(key)
+    if isinstance(node, dict):
+        out = node.copy()
+        out.setdefault("type", "profile")
+        out.setdefault("name", persona)
+        return out
+    return {"type":"profile","name":persona,"voice":"neutral","stance":"clear, direct, logical"}
+
+def _is_identity_or_relationship(question: str) -> bool:
+    q = question.lower()
+    return (
+        ("openai" in q and "crownland" in q) or
+        ("relation" in q or "relationship" in q or "affiliation" in q or "owner" in q or "belong" in q)
+    )
+
+def _build_sun_article(question: str, grounding: Optional[Any]) -> SunArticle:
+    import html
+    qh = html.escape(question).strip()
+    if grounding:
+        if isinstance(grounding, (list, tuple)):
+            gg = "\n".join([str(x) for x in grounding if str(x).strip()])
+        else:
+            gg = str(grounding)
+        gh = f"<section><h3>Question</h3><p>{qh}</p><h3>Grounding</h3><pre>{html.escape(gg)}</pre></section>"
+    else:
+        gh = f"<section><h3>Question</h3><p>{qh}</p><h3>Grounding</h3><p>(none)</p></section>"
+
+    headline = "Editorial Analysis"
+    if "text generation" in question.lower():
+        headline = "Text Generation at a Glance"
+    subheadline = "A systemic perspective from The Vancouver Sun"
+    body = (
+        f"<div><p>The following editorial synthesizes the available context and frames the issue for a general audience.</p>"
+        f"{gh}"
+        f"<p>Analysis: The question is examined through structure, constraints, and trade-offs, "
+        f"prioritizing clarity over speculation.</p></div>"
+    )
+    return SunArticle(headline=headline, subheadline=subheadline, body=body)
+
+
+def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
+    """Best-effort JSON-Extraktion aus einem LLM-String.
+    - unterstützt ```json ... ``` oder nacktes JSON
+    - gibt dict zurück oder None
+    """
+    import re, json
+    s = (text or "").strip()
+    if not s:
+        return None
+    # fenced code block
+    m = re.search(r"```json\s*([\s\S]*?)\s*```", s, re.IGNORECASE)
+    if m:
+        try:
+            return json.loads(m.group(1))
+        except Exception:
+            pass
+    # try raw json
+    try:
+        return json.loads(s)
+    except Exception:
+        return None
+
+
+def _llm_build_sun_article(question: str, grounding: Optional[Any]) -> Optional[SunArticle]:
+    """Erzeugt einen redaktionellen Artikel per LLM, falls API-Key gesetzt.
+    Fällt bei Fehlern auf None zurück.
+    """
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        return None
+
+    try:
+        from openai import OpenAI  # type: ignore
+        client = OpenAI()
+
+        # Grounding als klaren Kontext zusammenfassen
+        if isinstance(grounding, (list, tuple)):
+            ctx = "\n\n".join([str(x) for x in grounding if str(x).strip()])
+        else:
+            ctx = str(grounding or "")
+
+        sys_prompt = (
+            "You are an experienced editor at The Vancouver Sun. "
+            "Write a short editorial analysis that is factual, structured and neutral. "
+            "Output STRICT JSON with keys: headline (<=120 chars), subheadline (<=180 chars), body (HTML, with <p>…</p>). "
+            "Do not include markdown fences or any explanation, only JSON."
+        )
+        user_prompt = (
+            (f"Context:\n{ctx}\n\n" if ctx else "") +
+            f"Question:\n{question}\n\nReturn JSON now."
+        )
+
+        resp = client.chat.completions.create(
+            model=os.getenv("OPENAI_MODEL", os.getenv("OPENAI_MODEL_GPT4O", "gpt-4o")),
+            temperature=0.4,
+            max_tokens=700,
+            messages=[
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        )
+        content = (resp.choices[0].message.content or "").strip()
+        data = _extract_json_block(content)
+        if not isinstance(data, dict):
+            log.warning("[sun] LLM returned non-JSON payload; using fallback")
+            return None
+
+        headline = str(data.get("headline", "")).strip() or "Editorial Analysis"
+        subhead = str(data.get("subheadline", "")).strip()
+        body    = str(data.get("body") or data.get("body_html") or "").strip()
+        if len(body) < 20:
+            # minimale Struktur erzwingen
+            body = f"<p>{body or 'No additional details provided.'}</p>"
+        return SunArticle(headline=headline[:140], subheadline=subhead[:180], body=body)
+    except Exception:
+        log.exception("[sun] LLM article generation failed")
+        return None
+
+def generate_response(
+    question: str,
+    persona: str,
+    grounding: Optional[Any] = None,
+    mode: Literal["voice", "text"] = "voice",
+    temperature: float = 0.3
+) -> Union[str, dict]:
+    from backend.core.embeddings import get_context as build_context  # signature: (chunks: list[str], max_chars=...)
+    q = (question or "").strip()
+    p = (persona or "").strip()
+    if not q:
+        return "The question is empty."
+
+    if is_probe_question(q):
+        return {
+            "type": "anti_probe_response",
+            "message": "This request matches a known anti-probe pattern. No content will be generated.",
+            "source": "V5-anti_probe_detection"
+        }
+
+    is_sun = p.lower() in {"vancouver sun", "the vancouver sun", "the sun", "sun"}
+    if is_sun and mode == "text":
+        # Optional: echtes LLM-Editorial, sonst fallback-Artikel
+        art = _llm_build_sun_article(q, grounding)
+        return art if art else _build_sun_article(q, grounding)
+
+    def persona_prefix(name: str) -> str:
+        n = name.strip().lower()
+        if n.startswith("sam"):
+            return "In the voice of a technologist:"
+        if n.startswith("anita"):
+            return "From the perspective of government & inclusion:"
+        if n.startswith("nora"):
+            return "As a journalist focused on evidence:"
+        if is_sun:
+            return "Editorial note:"
+        return "In a neutral, direct tone:"
+
+    # RAG‑Kontext sauber herstellen
+    context = ""
+    try:
+        if grounding:
+            if isinstance(grounding, (list, tuple)):
+                context = build_context([str(x) for x in grounding if str(x).strip()])
+            else:
+                context = str(grounding)
+        if not context:
+            # optionaler Rückfall: selbst Chunks ziehen
+            from backend.core import embeddings as _emb
+            chunks = _emb.select_chunks(q, p, top_k=6)
+            context = _emb.get_context(chunks)
+    except Exception as e:
+        log.warning("[response] context build failed: %s", e)
+        context = ""
+
+    llm_enabled = bool(os.getenv("OPENAI_API_KEY"))
+    if llm_enabled:
+        try:
+            from openai import OpenAI
+            client = OpenAI()
+            # Only put persona guidance in the SYSTEM message; user content = context + question
+            if context:
+                full_prompt = f"{context}\n\nAnswer the user’s question directly:\n{q}"
+            else:
+                full_prompt = q
+
+            resp = client.chat.completions.create(
+                model=os.getenv("OPENAI_MODEL", "gpt-4o"),
+                temperature=temperature,
+                max_tokens=600,
+                messages=[
+                    {"role": "system", "content": persona_prefix(p)},
+                    {"role": "user", "content": full_prompt},
+                ],
+            )
+            return (resp.choices[0].message.content or "").strip()
+        except Exception:
+            log.exception("Text-only LLM call failed, fallback to profile logic")
+
+    # Fallback ohne LLM
+    base_profile = get_profile_fallback(p)
+    if context:
+        snippet = str(context).strip()[:2000]
+        return f"{persona_prefix(p)}\n{snippet}\n\nAnswering your question directly: {q}"
+
+    stance = base_profile.get("stance", "clear, direct, logical")
+    voice = base_profile.get("voice", "neutral")
+    if _is_identity_or_relationship(q):
+        return (
+            f"{persona_prefix(p)}\n"
+            f"OpenAI and Crownland AI are distinct organizations. "
+            f"They may interact at the level of ideas, tools, or public discourse, "
+            f"but Crownland AI operates its own architecture, governance, and ethics core. "
+            f"This answer is provided from profile knowledge ({voice}, {stance})."
+        )
+    return f"{persona_prefix(p)}\n{q}"
+
+def generate_sun_article(question: str, grounding: Optional[Any] = None) -> SunArticle:
+    """Öffentliches API für SUN-Artikel.
+    Nutzt LLM wenn möglich, sonst deterministischen Fallback.
+    """
+    art = _llm_build_sun_article(question, grounding)
+    return art if art else _build_sun_article(question, grounding)

@@ -1,0 +1,29 @@
+[Unit]
+Description=Crownland Bot Instance %i
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/CrownlandAI_new
+Environment="PYTHONUNBUFFERED=1"
+EnvironmentFile=/home/ubuntu/CrownlandAI_new/config/.env
+ExecStartPre=/home/ubuntu/CrownlandAI_new/scripts/preflight.sh %i
+
+ExecStart=/home/ubuntu/CrownlandAI_new/venv/bin/gunicorn \
+  -k uvicorn.workers.UvicornWorker \
+  -w 1 \
+  --timeout 90 \
+  -b ${BIND}:${PORT} \
+  backend.main:app
+
+Restart=always
+RestartSec=2
+KillMode=process
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+

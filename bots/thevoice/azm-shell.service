@@ -1,0 +1,13 @@
+[Unit]
+Description=Crownland AZM – permanenter Zombie-Port-Wächter
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/azm-check.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+

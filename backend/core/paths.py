@@ -1,0 +1,123 @@
+# backend/core/paths.py
+from __future__ import annotations
+from dataclasses import dataclass
+from pathlib import Path
+import os
+import yaml
+
+# ------------------------------------------------------------
+# .env immer laden (auch bei CLI-Tests, nicht nur via systemd)
+# ------------------------------------------------------------
+try:
+    from dotenv import load_dotenv  # type: ignore
+    load_dotenv(dotenv_path=Path("/home/ubuntu/CrownlandAI_new/config/.env"), override=False)
+except Exception:
+    pass
+
+# Basisverzeichnis des Projekts
+ROOT = Path(os.getenv("CROWN_ROOT", "/home/ubuntu/CrownlandAI_new"))
+
+# ------------------------------------------------------------
+# Zentrale Directories (ENV-Fallbacks)
+# ------------------------------------------------------------
+# Embeddings Directory (aus ENV oder Default ins Projekt-Data-Verzeichnis)
+EMBEDDINGS_DIR = Path(os.getenv("EMBEDDINGS_DIR", str(ROOT / "data/vectorstore/thevoice")))
+
+# System-Map (SSOT)
+SYSTEM_MAP = ROOT / "env/system_map.yaml"
+
+
+@dataclass(frozen=True)
+class BotPaths:
+    name: str
+    prompts_dir: Path
+    systemprompt: Path
+    persona_profile: Path
+    hashes_file: Path
+    voice_map: Path
+    embeddings_index: Path
+    embedding_plan: Path
+    fallbacks_dir: Path | None = None
+    preloads_dir: Path | None = None
+
+
+@dataclass(frozen=True)
+class CorePaths:
+    cab_dir: Path
+    cab_doc: Path
+    behaviour_rules: Path
+    ethics_core: Path
+
+
+def _p(rel: str) -> Path:
+    return ROOT / rel
+
+
+def _safe_load_map(path: Path) -> dict:
+    if not path.is_file():
+        return {
+            "bots": {
+                "thevoice": {
+                    "prompts_dir": "bots/thevoice/prompts",
+                    "systemprompt": "bots/thevoice/prompts/thevoice_1.0_systemprompt.md",
+                    "persona_profile": "bots/thevoice/prompts/thevoice_1.0_persona-profile.yaml",
+                    "hashes_file": "bots/thevoice/prompts/hashes.yaml",
+                    "voice_map": "bots/thevoice/prompts/voice_map.yaml",
+                    "embeddings_index": "bots/thevoice/prompts/embedding_index.yaml",
+                    "embedding_plan": "bots/thevoice/prompts/embedding_plan.yaml",
+                }
+            },
+            "core": {
+                "cab_dir": "CAB",
+                "cab_doc": "CAB/CAB_1.2_EN.txt",
+                "behaviour_rules": "CAB/Crownbot-Behaviour_1.2_EN.txt",
+                "ethics_core": "CAB/crownland-ethics-core_EN.txt",
+                "asr_backend": os.getenv("ASR_BACKEND", "prod"),
+            },
+        }
+    with open(path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+_map = _safe_load_map(SYSTEM_MAP)
+
+
+def load_bot_paths(name: str) -> BotPaths:
+    b = _map["bots"][name]
+    return BotPaths(
+        name=name,
+        prompts_dir=_p(b["prompts_dir"]),
+        systemprompt=_p(b["systemprompt"]),
+        persona_profile=_p(b["persona_profile"]),
+        hashes_file=_p(b["hashes_file"]),
+        voice_map=_p(b["voice_map"]),
+        embeddings_index=_p(b["embeddings_index"]),
+        embedding_plan=_p(b["embedding_plan"]),
+        fallbacks_dir=_p(b.get("fallbacks_dir", "data/fallbacks")),
+        preloads_dir=_p(b.get("preloads_dir", f"data/preloads/{name}")),
+    )
+
+
+def load_core_paths() -> CorePaths:
+    c = _map.get("core", {})
+    return CorePaths(
+        cab_dir=_p(c.get("cab_dir", "CAB")),
+        cab_doc=_p(c.get("cab_doc", "CAB/CAB_1.2_EN.txt")),
+        behaviour_rules=_p(c.get("behaviour_rules", "CAB/Crownbot-Behaviour_1.2_EN.txt")),
+        ethics_core=_p(c.get("ethics_core", "CAB/crownland-ethics-core_EN.txt")),
+    )
+
+
+THEVOICE = load_bot_paths("thevoice")
+CORE = load_core_paths()
+
+# Abgeleitete zentrale Pfade (bestehende Konstanten beibehalten)
+EMBEDDING_INDEX = THEVOICE.embeddings_index
+EMBEDDING_PLAN = THEVOICE.embedding_plan
+
+# Backwards compatibility – für Altcode, der CORE_DIR importiert
+CORE_DIR = CORE.cab_dir  # Nur Alias, bitte nicht mehr verwenden
+
+# ASR-Backend-Flags
+ASR_BACKEND = _map.get("core", {}).get("asr_backend", os.getenv("ASR_BACKEND", "prod"))
+USE_ASR_STUB = (ASR_BACKEND == "stub")

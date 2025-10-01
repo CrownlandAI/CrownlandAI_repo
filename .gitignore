@@ -1,0 +1,72 @@
+# # # # # # # # # # # # # # # # # # # # # # # # # #
+#
+#               CrownlandAI .gitignore
+#
+# # # # # # # # # # # # # # # # # # # # # # # # # #
+
+# ## Umgebungs- und Konfigurationsdateien
+# Ignoriere lokale Umgebungsdateien, aber behalte die Beispiel-Datei.
+.env
+.env.*
+!.env.example
+
+# Ignoriere Backup-Dateien für Konfigurationen.
+config/*.bak.*
+
+# Ignoriere Editor-spezifische Einstellungen (VSCode).
+.vscode/
+
+# ## Protokolle, Sitzungen und Laufzeitdaten
+# Ignoriere Log-Verzeichnisse und -Dateien.
+logs/
+*.log
+uvicorn.*.out
+
+# Ignoriere Entwicklungs- und Produktions-Sitzungsprotokolle.
+_sessions_dev/
+data/sessions/
+
+# Ignoriere generierte Statusdateien von Bots.
+bots/*/.status
+bots/*/prompts/
+
+
+#Ignoriert viel zu lange dtaien (eigentlich nur für repomix):
+data/
+runbook/
+docs/
+CAB/
+agent/
+# ## Generierte Daten und Caches
+# Ignoriere Python-Cache-Dateien.
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Ignoriere die generierten FAISS-Vektor-Datenbanken.
+data/vectorstore/
+
+# Ignoriere generierte Mediadateien für Tests.
+scripts/replay.mp3
+
+# ## System-Dumps und Backups
+# Ignoriere das komplette Verzeichnis für System-Dumps.
+systdump/
+
+# Ignoriere allgemeine Backup- und Sicherungsdateien (z.B. von nano).
+*.save
+*.bak
+*~
+
+# ## Testergebnisse und temporäre Dateien
+# Ignoriere generierte Ergebnis- und Listen-Dateien.
+batch_results*.txt
+etc_filelist.txt
+
+# ## Python Virtuelle Umgebungen
+# Ignoriere gängige Namen für virtuelle Umgebungen.
+venv/
+.venv/
+env/
+*.egg-info/

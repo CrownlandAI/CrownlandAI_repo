@@ -1,0 +1,71 @@
+# CrownlandAI_System_Integrity_Protocol.yaml
+# Status: Post-V6 / Systemprüfung / CAB-konform
+
+bot: thevoice
+version: 2025.8
+deployment_status: integrated
+
+modules:
+  V1:
+    name: TTS-Output (ElevenLabs)
+    status: active
+    mode: ENV-controlled
+    fallback: V2 trigger on failure
+  V2:
+    name: TTS-Fallback + Preload
+    status: partial
+    preload_status: inactive
+    fallback_status: verified
+  V3:
+    name: Persona-Replay
+    status: active
+    style_binding: under review
+  V4:
+    name: Session Logging
+    status: active
+    jsonl_path: /data/sessions/thevoice/
+  V5:
+    name: Anti-Testverhalten (embedding_guard)
+    status: triggered
+    persona_filtering: unclear
+  V6:
+    name: io_mode = V2V (voice-in, voice-out)
+    status: enabled
+    frontend_textinput: disabled
+    output_format: audio
+  AZM:
+    name: Anti-Zombie Monitoring
+    status: active
+    mode: behavioral
+    allowed_process: gunicorn only
+
+system:
+  .status: ready
+  systemd_unit: crownland@.service
+  port: 8002
+  env_file: config/.env.example
+  embeddings:
+    bound: true
+    path: /data/embeddings/thevoice/
+    index: embedding_index.yaml
+
+logs:
+  azm: /var/log/azm/azm-shell.log
+  session_log: /data/sessions/thevoice/*.jsonl
+
+verifications:
+  verify_bot.py:
+    last_result: incomplete
+    expected_pass: after V6 + AZM revalidation
+
+warnings:
+  - Preload.mp3 inactive on first session
+  - Voice/Persona binding unclear on replay
+  - Anti-probe answers not stylized
+
+next_steps:
+  - Full replay-style-audio test
+  - Session preload activation check
+  - Voice binding per persona
+  - Final verify_bot pass
+

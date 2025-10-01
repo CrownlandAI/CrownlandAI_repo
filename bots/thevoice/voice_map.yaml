@@ -1,0 +1,26 @@
+greeter:
+  voice_id: 807MhexSYBuyUN7pI4wT
+  provider: elevenlabs
+
+personas:
+  altman:
+    voice_id: F2dJXHYSktFOVtCMu2w7
+    provider: elevenlabs
+    required: true
+  anand:
+    voice_id: 0GoLoBHogFMTLhDROxLD
+    provider: elevenlabs
+    required: true
+  young:
+    voice_id: OB0Jj6v9DGLLgz8dD57i
+    provider: elevenlabs
+    required: true
+  sun:
+    voice_id: 6rr4jpS124uCLNtgVdAk
+    provider: elevenlabs
+    required: true
+
+defaults:
+  persona: null
+  voice_id: null
+  strict: true
