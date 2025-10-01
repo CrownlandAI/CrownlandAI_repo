@@ -14,11 +14,24 @@ from faster_whisper import WhisperModel
 log = logging.getLogger("crownland.asr")
 
 # Konfig via ENV (optional)
-ASR_MODEL = os.getenv("ASR_MODEL", "base.en")          # z.B. "small", "base.en", "medium", "large-v3"
-ASR_DEVICE = os.getenv("ASR_DEVICE", "cpu")            # "cpu" | "cuda"
-ASR_COMPUTE = os.getenv("ASR_COMPUTE_TYPE", "int8")    # "int8" | "float32"
+ASR_MODEL = os.getenv("ASR_MODEL", "base.en")                 # z.B. "tiny.en", "base.en", "small", "large-v3"
+ASR_DEVICE = os.getenv("ASR_DEVICE", "cpu")                   # "cpu" | "cuda"
+ASR_COMPUTE = os.getenv("ASR_COMPUTE_TYPE", "int8")           # "int8" | "float32" | "float16" | "int8_float16"
+ASR_CPU_THREADS = int(os.getenv("ASR_CPU_THREADS", str(os.cpu_count() or 0)))  # 0 = library default
+ASR_NUM_WORKERS = int(os.getenv("ASR_NUM_WORKERS", "1"))
 TARGET_SR = int(os.getenv("ASR_TARGET_SR", "16000"))
-ASR_DUMP_DIR = os.getenv("ASR_DUMP_DIR")               # z.B. "/tmp/asr_dumps" → behält Input-Datei
+ASR_DUMP_DIR = os.getenv("ASR_DUMP_DIR")                        # z.B. "/tmp/asr_dumps" → behält Input-Datei
+
+# Decode/Transcribe tuning (speed-first defaults)
+ASR_LANGUAGE = os.getenv("ASR_LANGUAGE", "en").strip() or None  # Setze auf "en" um Language Detection zu überspringen
+ASR_BEAM_SIZE = int(os.getenv("ASR_BEAM_SIZE", "1"))            # 1 = schnell, 5 = genauer
+ASR_BEST_OF = int(os.getenv("ASR_BEST_OF", "1"))                # nur relevant beim Sampling
+ASR_TEMPERATURE = float(os.getenv("ASR_TEMPERATURE", "0.0"))    # Einzelwert verhindert Temperature-Ladder
+ASR_CRT = float(os.getenv("ASR_COMPRESSION_RATIO_THRESHOLD", "3.2"))  # höher -> weniger Retries
+ASR_NO_SPEECH = float(os.getenv("ASR_NO_SPEECH_THRESHOLD", "0.6"))
+ASR_CONDITION_ON_PREV = os.getenv("ASR_CONDITION_ON_PREV", "false").strip().lower() in {"1","true","yes"}
+ASR_VAD = os.getenv("ASR_VAD", "true").strip().lower() in {"1","true","yes"}
+ASR_VAD_MIN_SIL_MS = int(os.getenv("ASR_VAD_MIN_SIL_MS", "300"))
 
 _MODEL: Optional[WhisperModel] = None
 
@@ -26,8 +39,15 @@ _MODEL: Optional[WhisperModel] = None
 def _model() -> WhisperModel:
     global _MODEL
     if _MODEL is None:
-        log.info("[ASR] loading Whisper model=%s device=%s compute=%s", ASR_MODEL, ASR_DEVICE, ASR_COMPUTE)
-        _MODEL = WhisperModel(ASR_MODEL, device=ASR_DEVICE, compute_type=ASR_COMPUTE)
+        log.info("[ASR] loading Whisper model=%s device=%s compute=%s threads=%s workers=%s",
+                 ASR_MODEL, ASR_DEVICE, ASR_COMPUTE, ASR_CPU_THREADS, ASR_NUM_WORKERS)
+        _MODEL = WhisperModel(
+            ASR_MODEL,
+            device=ASR_DEVICE,
+            compute_type=ASR_COMPUTE,
+            cpu_threads=ASR_CPU_THREADS,
+            num_workers=ASR_NUM_WORKERS,
+        )
     return _MODEL
 
 
@@ -96,7 +116,19 @@ def _convert_to_wav(input_bytes: bytes) -> str:
 
 
 def _transcribe_wav_sync(wav_path: str) -> Tuple[str, float]:
-    segments, info = _model().transcribe(wav_path)
+    segments, info = _model().transcribe(
+        wav_path,
+        language=ASR_LANGUAGE,
+        beam_size=ASR_BEAM_SIZE,
+        best_of=ASR_BEST_OF,
+        vad_filter=ASR_VAD,
+        vad_parameters={"min_silence_duration_ms": ASR_VAD_MIN_SIL_MS},
+        temperature=ASR_TEMPERATURE,
+        compression_ratio_threshold=ASR_CRT,
+        no_speech_threshold=ASR_NO_SPEECH,
+        condition_on_previous_text=ASR_CONDITION_ON_PREV,
+        task="transcribe",
+    )
     text = "".join(seg.text for seg in segments).strip()
     return text, getattr(info, "duration", 0.0) or 0.0
 

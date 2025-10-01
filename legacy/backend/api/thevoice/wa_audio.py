@@ -40,3 +40,4 @@ async def send_audio_over_ws(ws: WebSocket, text: str, persona: Optional[str] = 
         #     await ws.send_bytes(f.read())
     finally:
         await ws.send_text(json.dumps({"type": "audio_stream_end"}))
+

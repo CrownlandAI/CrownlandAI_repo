@@ -139,3 +139,4 @@ class ElevenLabsTTS:
         async for c in self.stream_tts(text, **kw):
             out.extend(c)
         return bytes(out)
+

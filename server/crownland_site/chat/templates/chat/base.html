@@ -1,0 +1,23 @@
+{% load static i18n %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Crownland AI</title>
+  <link rel="stylesheet" href="{% static 'chat/home.css' %}" />
+</head>
+<body>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Local sanitizer (uses DOMPurify if already present) -->
+  <script src="{% static 'chat/vendor/sanitize.js' %}"></script>
+  <script src="{% static 'chat/home.js' %}"></script>
+</body>
+<!--
+  Minimal base; you can later add nav, footer, and Tailwind pipeline.
+-->
+</html>
+

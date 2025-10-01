@@ -203,3 +203,4 @@ if not session_dir.exists() or not any(session_dir.glob("*.jsonl")):
 ok("Logging: active")
 
 print("✅ VERIFY PASSED – Bot deployment meets composite V2V + V2T requirements.")
+

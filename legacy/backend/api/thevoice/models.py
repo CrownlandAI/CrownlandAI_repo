@@ -24,3 +24,4 @@ class SunArticle(BaseModel):
             return cls.model_json_schema()  # pydantic v2
         except Exception:
             return cls.schema()             # pydantic v1
+
