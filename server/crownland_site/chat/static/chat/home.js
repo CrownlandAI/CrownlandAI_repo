@@ -1,10 +1,4 @@
-/* chat/home.js — Voice-first The Voice UI (ported from the original app.js)
-   - Dialog WS early to get SID (waitForSid before persona)
-   - Start plays Preload greeting
-   - Persona ACK with X-Session-ID
-   - Ask uses mic → ASR → send transcript over WS
-   - Sun persona renders article text only (no chat box)
-*/
+/* chat/home.js — Redesigned UI Logic */
 (function(){
   'use strict';
 
@@ -27,8 +21,11 @@
   let streamCodec  = DEFAULT_AUDIO_MIME;
   let streamChunks = [];
 
-  // DOM nodes
-  let startBtn, startScreen, mainUI, personaControls, askUI, askBtn;
+  // DOM nodes (new structure)
+  let startScreen, personaScreen, interactionScreen;
+  let startBtn, personaControls, backToPersonaBtn, activePersonaDisplay;
+  let askUI, askBtn, askBtnText, micIcon;
+  let typedForm, typedInput, suggestionsBox, statusBadge, progressEl;
   let sunOutput, sunHeadline, sunSubheadline, sunBody, sunHistoryList, articleStatus;
   let sunHistory = [];
 
@@ -38,67 +35,97 @@
   function $all(s, root){ return Array.from((root||document).querySelectorAll(s)); }
 
   function initUI(){
-    // Map nodes
-    startBtn        = $('#start-button');
-    startScreen     = $('#start-screen');
-    mainUI          = $('#main-ui');
-    personaControls = $('#persona-controls');
-    askUI           = $('#ask-ui');
-    askBtn          = $('#askBtn');
+    // Map view containers
+    startScreen       = $('#start-screen');
+    personaScreen     = $('#persona-screen');
+    interactionScreen = $('#interaction-screen');
 
-    sunOutput       = $('#sun-output');
-    sunHeadline     = $('#sun-headline');
-    sunSubheadline  = $('#sun-subheadline');
-    sunBody         = $('#sun-body');
-    sunHistoryList  = $('#sun-history-list');
-    articleStatus   = $('#article-status');
+    // Map interactive elements
+    startBtn          = $('#start-button');
+    personaControls   = $('#persona-controls');
+    backToPersonaBtn  = $('#back-to-persona');
+    activePersonaDisplay = $('#active-persona-display');
 
-    // Wire
+    askUI             = $('#ask-ui');
+    askBtn            = $('#askBtn');
+    askBtnText        = $('#askBtn-text');
+    micIcon           = $('#mic-icon');
+
+    typedForm         = $('#typed-form');
+    typedInput        = $('#typed-input');
+    suggestionsBox    = $('#suggestions');
+    statusBadge       = $('#status-badge');
+    progressEl        = $('#progress');
+
+    sunOutput         = $('#sun-output');
+    sunHeadline       = $('#sun-headline');
+    sunSubheadline    = $('#sun-subheadline');
+    sunBody           = $('#sun-body');
+    sunHistoryList    = $('#sun-history-list');
+    articleStatus     = $('#article-status');
+
+    // Wire up events
     if (startBtn) startBtn.addEventListener('click', onStartClicked);
+    if (backToPersonaBtn) backToPersonaBtn.addEventListener('click', showPersonaScreen);
+
     if (askBtn) {
-      askBtn.type = 'button';
-      askBtn.disabled = true; // enable after persona ack
+      askBtn.disabled = true;
       askBtn.addEventListener('click', onAskClick);
+    }
+    if (typedInput) { try { typedInput.disabled = true; } catch {} }
+    if (typedForm) {
+      typedForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const q = (typedInput?.value || '').trim();
+        if (!q) return;
+        sendText(q);
+        try { typedInput.value = ''; } catch {}
+      });
     }
 
     if (personaControls){
       personaControls.querySelectorAll('.persona-btn').forEach((btn) => {
         btn.addEventListener('click', async () => {
+          const p = (btn.dataset.persona || '').toLowerCase();
           personaControls.querySelectorAll('.persona-btn').forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
-          if (askUI) askUI.classList.remove('hidden');
           if (askBtn) askBtn.disabled = true;
+          showInteractionScreen();
+          updateActivePersonaDisplay(p);
 
-          const p = (btn.dataset.persona || '').toLowerCase();
           await waitForSid();
           try {
             const data = await setPersona(p);
             currentPersona = p;
             if (askBtn) askBtn.disabled = false;
-            if ((data?.io_mode || '').toLowerCase() === 'text' || p === 'sun') {
-              stopAudioPlayback();
-              if (sunOutput) sunOutput.classList.remove('hidden');
-            }
+            if (typedInput) try { typedInput.disabled = false; } catch {}
+            const isSun = p === 'sun';
+            if (sunOutput) sunOutput.classList.toggle('hidden', !isSun);
+            if (suggestionsBox) suggestionsBox.classList.toggle('hidden', isSun);
+            if (isSun) stopAudioPlayback();
           } catch (e) {
             console.warn('[Persona] ACK failed', e);
+            showPersonaScreen();
           }
         });
       });
     }
 
-    // Open dialog WS early to acquire SID
     openDialogWS();
-
-    // Click‑dummy for other bots for now
-    $all('.bot-card .start-voice, .bot-card .start-text').forEach((b) => {
-      const card = b.closest('.bot-card');
-      if (card && card.dataset.prompt !== 'thevoice'){
-        b.addEventListener('click', (e) => { e.preventDefault(); notifySoon(b); });
-      }
-    });
   }
 
-  function notifySoon(node){ try { node.blur(); } catch {} console.log('[UI] Feature coming soon'); }
+  // --- View Management ---
+  function showView(viewToShow) {
+    [startScreen, personaScreen, interactionScreen].forEach(view => { if (view) view.classList.remove('active-view'); });
+    if (viewToShow) viewToShow.classList.add('active-view');
+  }
+  function showPersonaScreen() { stopAudioPlayback(); showView(personaScreen); }
+  function showInteractionScreen() { showView(interactionScreen); }
+  function updateActivePersonaDisplay(persona) {
+    if (!activePersonaDisplay) return;
+    const personaName = persona.charAt(0).toUpperCase() + persona.slice(1);
+    activePersonaDisplay.textContent = `Persona: ${personaName}`;
+  }
 
   // WS: Dialog
   function openDialogWS(){
@@ -108,13 +135,14 @@
     streamActive = false; streamCodec = DEFAULT_AUDIO_MIME; streamChunks = [];
     ws.onmessage = onDialogMessage;
     ws.onerror   = (e) => console.warn('[WS] dialog error', e);
-    ws.onclose   = () => { SID = null; };
+    ws.onclose   = () => { SID = null; setStatus('offline'); };
   }
 
   async function waitForSid(timeoutMs=5000){
     const t0 = Date.now();
     while (!SID && Date.now()-t0 < timeoutMs){
-      await new Promise(r => setTimeout(r, 30));
+      if (!ws || ws.readyState === WebSocket.CLOSED) openDialogWS();
+      await new Promise(r => setTimeout(r, 100));
     }
     if (!SID) throw new Error('No SID from dialog');
   }
@@ -122,10 +150,11 @@
   function onDialogMessage(ev){
     if (typeof ev.data === 'string'){
       const msg = safeParse(ev.data);
-      if (msg?.type === 'ready' && msg?.sid){ SID = msg.sid; return; }
+      if (msg?.type === 'ready' && msg?.sid){ SID = msg.sid; setStatus('ready'); return; }
       if (msg?.type === 'interrupt'){ stopAudioPlayback(); showArticleStatus(true); return; }
-      if (msg?.type === 'sun_progress') { showArticleStatus(true); return; }
+      if (msg?.type === 'sun_progress') { showArticleStatus(true); setLoading(true); return; }
       if (msg?.type === 'sun_article' || (msg && msg.headline && msg.body)){
+        setLoading(false);
         if (sunOutput && sunHeadline && sunSubheadline && sunBody){
           sunHeadline.textContent    = msg.headline || '';
           sunSubheadline.textContent = msg.subheadline || '';
@@ -133,6 +162,7 @@
           sunBody.innerHTML = safe;
           fixExternalLinks(sunBody);
           sunOutput.classList.remove('hidden');
+          if (suggestionsBox) suggestionsBox.classList.add('hidden');
           showArticleStatus(false);
           pushSunHistory({ headline: msg.headline || '', subheadline: msg.subheadline || '', body: safe });
         }
@@ -140,7 +170,7 @@
       }
       if (msg?.type === 'audio_stream_start'){
         streamCodec  = (msg.codec && typeof msg.codec === 'string') ? msg.codec : DEFAULT_AUDIO_MIME;
-        streamActive = true; streamChunks = []; return;
+        streamActive = true; streamChunks = []; return; // keep loading until audio plays
       }
       if (msg?.type === 'audio_stream_end'){
         try {
@@ -157,7 +187,7 @@
     // Binary frames → audio (streaming or classic)
     (async () => {
       const buffer = ev.data instanceof Blob ? await ev.data.arrayBuffer() : ev.data;
-      if (streamActive) streamChunks.push(buffer); else playBytes(buffer, streamCodec);
+      if (streamActive) { streamChunks.push(buffer); } else { playBytes(buffer, streamCodec); }
     })();
   }
 
@@ -175,6 +205,10 @@
 
   // Start/Preload
   function onStartClicked(){
+    // First, transition UI
+    showView(personaScreen);
+
+    // Then, connect and play audio
     const preloadWS = new WebSocket(WS_PRELOAD);
     const preloadChunks = [];
     preloadWS.binaryType = 'arraybuffer';
@@ -187,8 +221,6 @@
     };
     preloadWS.onclose = () => {
       if (preloadChunks.length) playBytes(mergeArrayBuffers(preloadChunks), DEFAULT_AUDIO_MIME);
-      if (startScreen) startScreen.classList.add('hidden');
-      if (mainUI)      mainUI.classList.remove('hidden');
     };
     preloadWS.onerror = (e) => console.warn('[WS] preload error', e);
   }
@@ -202,10 +234,8 @@
 
   function uiSetRecording(on){
     recording = on;
-    if (askBtn){
-      askBtn.textContent = on ? 'Stop' : 'Ask a Question';
-      askBtn.classList.toggle('recording', on);
-    }
+    if (askBtn){ askBtn.classList.toggle('recording', on); }
+    setStatus(on ? 'listening' : 'ready');
   }
 
   async function startRecording(){
@@ -231,7 +261,6 @@
       startSilenceDetector(stream, mediaRecorder);
     } catch (e){ console.error('getUserMedia failed', e); uiSetRecording(false); }
   }
-
   function stopRecording(){ try { if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop(); } catch {} }
 
   async function sendAsr(blob){
@@ -243,15 +272,25 @@
     if (!res.ok){ console.error('ASR failed', res.status); return; }
     const { text } = await res.json();
     if (!text || !text.trim()) return;
+    sendText(text); // Use the common sendText function
+  }
+
+  // Send typed text directly over dialog WS
+  function sendText(text){
+    if (!text || !SID || !currentPersona) return;
+
+    // Hide suggestions on first interaction
+    if (suggestionsBox) suggestionsBox.classList.add('hidden');
+
     if (ws && ws.readyState === WebSocket.OPEN) { ws.send(text); }
-    else if (ws) {
-      const pending = text;
-      const handler = (ev) => {
-        try{ const msg = safeParse(ev.data); if (msg?.type === 'ready' && pending){ ws.send(pending); ws.removeEventListener('message', handler); } }catch{}
-      };
-      ws.addEventListener('message', handler);
-      openDialogWS();
+    else {
+      waitForSid().then(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(text);
+          }
+      }).catch(err => console.error("Could not send text, WS connection failed", err));
     }
+    setLoading(true);
   }
 
   // Audio playback helpers
@@ -262,7 +301,13 @@
       const url  = URL.createObjectURL(blob);
       const audio = new Audio(url);
       currentAudio = audio;
-      audio.play().finally(() => { try { URL.revokeObjectURL(url); } catch {} });
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => setLoading(false)).catch(() => setLoading(false)).finally(() => { try { URL.revokeObjectURL(url); } catch {} });
+      } else {
+        setLoading(false);
+        try { URL.revokeObjectURL(url); } catch {}
+      }
     } catch (e) { console.error('[AUDIO] play failed:', e); }
   }
   function stopAudioPlayback(){ try{ if (currentAudio){ try { currentAudio.pause(); } catch {} try { currentAudio.src = ''; } catch {} currentAudio = null; } }catch(e){ console.warn('[UI] Audio stop failed:', e); } }
@@ -270,6 +315,7 @@
   // Silence detector
   function startSilenceDetector(stream, mediaRecorder){
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) { console.warn("AudioContext not supported"); return; }
     const ctx = new AudioCtx();
     const src = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser(); analyser.fftSize = 2048; src.connect(analyser);
@@ -281,6 +327,7 @@
       const rms = Math.sqrt(sum / data.length);
       silenceMs = (rms < rmsThreshold) ? (silenceMs + step) : 0;
       elapsed += step;
+      if (mediaRecorder.state !== 'recording') { try { ctx.close(); } catch {} return; }
       if (silenceMs >= holdMs || elapsed >= maxMs){ try { mediaRecorder.stop(); } catch {} try { ctx.close(); } catch {} return; }
       setTimeout(tick, step);
     }
@@ -316,8 +363,40 @@
     }catch{}
   }
 
+  // Utils
   function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[m])); }
   function mergeArrayBuffers(buffers){ const total = buffers.reduce((n,b)=> n+b.byteLength, 0); const out = new Uint8Array(total); let off=0; for (const b of buffers){ out.set(new Uint8Array(b), off); off += b.byteLength; } return out.buffer; }
   function safeParse(s){ try { return s ? JSON.parse(s) : null; } catch { return null; } }
+
+  // UI State Helpers
+  function setStatus(state){
+    if (!statusBadge) return;
+    statusBadge.classList.remove('ready','listening');
+    if (state === 'ready') { statusBadge.textContent = 'Ready'; statusBadge.classList.add('ready'); }
+    else if (state === 'listening') { statusBadge.textContent = 'Listening…'; statusBadge.classList.add('listening'); }
+    else { statusBadge.textContent = 'Offline'; }
+  }
+  function setLoading(on){
+    if (!progressEl) return;
+    progressEl.classList.toggle('hidden', !on);
+    if (on) {
+      if (!recording && statusBadge) statusBadge.textContent = 'Processing…';
+    } else if (!recording) {
+      setStatus('ready');
+    }
+  }
+
+  // Suggestions: click to send question
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('.suggestion');
+    if (el) {
+      const q = (el.textContent || '').trim();
+      if (q) {
+        if(typedInput) typedInput.value = q;
+        sendText(q);
+        if(typedInput) typedInput.value = '';
+      }
+    }
+  });
 })();
 

@@ -1,216 +1,181 @@
 {% extends 'chat/base.html' %}
 {% load i18n %}
 {% block content %}
-<!-- Home Section -->
-<section id="home" class="text-center pt-16 pb-20">
-  <h1 class="text-5xl md:text-7xl font-black tracking-tighter header-glow">Crownland AI</h1>
-  <p class="mt-4 text-lg md:text-xl text-cyan-300 font-medium">Building Reasoning Infrastructure Canada Can Claim</p>
-  <div class="mt-12 max-w-3xl mx-auto text-lg md:text-xl leading-relaxed text-gray-300">
-    <p>Crownland AI develops logic-first, modular AI tools for mental health access, immigration navigation and public reasoning. We build decision-support systems, not chatbots. Our modules are CustomGPT-based, audit-ready and aligned with accessibility and inclusion.</p>
-  </div>
-</section>
+<div id="the-voice-app-container">
 
-<section id="the-voice" class="mt-16 max-w-4xl mx-auto">
-  <div class="bot-card rounded-2xl p-8 flex flex-col md:flex-row items-start text-left border-2 border-cyan-400/50 shadow-lg shadow-cyan-500/10" data-prompt="thevoice">
-    <div class="mb-6 md:mb-0 md:mr-8 text-cyan-300">
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-24 w-24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.536L16.732 3.732z" />
-        <path stroke-linecap="round" stroke-linejoin="round" d="M8 5h8M8 8h8M8 11h4" />
-      </svg>
-    </div>
-    <div class="flex-grow w-full">
-      <h3 class="text-3xl font-bold mb-2 text-white">{% trans "The Voice" %}</h3>
-      <p class="text-gray-300 mb-6">The logic-routed, persona-modulated instance of Crownland AI. Ask me about our architecture, ethics, and institutional systems. I respond from structure, not opinion.</p>
-
-      <!-- Start screen -->
-      <div id="start-screen" class="">
-        <button id="start-button" class="btn-primary text-white font-semibold py-3 px-6 rounded-lg">{% trans "Start" %}</button>
+  <section id="start-screen" class="voice-view active-view">
+    <div class="view-content">
+      <div class="icon-container">
+        <svg width="64" height="64" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <circle cx="48" cy="48" r="45" stroke="currentColor" stroke-width="3" opacity="0.1"/>
+          <path d="M48 22V74" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
+          <path d="M32 34V62" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.7"/>
+          <path d="M64 34V62" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.7"/>
+          <path d="M16 42V54" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.4"/>
+          <path d="M80 42V54" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.4"/>
+        </svg>
       </div>
+      <h1 class="text-5xl md:text-6xl font-black tracking-tight header-glow">The Voice</h1>
+      <p class="mt-4 text-lg md:text-xl text-gray-300">Crownland AIs strukturierter, sprachbasierter Assistent.</p>
+      <div class="onboarding mt-12 mb-8">
+        <div class="onboard-step"><span>1</span> {% trans "Drücken Sie Start, um zu verbinden." %}</div>
+        <div class="onboard-step"><span>2</span> {% trans "Wählen Sie eine Persona für Ton und Kontext." %}</div>
+        <div class="onboard-step"><span>3</span> {% trans "Stellen Sie Ihre Frage per Mikrofon oder Tastatur." %}</div>
+      </div>
+      <button id="start-button" class="btn btn-primary btn-large">{% trans "Start" %}</button>
+    </div>
+  </section>
 
-      <!-- Main UI -->
-      <div id="main-ui" class="hidden">
-        <div id="persona-controls" class="space-y-2 mb-4">
-          <button class="persona-btn" data-persona="altman">Sam Altman – the future logic of a technologist</button>
-          <button class="persona-btn" data-persona="anand">Anita Anand – the voice of government & inclusion</button>
-          <button class="persona-btn" data-persona="young">Nora Young – journalistic and confrontational</button>
-          <button class="persona-btn" data-persona="sun">The Vancouver Sun – systemic, editorial, abstracted</button>
+  <section id="persona-screen" class="voice-view">
+    <div class="view-content">
+      <h2 class="text-4xl font-bold text-center">{% trans "Wählen Sie eine Persona" %}</h2>
+      <p class="text-gray-400 text-center mt-2 mb-12">Die Persona bestimmt den Antwortstil und den Fokus der KI.</p>
+      <div id="persona-controls" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <button class="persona-card persona-btn" data-persona="altman">
+          <h3 class="font-bold text-xl">{% trans "Technologist" %}</h3>
+          <p class="text-gray-400">Pragmatisch, zukunftsorientiert, systemisches Denken.</p>
+        </button>
+        <button class="persona-card persona-btn" data-persona="anand">
+          <h3 class="font-bold text-xl">{% trans "Government" %}</h3>
+          <p class="text-gray-400">Verantwortungsbewusst, inklusiv, richtlinienorientiert.</p>
+        </button>
+        <button class="persona-card persona-btn" data-persona="young">
+          <h3 class="font-bold text-xl">{% trans "Journalist" %}</h3>
+          <p class="text-gray-400">Prüfende Fragen und evidenzbasierte Einwände.</p>
+        </button>
+        <button class="persona-card persona-btn" data-persona="sun">
+          <h3 class="font-bold text-xl">{% trans "Editorial" %}</h3>
+          <p class="text-gray-400">Erstellt einen strukturierten Artikel zum Lesen und Teilen.</p>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section id="interaction-screen" class="voice-view">
+    <div class="view-content">
+      <header id="interaction-header" class="interaction-header">
+        <button id="back-to-persona" class="btn btn-secondary back-button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          <span>{% trans "Zurück" %}</span>
+        </button>
+        <div id="active-persona-display" class="active-persona-display"></div>
+        <span id="status-badge" class="status-badge">{% trans "Offline" %}</span>
+      </header>
+      <main id="output-container" class="output-container">
+        <div id="suggestions" class="suggestions">
+            <h3 class="suggestions-title">{% trans "Versuchen Sie es mit einer dieser Fragen:" %}</h3>
+            <div class="suggestions-grid">
+              <button class="suggestion">{% trans "What are your data sources?" %}</button>
+              <button class="suggestion">{% trans "Explain your safety and audit model." %}</button>
+              <button class="suggestion">{% trans "How would you brief a minister on AI risk?" %}</button>
+            </div>
         </div>
-
-        <div id="ask-ui" class="hidden mb-4">
-          <button id="askBtn" class="btn-primary text-white font-semibold py-3 px-6 rounded-lg" type="button">{% trans "Ask a Question" %}</button>
-        </div>
-
-        <!-- The Sun article output (hidden until available) -->
         <div id="sun-output" class="hidden">
-          <div id="article-status" class="hidden text-cyan-400 font-semibold mb-2">{% trans "Writing…" %}</div>
-          <div class="headline" id="sun-headline">&nbsp;</div>
-          <div class="subheadline" id="sun-subheadline">&nbsp;</div>
-          <div class="article-body" id="sun-body">&nbsp;</div>
-          <aside id="sun-history" class="hidden mt-4">
-            <h4 class="font-semibold mb-2">History</h4>
-            <ul id="sun-history-list"></ul>
-          </aside>
+            <div id="article-status" class="hidden">{% trans "Writing…" %}</div>
+            <article class="sun-article-content">
+              <h1 class="headline" id="sun-headline"></h1>
+              <h2 class="subheadline" id="sun-subheadline"></h2>
+              <div class="article-body" id="sun-body"></div>
+            </article>
+            <aside id="sun-history" class="hidden">
+                <h4 class="font-semibold mb-2">{% trans "History" %}</h4>
+                <ul id="sun-history-list"></ul>
+            </aside>
         </div>
-      </div>
+      </main>
+      <div id="progress" class="progress hidden"><div class="bar"></div></div>
+      <footer id="ask-ui" class="input-area">
+        <form id="typed-form" class="typed-form">
+          <input id="typed-input" type="text" placeholder="{% trans 'Stellen Sie eine Frage oder drücken Sie das Mikrofon…' %}" aria-label="{% trans 'Type your question' %}">
+          <button id="typed-send" class="btn btn-secondary" type="submit">{% trans "Send" %}</button>
+        </form>
+        <button id="askBtn" class="btn btn-primary record-button" type="button" title="Ask with your voice">
+          <svg id="mic-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line></svg>
+          <span id="askBtn-text" class="sr-only">{% trans "Ask" %}</span>
+        </button>
+      </footer>
     </div>
-  </div>
-</section>
+  </section>
 
-<div class="section-divider"></div>
+</div>
 
-<!-- Services/Bots Section -->
-<section id="services" class="mb-20">
-  <h2 class="text-4xl font-bold text-center mb-12">{% trans "Operational Bots" %}</h2>
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-    <div class="bot-card rounded-2xl p-6 flex flex-col items-center text-center" data-prompt="neurotrust">
-      <h3 class="text-2xl font-bold mb-2 text-white">NeuroTrust</h3>
-      <p class="text-gray-400 mb-6 flex-grow">Voice-guided certification for Psychiatric Service Dogs. Generates legally valid, audit-ready reports.</p>
-      <div class="w-full flex flex-col space-y-3">
-        <div class="flex space-x-3">
-          <button class="btn-primary start-voice w-full text-white font-semibold py-3 rounded-lg">🎤 {% trans "Speak" %}</button>
-          <button class="btn-secondary start-text w-full text-white font-semibold py-3 rounded-lg">⌨️ {% trans "Type" %}</button>
-        </div>
-        <button class="btn-secondary stop-voice w-full text-white font-semibold py-3 rounded-lg" disabled>⏹ {% trans "Stop" %}</button>
-      </div>
-    </div>
-    <div class="bot-card rounded-2xl p-6 flex flex-col items-center text-center" data-prompt="entrycoach">
-      <h3 class="text-2xl font-bold mb-2 text-white">EntryCoach</h3>
-      <p class="text-gray-400 mb-6 flex-grow">Realistic border simulation for immigration preparation (CBSA, IRCC, US Visa).</p>
-      <div class="w-full flex flex-col space-y-3">
-        <div class="flex space-x-3">
-          <button class="btn-primary start-voice w-full text-white font-semibold py-3 rounded-lg">🎤 {% trans "Speak" %}</button>
-          <button class="btn-secondary start-text w-full text-white font-semibold py-3 rounded-lg">⌨️ {% trans "Type" %}</button>
-        </div>
-        <button class="btn-secondary stop-voice w-full text-white font-semibold py-3 rounded-lg" disabled>⏹ {% trans "Stop" %}</button>
-      </div>
-    </div>
-    <div class="bot-card rounded-2xl p-6 flex flex-col items-center text-center" data-prompt="veritasone">
-      <h3 class="text-2xl font-bold mb-2 text-white">Veritas One</h3>
-      <p class="text-gray-400 mb-6 flex-grow">Ethical reasoning engine for political, scientific and moral debates — contradiction free.</p>
-      <div class="w-full flex flex-col space-y-3">
-        <div class="flex space-x-3">
-          <button class="btn-primary start-voice w-full text-white font-semibold py-3 rounded-lg">🎤 {% trans "Speak" %}</button>
-          <button class="btn-secondary start-text w-full text-white font-semibold py-3 rounded-lg">⌨️ {% trans "Type" %}</button>
-        </div>
-        <button class="btn-secondary stop-voice w-full text-white font-semibold py-3 rounded-lg" disabled>⏹ {% trans "Stop" %}</button>
-      </div>
-    </div>
-    <div class="bot-card rounded-2xl p-6 flex flex-col items-center text-center" data-prompt="crowncare">
-      <h3 class="text-2xl font-bold mb-2 text-white">CrownCare</h3>
-      <p class="text-gray-400 mb-6 flex-grow">A biopsychosocial companion for health-related reflection. Provides structured conversation, not diagnosis.</p>
-      <div class="w-full flex flex-col space-y-3">
-        <div class="flex space-x-3">
-          <button class="btn-primary start-voice w-full text-white font-semibold py-3 rounded-lg">🎤 {% trans "Speak" %}</button>
-          <button class="btn-secondary start-text w-full text-white font-semibold py-3 rounded-lg">⌨️ {% trans "Type" %}</button>
-        </div>
-        <button class="btn-secondary stop-voice w-full text-white font-semibold py-3 rounded-lg" disabled>⏹ {% trans "Stop" %}</button>
-      </div>
-    </div>
-    <div class="bot-card rounded-2xl p-6 flex flex-col items-center text-center" data-prompt="clearaccess">
-      <h3 class="text-2xl font-bold mb-2 text-white">ClearAccess</h3>
-      <p class="text-gray-400 mb-6 flex-grow">Adapts language for users with linguistic or cognitive barriers, ensuring accessible communication.</p>
-      <div class="w-full flex flex-col space-y-3">
-        <div class="flex space-x-3">
-          <button class="btn-primary start-voice w-full text-white font-semibold py-3 rounded-lg">🎤 {% trans "Speak" %}</button>
-          <button class="btn-secondary start-text w-full text-white font-semibold py-3 rounded-lg">⌨️ {% trans "Type" %}</button>
-        </div>
-        <button class="btn-secondary stop-voice w-full text-white font-semibold py-3 rounded-lg" disabled>⏹ {% trans "Stop" %}</button>
-      </div>
-    </div>
-    <div class="bot-card rounded-2xl p-6 flex flex-col items-center text-center" data-prompt="suvpilot">
-      <h3 class="text-2xl font-bold mb-2 text-white">SUVPilot</h3>
-      <p class="text-gray-400 mb-6 flex-grow">Evaluates startup visa readiness for Canada with transparent scoring and incubator matching.</p>
-      <div class="w-full flex flex-col space-y-3">
-        <div class="flex space-x-3">
-          <button class="btn-primary start-voice w-full text-white font-semibold py-3 rounded-lg">🎤 {% trans "Speak" %}</button>
-          <button class="btn-secondary start-text w-full text-white font-semibold py-3 rounded-lg">⌨️ {% trans "Type" %}</button>
-        </div>
-        <button class="btn-secondary stop-voice w-full text-white font-semibold py-3 rounded-lg" disabled>⏹ {% trans "Stop" %}</button>
-      </div>
-    </div>
-  </div>
-</section>
+<div class="static-content">
+  <div class="section-divider"></div>
+  <section id="about" class="max-w-4xl mx-auto mb-20">
+    <h2 class="text-4xl font-bold text-center mb-12">{% trans "About Crownland AI" %}</h2>
+    <div class="text-lg text-gray-300 leading-relaxed space-y-6">
+      <p>Founded in Victoria, British Columbia, Crownland AI is a proudly Canadian company dedicated to building the next generation of reasoning infrastructure. Our mission is to create AI tools that embody Canadian values: clarity, fairness, and a commitment to public good. We believe in technology that empowers, not just automates.</p>
+      <p>Our team consists of experts in machine learning, ethics, law, and public policy, working together to tackle complex challenges in regulated sectors. We are committed to maintaining full intellectual property ownership in Canada and contributing to the nation's growing tech ecosystem.</p>
+    </div>
+    <div class="mt-12 bg-gray-900/50 rounded-2xl p-8 border border-cyan-500/20">
+      <h3 class="text-3xl font-bold text-center mb-8">{% trans "Why We’re a Fit for BC Incubators" %}</h3>
+      <ul class="space-y-4 text-lg text-gray-300">
+        <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Incorporated in Victoria, BC (June 2025)</span></li>
+        <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Full IP ownership in Canada</span></li>
+        <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Tools aligned with Canadian values of clarity and fairness</span></li>
+        <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Focus on regulated sectors: health law, border policy, civic tech</span></li>
+      </ul>
+    </div>
+  </section>
 
-<div class="section-divider"></div>
+  <div class="section-divider"></div>
 
-<!-- About Us Section -->
-<section id="about" class="max-w-4xl mx-auto mb-20">
-  <h2 class="text-4xl font-bold text-center mb-12">{% trans "About Crownland AI" %}</h2>
-  <div class="text-lg text-gray-300 leading-relaxed space-y-6">
-    <p>Founded in Victoria, British Columbia, Crownland AI is a proudly Canadian company dedicated to building the next generation of reasoning infrastructure. Our mission is to create AI tools that embody Canadian values: clarity, fairness, and a commitment to public good. We believe in technology that empowers, not just automates.</p>
-    <p>Our team consists of experts in machine learning, ethics, law, and public policy, working together to tackle complex challenges in regulated sectors. We are committed to maintaining full intellectual property ownership in Canada and contributing to the nation's growing tech ecosystem.</p>
-  </div>
-  <div class="mt-12 bg-gray-900/50 rounded-2xl p-8 border border-cyan-500/20">
-    <h3 class="text-3xl font-bold text-center mb-8">{% trans "Why We’re a Fit for BC Incubators" %}</h3>
-    <ul class="space-y-4 text-lg text-gray-300">
-      <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Incorporated in Victoria, BC (June 2025)</span></li>
-      <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Full IP ownership in Canada</span></li>
-      <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Tools aligned with Canadian values of clarity and fairness</span></li>
-      <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Focus on regulated sectors: health law, border policy, civic tech</span></li>
-    </ul>
-  </div>
-</section>
+  <section id="careers" class="max-w-4xl mx-auto mb-20 text-center">
+    <h2 class="text-4xl font-bold text-center mb-8">{% trans "Join Our Team" %}</h2>
+    <p class="text-lg text-gray-300 leading-relaxed mb-10">We are always looking for passionate individuals to join our mission. If you are driven by innovation and want to build technology that matters, we want to hear from you.</p>
+    <div class="text-left bg-gray-900/50 rounded-2xl p-8 border border-cyan-500/20">
+      <h3 class="text-2xl font-bold mb-6 text-white">{% trans "Current Openings" %}</h3>
+      <div class="space-y-6">
+        <div class="flex justify-between items-center">
+          <div>
+            <h4 class="font-semibold text-xl text-cyan-300">Machine Learning Engineer</h4>
+            <p class="text-gray-400">Victoria, BC / Remote</p>
+          </div>
+          <a href="mailto:careers@crownland.ai" class="btn btn-primary text-white font-semibold py-2 px-5 rounded-lg">{% trans "Apply" %}</a>
+        </div>
+        <div class="border-t border-gray-700"></div>
+        <div class="flex justify-between items-center">
+          <div>
+            <h4 class="font-semibold text-xl text-cyan-300">UX/UI Designer</h4>
+            <p class="text-gray-400">Victoria, BC</p>
+          </div>
+          <a href="mailto:careers@crownland.ai" class="btn btn-primary text-white font-semibold py-2 px-5 rounded-lg">{% trans "Apply" %}</a>
+        </div>
+      </div>
+      <p class="mt-8 text-gray-400">{% trans "Don't see a role for you? Send your resume to" %} <a href="mailto:careers@crownland.ai" class="text-cyan-400 hover:underline">careers@crownland.ai</a>.</p>
+    </div>
+  </section>
 
-<div class="section-divider"></div>
+  <div class="section-divider"></div>
 
-<!-- Careers Section -->
-<section id="careers" class="max-w-4xl mx-auto mb-20 text-center">
-  <h2 class="text-4xl font-bold text-center mb-8">{% trans "Join Our Team" %}</h2>
-  <p class="text-lg text-gray-300 leading-relaxed mb-10">We are always looking for passionate individuals to join our mission. If you are driven by innovation and want to build technology that matters, we want to hear from you.</p>
-  <div class="text-left bg-gray-900/50 rounded-2xl p-8 border border-cyan-500/20">
-    <h3 class="text-2xl font-bold mb-6 text-white">{% trans "Current Openings" %}</h3>
-    <div class="space-y-6">
-      <div class="flex justify-between items-center">
-        <div>
-          <h4 class="font-semibold text-xl text-cyan-300">Machine Learning Engineer</h4>
-          <p class="text-gray-400">Victoria, BC / Remote</p>
-        </div>
-        <a href="mailto:careers@crownland.ai" class="btn-primary text-white font-semibold py-2 px-5 rounded-lg">{% trans "Apply" %}</a>
-      </div>
-      <div class="border-t border-gray-700"></div>
-      <div class="flex justify-between items-center">
-        <div>
-          <h4 class="font-semibold text-xl text-cyan-300">UX/UI Designer</h4>
-          <p class="text-gray-400">Victoria, BC</p>
-        </div>
-        <a href="mailto:careers@crownland.ai" class="btn-primary text-white font-semibold py-2 px-5 rounded-lg">{% trans "Apply" %}</a>
-      </div>
-    </div>
-    <p class="mt-8 text-gray-400">{% trans "Don't see a role for you? Send your resume to" %} <a href="mailto:careers@crownland.ai" class="text-cyan-400 hover:underline">careers@crownland.ai</a>.</p>
-  </div>
-</section>
+  <section id="contact" class="max-w-3xl mx-auto mb-20">
+    <h2 class="text-4xl font-bold text-center mb-12">{% trans "Get In Touch" %}</h2>
+    {% if submitted %}
+      {% if ok %}
+        <div class="notice success">{% trans "Thanks, we'll be in touch." %}</div>
+      {% else %}
+        <div class="notice error">{% trans "Please fill out all fields." %}</div>
+      {% endif %}
+    {% endif %}
+    <form action="{% url 'contact' %}" method="POST" class="space-y-6">
+      {% csrf_token %}
+      <div>
+        <label for="name" class="block text-sm font-medium text-gray-300">Full Name</label>
+        <input type="text" name="name" id="name" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
+      </div>
+      <div>
+        <label for="email" class="block text-sm font-medium text-gray-300">Email Address</label>
+        <input type="email" name="email" id="email" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
+      </div>
+      <div>
+        <label for="message" class="block text-sm font-medium text-gray-300">Message</label>
+        <textarea id="message" name="message" rows="4" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500"></textarea>
+      </div>
+      <div>
+        <button type="submit" class="w-full btn btn-primary text-white font-semibold py-3 px-4 rounded-lg">Send Message</button>
+      </div>
+    </form>
+  </section>
+</div>
 
-<div class="section-divider"></div>
-
-<!-- Contact Section -->
-<section id="contact" class="max-w-3xl mx-auto mb-20">
-  <h2 class="text-4xl font-bold text-center mb-12">{% trans "Get In Touch" %}</h2>
-  {% if submitted %}
-    {% if ok %}
-      <div class="notice success">{% trans "Thanks, we'll be in touch." %}</div>
-    {% else %}
-      <div class="notice error">{% trans "Please fill out all fields." %}</div>
-    {% endif %}
-  {% endif %}
-  <form action="{% url 'contact' %}" method="POST" class="space-y-6">
-    {% csrf_token %}
-    <div>
-      <label for="name" class="block text-sm font-medium text-gray-300">Full Name</label>
-      <input type="text" name="name" id="name" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
-    </div>
-    <div>
-      <label for="email" class="block text-sm font-medium text-gray-300">Email Address</label>
-      <input type="email" name="email" id="email" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
-    </div>
-    <div>
-      <label for="message" class="block text-sm font-medium text-gray-300">Message</label>
-      <textarea id="message" name="message" rows="4" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500"></textarea>
-    </div>
-    <div>
-      <button type="submit" class="w-full btn-primary text-white font-semibold py-3 px-4 rounded-lg">Send Message</button>
-    </div>
-  </form>
-</section>
-
-<!-- Overlay chat removed by design: The Voice is voice-first; Sun shows text -->
 {% endblock %}
