@@ -21,6 +21,9 @@
   let streamCodec  = DEFAULT_AUDIO_MIME;
   let streamChunks = [];
 
+  // Simple dedup for rapid identical sends
+  let _lastSent = { norm: '', t: 0 };
+
   // DOM nodes (new structure)
   let startScreen, personaScreen, interactionScreen;
   let startBtn, personaControls, backToPersonaBtn, activePersonaDisplay;
@@ -257,7 +260,13 @@
         (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : null)
       ));
       if (!codec) { console.error('MediaRecorder: audio/webm not supported'); return; }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        }
+      });
       chunks = [];
       mediaRecorder = new MediaRecorder(stream, { mimeType: codec });
       mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -293,6 +302,15 @@
 
     // Hide suggestions on first interaction
     if (suggestionsBox) suggestionsBox.classList.add('hidden');
+
+    // Deduplicate identical utterances within 3s window
+    const norm = String(text).trim().toLowerCase();
+    const now = Date.now();
+    if (_lastSent.norm === norm && (now - _lastSent.t) < 3000) {
+      console.debug('[sendText] duplicate suppressed');
+      return;
+    }
+    _lastSent = { norm, t: now };
 
     if (ws && ws.readyState === WebSocket.OPEN) { ws.send(text); }
     else {

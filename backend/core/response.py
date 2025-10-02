@@ -123,7 +123,7 @@ def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def _llm_build_sun_article(question: str, grounding: Optional[Any]) -> Optional[SunArticle]:
+def _llm_build_sun_article(question: str, grounding: Optional[Any], *, session_id: Optional[str] = None) -> Optional[SunArticle]:
     """Erzeugt einen redaktionellen Artikel per LLM, falls API-Key gesetzt.
     Fällt bei Fehlern auf None zurück.
     """
@@ -151,6 +151,24 @@ def _llm_build_sun_article(question: str, grounding: Optional[Any]) -> Optional[
             (f"Context:\n{ctx}\n\n" if ctx else "") +
             f"Question:\n{question}\n\nReturn JSON now."
         )
+
+        # Telemetry: log LLM call details (Sun article)
+        try:
+            from scripts import log_session as _ls
+            if session_id:
+                _ls.log_event("thevoice", session_id, {
+                    "type": "llm_call",
+                    "stream": False,
+                    "model": os.getenv("OPENAI_MODEL", os.getenv("OPENAI_MODEL_GPT4O", "gpt-4o")),
+                    "temperature": 0.4,
+                    "persona": "sun",
+                    "system": sys_prompt,
+                    "user_prompt_preview": (user_prompt[:2000] if isinstance(user_prompt, str) else str(user_prompt)),
+                    "user_prompt": (user_prompt[:8000] if isinstance(user_prompt, str) else str(user_prompt)),
+                    "prompt_chars": (len(user_prompt) if isinstance(user_prompt, str) else None),
+                })
+        except Exception:
+            pass
 
         resp = client.chat.completions.create(
             model=os.getenv("OPENAI_MODEL", os.getenv("OPENAI_MODEL_GPT4O", "gpt-4o")),
@@ -183,7 +201,9 @@ def generate_response(
     persona: str,
     grounding: Optional[Any] = None,
     mode: Literal["voice", "text"] = "voice",
-    temperature: float = 0.3
+    temperature: float = 0.3,
+    *,
+    session_id: Optional[str] = None,
 ) -> Union[str, dict]:
     from backend.core.embeddings import get_context as build_context  # signature: (chunks: list[str], max_chars=...)
     q = (question or "").strip()
@@ -192,6 +212,17 @@ def generate_response(
         return "The question is empty."
 
     if is_probe_question(q):
+        try:
+            from scripts import log_session as _ls
+            if session_id:
+                _ls.log_event("thevoice", session_id, {
+                    "type": "anti_probe",
+                    "detected": True,
+                    "source": "V5-anti_probe_detection",
+                    "persona": persona,
+                })
+        except Exception:
+            pass
         return {
             "type": "anti_probe_response",
             "message": "This request matches a known anti-probe pattern. No content will be generated.",
@@ -201,7 +232,7 @@ def generate_response(
     is_sun = p.lower() in {"vancouver sun", "the vancouver sun", "the sun", "sun"}
     if is_sun and mode == "text":
         # Optional: echtes LLM-Editorial, sonst fallback-Artikel
-        art = _llm_build_sun_article(q, grounding)
+        art = _llm_build_sun_article(q, grounding, session_id=session_id)
         return art if art else _build_sun_article(q, grounding)
 
     def persona_prefix(name: str) -> str:
@@ -232,6 +263,18 @@ def generate_response(
     except Exception as e:
         log.warning("[response] context build failed: %s", e)
         context = ""
+    # Telemetry: context summary
+    try:
+        from scripts import log_session as _ls
+        if session_id:
+            _ls.log_event("thevoice", session_id, {
+                "type": "context_built",
+                "persona": persona,
+                "chars": len(context or ""),
+                "preview": (context or "")[:500],
+            })
+    except Exception:
+        pass
 
     llm_enabled = bool(os.getenv("OPENAI_API_KEY"))
     if llm_enabled:
@@ -243,6 +286,24 @@ def generate_response(
                 full_prompt = f"{context}\n\nAnswer the user’s question directly:\n{q}"
             else:
                 full_prompt = q
+
+            # Telemetry: log LLM call
+            try:
+                from scripts import log_session as _ls
+                if session_id:
+                    _ls.log_event("thevoice", session_id, {
+                        "type": "llm_call",
+                        "stream": False,
+                        "model": os.getenv("OPENAI_MODEL", "gpt-4o"),
+                        "temperature": temperature,
+                        "persona": p,
+                        "system": persona_prefix(p),
+                        "user_prompt_preview": (full_prompt[:2000] if isinstance(full_prompt, str) else str(full_prompt)),
+                        "user_prompt": (full_prompt[:8000] if isinstance(full_prompt, str) else str(full_prompt)),
+                        "prompt_chars": (len(full_prompt) if isinstance(full_prompt, str) else None),
+                    })
+            except Exception:
+                pass
 
             resp = client.chat.completions.create(
                 model=os.getenv("OPENAI_MODEL", "gpt-4o"),

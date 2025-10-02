@@ -36,6 +36,9 @@ let mseQueue = [];
 let mseObjectUrl = null;
 let mseCodec = null;
 
+// Simple dedup for rapid identical sends (client-side)
+let _lastSent = { norm: "", t: 0 };
+
 /* DOM-Knoten (nach DOMContentLoaded gesetzt) */
 let startBtn, startScreen, mainUI, personaControls, askUI, askBtn;
 let sunOutput, sunHeadline, sunSubheadline, sunBody;
@@ -326,7 +329,13 @@ async function startRecording() {
       return;
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      }
+    });
     chunks = [];
     mediaRecorder = new MediaRecorder(stream, { mimeType: codec });
 
@@ -367,6 +376,15 @@ async function sendAsr(blob) {
   console.debug("[ASR]", text);
 
   if (!text || !text.trim()) return;
+
+  // Deduplicate identical utterances within 3s window
+  const norm = text.trim().toLowerCase();
+  const now = Date.now();
+  if (_lastSent.norm === norm && (now - _lastSent.t) < 3000) {
+    console.debug("[ASR] duplicate suppressed");
+    return;
+  }
+  _lastSent = { norm, t: now };
 
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(text);

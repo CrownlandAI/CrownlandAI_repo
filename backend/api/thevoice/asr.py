@@ -2,6 +2,7 @@
 import logging, inspect
 from fastapi import APIRouter, Request, HTTPException
 from backend.core.paths import USE_ASR_STUB
+from scripts import log_session
 
 log = logging.getLogger("crownland.asr")
 router = APIRouter()
@@ -40,4 +41,15 @@ async def post_asr(request: Request):
     if not body or len(body) < 2048:
         raise HTTPException(status_code=422, detail="Empty or too short audio")
     text = await _maybe_transcribe(body)
+    # Telemetry: ASR result (best-effort)
+    try:
+        sid = log_session.extract_session_id(request)
+        log_session.log_event("thevoice", sid, {
+            "type": "asr_result",
+            "bytes": len(body) if isinstance(body, (bytes, bytearray)) else None,
+            "text_preview": (text or "")[:240],
+            "chars": len(text or ""),
+        })
+    except Exception:
+        pass
     return {"text": text}

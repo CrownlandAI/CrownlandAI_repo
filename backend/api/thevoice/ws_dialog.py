@@ -143,6 +143,25 @@ async def _stream_openai_text(ws: WebSocket, persona: str, context: str, questio
 
     model = os.getenv("OPENAI_MODEL", os.getenv("OPENAI_MODEL_GPT4O", "gpt-4o"))
 
+    # Telemetry: log LLM call details
+    try:
+        from scripts import log_session as _ls
+        sid = getattr(ws.state, "sid", None)
+        if sid:
+            _ls.log_event(BOT_NAME, sid, {
+                "type": "llm_call",
+                "stream": True,
+                "model": model,
+                "temperature": temperature,
+                "persona": persona,
+                "system": system_msg,
+                "user_prompt_preview": (user_content[:2000] if isinstance(user_content, str) else str(user_content)),
+                "user_prompt": (user_content[:8000] if isinstance(user_content, str) else str(user_content)),
+                "prompt_chars": (len(user_content) if isinstance(user_content, str) else None),
+            })
+    except Exception:
+        pass
+
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue()
     done = threading.Event()
@@ -314,6 +333,25 @@ async def _stream_openai_text_with_incremental_tts(
     else:
         user_content = question
     model = os.getenv("OPENAI_MODEL", os.getenv("OPENAI_MODEL_GPT4O", "gpt-4o"))
+
+    # Telemetry: log LLM call details
+    try:
+        from scripts import log_session as _ls
+        sid = getattr(ws.state, "sid", None)
+        if sid:
+            _ls.log_event(BOT_NAME, sid, {
+                "type": "llm_call",
+                "stream": True,
+                "model": model,
+                "temperature": temperature,
+                "persona": persona,
+                "system": system_msg,
+                "user_prompt_preview": (user_content[:2000] if isinstance(user_content, str) else str(user_content)),
+                "user_prompt": (user_content[:8000] if isinstance(user_content, str) else str(user_content)),
+                "prompt_chars": (len(user_content) if isinstance(user_content, str) else None),
+            })
+    except Exception:
+        pass
 
     loop = asyncio.get_running_loop()
     text_queue: asyncio.Queue = asyncio.Queue()
@@ -488,6 +526,21 @@ async def _stream_openai_text_with_incremental_tts(
                     "mse": bool(mse_ok),
                     "persona": persona,
                 })
+                # Telemetry: TTS streaming start
+                try:
+                    from scripts import log_session as _ls
+                    sid = getattr(ws.state, "sid", None)
+                    if sid:
+                        _ls.log_event(BOT_NAME, sid, {
+                            "type": "tts_start",
+                            "persona": persona,
+                            "voice_id": voice_id,
+                            "model": ELEVEN_MODEL,
+                            "format": eff_fmt,
+                            "streaming": True,
+                        })
+                except Exception:
+                    pass
             except Exception:
                 pass
             # Kick off receiver
@@ -598,6 +651,18 @@ async def _stream_openai_text_with_incremental_tts(
                 await ws.send_json({"type": "audio_stream_end", "persona": persona})
             except Exception:
                 pass
+            # Telemetry: TTS streaming end
+            try:
+                from scripts import log_session as _ls
+                sid = getattr(ws.state, "sid", None)
+                if sid:
+                    _ls.log_event(BOT_NAME, sid, {
+                        "type": "tts_end",
+                        "persona": persona,
+                        "streaming": True,
+                    })
+            except Exception:
+                pass
             # Ensure receiver is stopped and WS is closed proactively
             try:
                 recv_task.cancel()
@@ -657,7 +722,39 @@ async def thevoice_dialog(ws: WebSocket):
             await ws.send_json({"type": "diagnostic", "stage": "input", "level": "warn", "detail": "empty"})
             continue
 
+        # Suppress rapid duplicates (same normalized text within 3 seconds)
+        try:
+            norm = re.sub(r"\s+", " ", (user_input or "").strip().lower())
+            last_norm = getattr(ws.state, "last_norm", None)
+            last_t = float(getattr(ws.state, "last_norm_t", 0.0) or 0.0)
+            now = time.monotonic()
+            if last_norm == norm and (now - last_t) < 3.0:
+                try:
+                    await ws.send_json({
+                        "type": "diagnostic", "stage": "input", "level": "info",
+                        "detail": "duplicate_suppressed"
+                    })
+                except Exception:
+                    pass
+                continue
+            ws.state.last_norm = norm
+            ws.state.last_norm_t = now
+        except Exception:
+            pass
+
         filtered_text = embedding_guard(user_input)
+        # Telemetry: input guard summary
+        try:
+            await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
+                "type": "input_guard",
+                "raw_chars": len(user_input or ""),
+                "clean_chars": len(filtered_text or ""),
+                "changed": (user_input or "") != (filtered_text or ""),
+                "raw_preview": (user_input or "")[:240],
+                "clean_preview": (filtered_text or "")[:240],
+            }))
+        except Exception:
+            pass
         store_prompt(filtered_text)
         if not isinstance(filtered_text, str) or not filtered_text.strip():
             safe_text = (user_input or "").strip().replace("\r", " ").replace("\n", " ")
@@ -670,10 +767,30 @@ async def thevoice_dialog(ws: WebSocket):
 
         persona = getattr(info, "name", "neutral")
         io_mode = getattr(info, "io_mode", "voice")
+        # Telemetry: persona current state
+        try:
+            await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
+                "type": "persona_selected",
+                "persona": persona,
+                "io_mode": io_mode,
+                "voice_id": getattr(info, "voice_id", None),
+            }))
+        except Exception:
+            pass
 
         await _maybe_await(log_session.log_user_prompt(BOT_NAME, ws.state.sid, filtered_text, source="voice", persona=persona, django_user_id=user_id))
 
         if _IS_PROBE(filtered_text):
+            # Telemetry: anti-probe detection
+            try:
+                await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
+                    "type": "anti_probe",
+                    "detected": True,
+                    "source": "V5-anti_probe_detection",
+                    "persona": persona,
+                }))
+            except Exception:
+                pass
             # Sun (Text) → kurzer erklärender Artikel statt nacktem Block-JSON
             if getattr(info, "io_mode", "voice") == "text":
                 try:
@@ -706,9 +823,32 @@ async def thevoice_dialog(ws: WebSocket):
         context_block = ""
         chunks = []
         try:
+            # Telemetry: RAG query params
+            try:
+                await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
+                    "type": "rag_query",
+                    "persona": persona,
+                    "top_k": top_k,
+                    "query_preview": (filtered_text or "")[:240],
+                }))
+            except Exception:
+                pass
             chunks = embeddings.select_chunks(filtered_text, persona, top_k=top_k)
             if chunks:
                 context_block = embeddings.get_context(chunks)
+                # Telemetry: RAG debug info
+                try:
+                    dbg = embeddings.debug_retrieve(filtered_text, persona, top_k=top_k)
+                except Exception:
+                    dbg = None
+                try:
+                    await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
+                        "type": "rag_debug",
+                        "persona": persona,
+                        "debug": dbg,
+                    }))
+                except Exception:
+                    pass
         except Exception:
             context_block = ""
 
@@ -718,6 +858,16 @@ async def thevoice_dialog(ws: WebSocket):
                 "type": "retrieved_chunks",
                 "chunks": chunks
             }))
+            # Telemetry: context size/preview
+            try:
+                await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
+                    "type": "context_built",
+                    "persona": persona,
+                    "chars": len(context_block or ""),
+                    "preview": (context_block or "")[:500],
+                }))
+            except Exception:
+                pass
 
         # Sun (Text-Modus): IMMER Artikel-JSON
         if io_mode == "text":
@@ -792,10 +942,10 @@ async def thevoice_dialog(ws: WebSocket):
                 text_response = await _stream_openai_text(ws, persona, context_block, filtered_text, temperature=0.3)
                 if not text_response:
                     from backend.core.response import generate_response as _gen
-                    text_response = _gen(filtered_text, persona, grounding=chunks)
+                    text_response = _gen(filtered_text, persona, grounding=chunks, session_id=sid)
             else:
                 from backend.core.response import generate_response as _gen
-                text_response = _gen(filtered_text, persona, grounding=chunks)
+                text_response = _gen(filtered_text, persona, grounding=chunks, session_id=sid)
         except Exception as gen_err:
             log.warning("[NLG] failing (%s) -> echo", gen_err)
             text_response = filtered_text
@@ -833,6 +983,16 @@ async def thevoice_dialog(ws: WebSocket):
                         "mse": bool(_mse),
                         "persona": persona
                     })
+                    # Telemetry: non-incremental TTS start
+                    try:
+                        await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
+                            "type": "tts_start",
+                            "persona": persona,
+                            "format": _fmt,
+                            "streaming": True,
+                        }))
+                    except Exception:
+                        pass
 
                     # 2) ElevenLabs-Stream Byte-für-Byte über den WS weiterreichen
                     from backend.core.tts import astream_tts_for_persona
@@ -844,6 +1004,14 @@ async def thevoice_dialog(ws: WebSocket):
 
                     # 3) Stream sauber beenden
                     await ws.send_json({"type": "audio_stream_end", "persona": persona})
+                    try:
+                        await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
+                            "type": "tts_end",
+                            "persona": persona,
+                            "streaming": True,
+                        }))
+                    except Exception:
+                        pass
 
                     # 4) Falls wider Erwarten gar nichts kam: Fallback abspielen
                     if not got_any:

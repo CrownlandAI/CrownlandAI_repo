@@ -75,6 +75,22 @@ async def answer(request: Request):
 
     # Input-Guard (Ethics Core)  
     filtered = embedding_guard(raw)
+    # Telemetry: input guard summary
+    try:
+        log_session.log_event("thevoice", "unknown", {"type": "noop"})  # ensure import side-effects ok
+    except Exception:
+        pass
+    try:
+        log_session.log_event("thevoice", sid if 'sid' in locals() else "unknown", {
+            "type": "input_guard",
+            "raw_chars": len(raw or ""),
+            "clean_chars": len(filtered or ""),
+            "changed": (raw or "") != (filtered or ""),
+            "raw_preview": (raw or "")[:240],
+            "clean_preview": (filtered or "")[:240],
+        })
+    except Exception:
+        pass
     if not isinstance(filtered, str) or not filtered.strip():
         raise HTTPException(status_code=400, detail="Filtered prompt is empty")
 
@@ -105,6 +121,16 @@ async def answer(request: Request):
         persona = persona_manager.current().name.lower()
     except Exception:
         persona = "neutral"
+    # Telemetry: persona selection
+    try:
+        log_session.log_event("thevoice", sid, {
+            "type": "persona_selected",
+            "persona": persona,
+            "io_mode": "voice",
+            "voice_id": None,
+        })
+    except Exception:
+        pass
 
     # Log user prompt (best-effort)
     try:
@@ -113,11 +139,31 @@ async def answer(request: Request):
         pass
 
     # Grounding via persona-aware FAISS
+    # RAG debug
+    try:
+        log_session.log_event("thevoice", sid, {
+            "type": "rag_query",
+            "persona": persona,
+            "top_k": 6,
+            "query_preview": (filtered or "")[:240],
+        })
+    except Exception:
+        pass
     chunks = embeddings.select_chunks(filtered, persona, top_k=6)  # list[str]  
+    if chunks:
+        try:
+            log_session.log_event("thevoice", sid, {"type": "retrieved_chunks", "chunks": chunks})
+        except Exception:
+            pass
+        try:
+            dbg = embeddings.debug_retrieve(filtered, persona, top_k=6)
+            log_session.log_event("thevoice", sid, {"type": "rag_debug", "persona": persona, "debug": dbg})
+        except Exception:
+            pass
 
     # NLG (Core)
     try:
-        answer_text = generate_response(filtered, persona, grounding=chunks)  # -> str  
+        answer_text = generate_response(filtered, persona, grounding=chunks, session_id=sid)  # -> str  
     except Exception as e:
         log.warning("generate_response failed: %s — echoing user text", e)
         answer_text = filtered
