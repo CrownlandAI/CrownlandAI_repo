@@ -8,6 +8,7 @@ from backend.core.fallback import load_fallback
 from backend.core.memory import log_turn
 from backend.core.ethics import embedding_guard
 from backend.core.tts import generate_tts_audio_for_persona
+from backend.core.auth_django import get_user_id_from_websocket
 
 ws_router_stream = APIRouter()
 BOT_NAME = "thevoice"
@@ -16,7 +17,15 @@ logger = logging.getLogger("crownland.ws")
 
 @ws_router_stream.websocket("/ws/stream")
 async def stream(ws: WebSocket):
+    # Auth required via Django session cookie
+    user_id = get_user_id_from_websocket(ws)
     await ws.accept()
+    if not user_id:
+        try:
+            await ws.send_text("AUTH REQUIRED — Please sign in.")
+        finally:
+            await ws.close(code=1008)
+        return
     try:
         await ws.send_text("👂 Ready for input...")
         data = await ws.receive_text()
@@ -55,6 +64,13 @@ async def stream(ws: WebSocket):
             fallback_used=used_fallback,
             audio_bytes=audio_data,
         )
+        # Best-effort: log into session logs (and Django bridge)
+        try:
+            from scripts import log_session
+            log_session.log_user_prompt(BOT_NAME, BOT_NAME, filtered_text, source="voice", persona=persona, django_user_id=user_id)
+            log_session.log_bot_response(BOT_NAME, BOT_NAME, audio_data, source="voice", persona=persona, django_user_id=user_id)
+        except Exception:
+            pass
         await ws.close()
 
     except WebSocketDisconnect:

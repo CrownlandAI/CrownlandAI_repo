@@ -16,6 +16,8 @@ from backend.core.tts import generate_tts_audio_for_persona       # TTS
 from backend.core.fallback import load_fallback                   # Audio-Fallback
 from backend.core.ethics import embedding_guard                   # Input-Guard
 from backend.core import embeddings                               # FAISS select_chunks  
+from scripts import log_session
+from backend.core.auth_django import get_user_id_from_request
 
 router = APIRouter()
 log = logging.getLogger("crownland.answer")
@@ -76,6 +78,20 @@ async def answer(request: Request):
     if not isinstance(filtered, str) or not filtered.strip():
         raise HTTPException(status_code=400, detail="Filtered prompt is empty")
 
+    # Require authenticated user (via Django session cookie)
+    user_id = get_user_id_from_request(request)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+    # Determine/ensure a session id
+    try:
+        sid = log_session.extract_session_id(request)
+    except Exception:
+        sid = "unknown"
+    if not sid or sid == "unknown":
+        import uuid as _uuid
+        sid = str(_uuid.uuid4())
+
     # Anti‑Probe V5 (CAB BR-15..21)  
     if _IS_PROBE(filtered):
         return {
@@ -89,6 +105,12 @@ async def answer(request: Request):
         persona = persona_manager.current().name.lower()
     except Exception:
         persona = "neutral"
+
+    # Log user prompt (best-effort)
+    try:
+        log_session.log_user_prompt("thevoice", sid, filtered, source="voice", persona=persona, django_user_id=user_id)
+    except Exception:
+        pass
 
     # Grounding via persona-aware FAISS
     chunks = embeddings.select_chunks(filtered, persona, top_k=6)  # list[str]  
@@ -117,6 +139,11 @@ async def answer(request: Request):
                     # Wenn gar nichts kam, liefern wir nichts; der Client bekommt 0 Bytes.
                     # (Optional: hier ließe sich auch noch fallback-bytes nachschieben.)
                     pass
+        # Best-effort: log bot response text for admin/analytics
+        try:
+            log_session.log_bot_response("thevoice", sid, {"text": answer_text}, source="voice", persona=persona, django_user_id=user_id)
+        except Exception:
+            pass
         return StreamingResponse(_gen(), media_type="audio/mpeg",
                                  headers={"Content-Disposition": "inline; filename=output.mp3"})
 
@@ -129,6 +156,12 @@ async def answer(request: Request):
 
     if not audio:
         raise HTTPException(status_code=503, detail="TTS and fallback unavailable")
+
+    # Log bot response (audio length via helper)
+    try:
+        log_session.log_bot_response("thevoice", sid, audio, source="voice", persona=persona, django_user_id=user_id)
+    except Exception:
+        pass
 
     return StreamingResponse(
         iter([audio]),

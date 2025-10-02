@@ -17,6 +17,8 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Public UI
     "server.crownland_site.chat",
+    # Telemetry / admin logging of conversations
+    "server.crownland_site.telemetry",
 ]
 
 MIDDLEWARE = [
@@ -70,3 +72,8 @@ STATIC_ROOT = os.environ.get("DJANGO_STATIC_ROOT", "") or None
 # Example to also expose the existing frontend assets via Django's static tag:
 # STATICFILES_DIRS = [ BASE_DIR.parent.parent / "frontend" ]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Auth redirects
+LOGIN_URL = "/accounts/login/"
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/accounts/login/"

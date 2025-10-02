@@ -1,6 +1,7 @@
 import os
 import json
 from datetime import datetime
+from typing import Optional
 from fastapi import Request
 
 # --- Logging-Verzeichnis-Setup --------------------------------------
@@ -17,7 +18,7 @@ def get_log_path(botname: str, session_id: str) -> str:
 
 # --- Zentrale Log-Funktion ------------------------------------------
 
-def log_event(botname: str, session_id: str, event_data: dict):
+def log_event(botname: str, session_id: str, event_data: dict, django_user_id: Optional[int] = None):
     """
     Schreibt ein Event ins Session-Log.
     Fällt bei Fehlern auf Fallback-Datei zurück.
@@ -37,33 +38,52 @@ def log_event(botname: str, session_id: str, event_data: dict):
             }, f, ensure_ascii=False)
             f.write("\n")
 
+    # Best-effort: also persist into Django admin if available
+    try:
+        from server.crownland_site.telemetry.django_bridge import log_event_to_django
+        # Pass through persona if present
+        persona = event_data.get("persona", "") if isinstance(event_data, dict) else ""
+        if django_user_id is not None:
+            event_data = dict(event_data)
+            event_data["django_user_id"] = int(django_user_id)
+        log_event_to_django(botname, session_id, event_data, persona=persona)
+    except Exception:
+        # Silently ignore ORM/import errors
+        pass
+
 # --- High-Level-API für WS/HTTP-Hooks -------------------------------
 
-def log_user_prompt(botname: str, session_id: str, prompt: str, source: str = "text"):
+def log_user_prompt(botname: str, session_id: str, prompt: str, source: str = "text", persona: Optional[str] = None, django_user_id: Optional[int] = None):
     """
     Quelle 'text' = Tests / Skripte
     Quelle 'voice' = UI/Browser (ASR / V2V)
     """
-    log_event(botname, session_id, {
+    payload = {
         "timestamp": datetime.utcnow().isoformat(),
         "type": "user_prompt",
         "source": source,
         "prompt": prompt,
-    })
+    }
+    if persona:
+        payload["persona"] = persona
+    log_event(botname, session_id, payload, django_user_id=django_user_id)
 
-def log_bot_response(botname: str, session_id: str, response, source: str = "text"):
+def log_bot_response(botname: str, session_id: str, response, source: str = "text", persona: Optional[str] = None, django_user_id: Optional[int] = None):
     """
     Loggt Bot-Antworten. Audio wird übersprungen.
     """
     if isinstance(response, (bytes, bytearray)):
         # nur Metainformation loggen, kein Audio dumpen
-        log_event(botname, session_id, {
+        payload = {
             "timestamp": datetime.utcnow().isoformat(),
             "type": "bot_response",
             "source": source,
             "content_type": "audio",
             "bytes": len(response)
-        })
+        }
+        if persona:
+            payload["persona"] = persona
+        log_event(botname, session_id, payload, django_user_id=django_user_id)
         return
 
     # Erwartet Text oder JSON
@@ -72,13 +92,16 @@ def log_bot_response(botname: str, session_id: str, response, source: str = "tex
     except Exception:
         parsed = {"raw": str(response)}
 
-    log_event(botname, session_id, {
+    payload = {
         "timestamp": datetime.utcnow().isoformat(),
         "type": "bot_response",
         "source": source,
         "content_type": "text",
         "response": parsed
-    })
+    }
+    if persona:
+        payload["persona"] = persona
+    log_event(botname, session_id, payload, django_user_id=django_user_id)
 
 # --- Optional: Helper, um Session-ID aus Request zu ziehen -----------
 

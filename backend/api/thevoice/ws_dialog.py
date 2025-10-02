@@ -25,6 +25,7 @@ from backend.core.memory import log_turn
 from backend.core.ethics import embedding_guard
 from backend.core.tts import generate_tts_audio_for_persona
 from scripts import log_session
+from backend.core.auth_django import get_user_id_from_websocket
 
 ws_router_dialog = APIRouter()
 BOT_NAME = "thevoice"
@@ -225,7 +226,15 @@ async def _stream_openai_text(ws: WebSocket, persona: str, context: str, questio
 @ws_router_dialog.websocket("/ws/dialog")
 async def thevoice_dialog(ws: WebSocket):
     sid = str(uuid.uuid4())
+    # Auth check via Django session
+    user_id = get_user_id_from_websocket(ws)
     await ws.accept()
+    if not user_id:
+        try:
+            await ws.send_json({"type": "auth_required", "detail": "Authentication required"})
+        finally:
+            await ws.close(code=1008)
+        return
     ws.state.sid = sid
     await ws.send_json({"type": "ready", "sid": sid})
 
@@ -260,7 +269,7 @@ async def thevoice_dialog(ws: WebSocket):
         persona = getattr(info, "name", "neutral")
         io_mode = getattr(info, "io_mode", "voice")
 
-        await _maybe_await(log_session.log_user_prompt(BOT_NAME, ws.state.sid, filtered_text, source="voice"))
+        await _maybe_await(log_session.log_user_prompt(BOT_NAME, ws.state.sid, filtered_text, source="voice", persona=persona, django_user_id=user_id))
 
         if _IS_PROBE(filtered_text):
             # Sun (Text) → kurzer erklärender Artikel statt nacktem Block-JSON
@@ -315,7 +324,7 @@ async def thevoice_dialog(ws: WebSocket):
                 await ws.send_json(payload)  # final
                 await _maybe_await(log_turn(session_id=sid, input_text=filtered_text, persona=persona,
                                             fallback_used=False, audio_bytes=None))
-                await _maybe_await(log_session.log_bot_response(BOT_NAME, ws.state.sid, payload, source="voice"))
+                await _maybe_await(log_session.log_bot_response(BOT_NAME, ws.state.sid, payload, source="voice", persona=persona, django_user_id=user_id))
                 continue
             except Exception as e:
                 # Fehlerfall: diagnostik + Ersatz-Artikel (kurz, neutral)
@@ -355,7 +364,7 @@ async def thevoice_dialog(ws: WebSocket):
             await ws.send_json(payload)
             await _maybe_await(log_turn(session_id=sid, input_text=filtered_text, persona=persona,
                                         fallback_used=False, audio_bytes=None))
-            await _maybe_await(log_session.log_bot_response(BOT_NAME, ws.state.sid, payload, source="voice"))
+            await _maybe_await(log_session.log_bot_response(BOT_NAME, ws.state.sid, payload, source="voice", persona=persona, django_user_id=user_id))
             continue
 
         # Voice-Flow (Streaming bevorzugt)
@@ -442,7 +451,7 @@ async def thevoice_dialog(ws: WebSocket):
 
         # Logging immer mit Dict-Payload (nie nackter String)
         payload = {"type": "response_text", "persona": persona, "text": text_response}
-        await _maybe_await(log_session.log_bot_response(BOT_NAME, ws.state.sid, payload, source="voice"))
+        await _maybe_await(log_session.log_bot_response(BOT_NAME, ws.state.sid, payload, source="voice", persona=persona, django_user_id=user_id))
 
         # Nur im Non-Streaming-Zweig existiert 'audio'
         if audio is not None:

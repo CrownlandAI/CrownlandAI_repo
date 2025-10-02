@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import path, include
 from . import views
 
 
@@ -6,5 +6,5 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("app/thevoice/", views.home, name="thevoice_home"),
     path("contact/", views.contact, name="contact"),
+    path("accounts/", include("django.contrib.auth.urls")),  # login/logout/password reset
 ]
-
