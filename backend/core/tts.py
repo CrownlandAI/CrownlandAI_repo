@@ -50,13 +50,24 @@ def _env_bool(val: str, default: bool) -> bool:
 
 def _voice_id_for_persona(persona: Optional[str]) -> Optional[str]:
     """
-    Resolve Voice-ID aus mehreren ENV-Namen:
-      persona-spezifisch: ELEVEN_VOICE_<PERSONA>, ELEVEN_VOICE_ID_<PERSONA>,
-                          ELEVENLABS_VOICE_<PERSONA>, ELEVENLABS_VOICE_ID_<PERSONA>
-      default:            ELEVEN_VOICE, ELEVEN_VOICE_ID,
-                          ELEVENLABS_VOICE, ELEVENLABS_VOICE_ID,
-                          ELEVEN_VOICE_DEFAULT
+    Resolve Voice-ID, preferring YAML SSOT (voice_map.yaml via persona_manager),
+    falling back to environment mapping.
+    ENV fallback keys:
+      persona-specific: ELEVEN_VOICE_<PERSONA>, ELEVEN_VOICE_ID_<PERSONA>,
+                        ELEVENLABS_VOICE_<PERSONA>, ELEVENLABS_VOICE_ID_<PERSONA>
+      defaults:         ELEVEN_VOICE, ELEVEN_VOICE_ID, ELEVENLABS_VOICE,
+                        ELEVENLABS_VOICE_ID, ELEVEN_VOICE_DEFAULT
     """
+    # Prefer YAML SSOT
+    try:
+        from backend.core.persona_manager import resolve_voice_id as _resolve
+        if persona:
+            vid = _resolve(str(persona))
+            if vid:
+                return vid
+    except Exception:
+        pass
+
     def _get(name: str) -> Optional[str]:
         val = os.getenv(name)
         return val.strip() if val and val.strip() else None

@@ -21,6 +21,7 @@ import threading
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from backend.core.persona_manager import persona_manager
+from backend.core.prompt_assembly import build_system_message
 from backend.core import embeddings
 from backend.core.response import generate_sun_article, generate_response
 from backend.core.replay import store_prompt
@@ -135,7 +136,12 @@ async def _stream_openai_text(ws: WebSocket, persona: str, context: str, questio
 
     client = OpenAI()
 
-    system_msg = _persona_prefix(persona)
+    try:
+        sid = getattr(ws.state, "sid", None)
+        io_mode = getattr(persona_manager.current(sid), "io_mode", "voice") if sid else "voice"
+    except Exception:
+        io_mode = "voice"
+    system_msg = build_system_message(persona, io_mode=io_mode)
     if context:
         user_content = f"{context}\n\nAnswer the user’s question directly:\n{question}"
     else:
@@ -327,7 +333,12 @@ async def _stream_openai_text_with_incremental_tts(
 
     # Prepare OpenAI streaming producer (same pattern as _stream_openai_text)
     client = OpenAI()
-    system_msg = _persona_prefix(persona)
+    try:
+        sid = getattr(ws.state, "sid", None)
+        io_mode = getattr(persona_manager.current(sid), "io_mode", "voice") if sid else "voice"
+    except Exception:
+        io_mode = "voice"
+    system_msg = build_system_message(persona, io_mode=io_mode)
     if context:
         user_content = f"{context}\n\nAnswer the user’s question directly:\n{question}"
     else:

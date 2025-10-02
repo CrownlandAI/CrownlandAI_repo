@@ -64,7 +64,7 @@ def _safe_load_map(path: Path) -> dict:
                     "hashes_file": "bots/thevoice/prompts/hashes.yaml",
                     "voice_map": "bots/thevoice/prompts/voice_map.yaml",
                     "embeddings_index": "bots/thevoice/prompts/embedding_index.yaml",
-                    "embedding_plan": "bots/thevoice/prompts/embedding_plan.yaml",
+                    "embedding_plan": "bots/thevoice/prompts/thevoice_2.0_embedding_plan.yaml",
                 }
             },
             "core": {
@@ -84,15 +84,29 @@ _map = _safe_load_map(SYSTEM_MAP)
 
 def load_bot_paths(name: str) -> BotPaths:
     b = _map["bots"][name]
+    # Resolve candidate paths
+    prompts_dir = _p(b["prompts_dir"])
+    systemprompt = _p(b["systemprompt"])
+    persona_profile = _p(b["persona_profile"])
+    hashes_file = _p(b["hashes_file"])
+    voice_map = _p(b["voice_map"])
+    embeddings_index = _p(b["embeddings_index"])
+    embedding_plan = _p(b["embedding_plan"])
+    # Compatibility: if embedding_plan points to legacy name but 2.0 file exists, prefer 2.0
+    try:
+        if (not embedding_plan.is_file()) and (prompts_dir / "thevoice_2.0_embedding_plan.yaml").is_file():
+            embedding_plan = prompts_dir / "thevoice_2.0_embedding_plan.yaml"
+    except Exception:
+        pass
     return BotPaths(
         name=name,
-        prompts_dir=_p(b["prompts_dir"]),
-        systemprompt=_p(b["systemprompt"]),
-        persona_profile=_p(b["persona_profile"]),
-        hashes_file=_p(b["hashes_file"]),
-        voice_map=_p(b["voice_map"]),
-        embeddings_index=_p(b["embeddings_index"]),
-        embedding_plan=_p(b["embedding_plan"]),
+        prompts_dir=prompts_dir,
+        systemprompt=systemprompt,
+        persona_profile=persona_profile,
+        hashes_file=hashes_file,
+        voice_map=voice_map,
+        embeddings_index=embeddings_index,
+        embedding_plan=embedding_plan,
         fallbacks_dir=_p(b.get("fallbacks_dir", "data/fallbacks")),
         preloads_dir=_p(b.get("preloads_dir", f"data/preloads/{name}")),
     )

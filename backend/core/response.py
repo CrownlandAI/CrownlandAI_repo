@@ -7,6 +7,7 @@ import json
 import logging
 from typing import Optional, Any, Literal, Union, Dict, List
 from backend.core.contracts import SunArticle
+from backend.core.prompt_assembly import build_system_message
 
 from typing import Literal
 
@@ -297,7 +298,7 @@ def generate_response(
                         "model": os.getenv("OPENAI_MODEL", "gpt-4o"),
                         "temperature": temperature,
                         "persona": p,
-                        "system": persona_prefix(p),
+                        "system": build_system_message(p, io_mode=mode),
                         "user_prompt_preview": (full_prompt[:2000] if isinstance(full_prompt, str) else str(full_prompt)),
                         "user_prompt": (full_prompt[:8000] if isinstance(full_prompt, str) else str(full_prompt)),
                         "prompt_chars": (len(full_prompt) if isinstance(full_prompt, str) else None),
@@ -310,7 +311,7 @@ def generate_response(
                 temperature=temperature,
                 max_tokens=600,
                 messages=[
-                    {"role": "system", "content": persona_prefix(p)},
+                    {"role": "system", "content": build_system_message(p, io_mode=mode)},
                     {"role": "user", "content": full_prompt},
                 ],
             )

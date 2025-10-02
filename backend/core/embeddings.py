@@ -9,7 +9,7 @@ from typing import List, Tuple, Final, Optional, Dict, Any
 
 import numpy as np
 
-from backend.core.paths import ROOT, EMBEDDING_INDEX, EMBEDDINGS_DIR
+from backend.core.paths import ROOT, EMBEDDING_INDEX, EMBEDDINGS_DIR, EMBEDDING_PLAN
 from backend.core.vectorstore.faiss_store import FaissStore
 
 log = logging.getLogger("crownland.embeddings")
@@ -219,6 +219,78 @@ def _allowed_categories_from_env() -> Optional[List[str]]:
     return out or None
 
 
+# -----------------------------
+# Embedding Plan (YAML) – SSOT
+# -----------------------------
+_PLAN_CACHE: Optional[Dict[str, Any]] = None
+
+
+def _load_embedding_plan() -> Optional[Dict[str, Any]]:
+    global _PLAN_CACHE
+    if _PLAN_CACHE is not None:
+        return _PLAN_CACHE
+    try:
+        import yaml
+        with open(EMBEDDING_PLAN, "r", encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+        if not isinstance(data, dict):
+            return None
+        _PLAN_CACHE = data
+        return data
+    except Exception:
+        return None
+
+
+def _persona_category_priorities(persona: str) -> Dict[str, Any]:
+    """Return persona-specific category priority lists from embedding plan.
+    Fallback to env categories if plan missing.
+    Shape: {"primary": [...], "secondary": [...], "optional": [...], "disallowed": [...], "all_allowed": set([...])}
+    """
+    plan = _load_embedding_plan()
+    pkey = (persona or "all").strip().casefold()
+    if plan and isinstance(plan.get("persona_priority_matrix"), dict):
+        m = plan["persona_priority_matrix"].get(pkey) or plan["persona_priority_matrix"].get("all")
+        if isinstance(m, dict):
+            primary = [str(x).strip().casefold() for x in (m.get("primary") or [])]
+            secondary = [str(x).strip().casefold() for x in (m.get("secondary") or [])]
+            optional = [str(x).strip().casefold() for x in (m.get("optional") or [])]
+            disallowed = [str(x).strip().casefold() for x in (m.get("disallowed") or [])]
+            # Filter by chunk_types usage=allowed if present
+            allowed_types = set()
+            ct = plan.get("chunk_types") or {}
+            if isinstance(ct, dict):
+                for k, v in ct.items():
+                    try:
+                        if str(v.get("usage", "")).strip().lower() == "allowed":
+                            allowed_types.add(str(k).strip().casefold())
+                    except Exception:
+                        continue
+            # If chunk_types missing, allow everything from lists by default
+            if allowed_types:
+                primary = [c for c in primary if c in allowed_types]
+                secondary = [c for c in secondary if c in allowed_types]
+                optional = [c for c in optional if c in allowed_types]
+                # ensure disallowed includes explicit safety
+                disallowed = list(set([*disallowed, *[k for k,v in (ct or {}).items() if isinstance(v, dict) and str(v.get("usage","")) == "disallowed"]]))
+            all_allowed = set(primary) | set(secondary) | set(optional)
+            return {
+                "primary": primary,
+                "secondary": secondary,
+                "optional": optional,
+                "disallowed": [str(x) for x in disallowed],
+                "all_allowed": all_allowed,
+            }
+    # Fallback: env categories as allowed
+    cats = _allowed_categories_from_env() or []
+    return {
+        "primary": [],
+        "secondary": [],
+        "optional": [],
+        "disallowed": ["safety"],
+        "all_allowed": set([c.strip().casefold() for c in cats]),
+    }
+
+
 _STOP_WORDS = {
     # English/German minimal set
     "the","and","for","with","that","this","you","your","about","then","there","are","is","of","to","in",
@@ -270,7 +342,9 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
         else:
             synonyms.add(persona_norm)
 
-        allow_cats = _allowed_categories_from_env()
+        # Resolve category priorities from plan (SSOT)
+        prio = _persona_category_priorities(persona_norm)
+        allow_cats = sorted(prio["all_allowed"]) if prio.get("all_allowed") else None
         flt = {"persona": list(synonyms)}
         if allow_cats:
             flt["category"] = list(allow_cats)
@@ -298,7 +372,20 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
         tol = float(os.getenv("RAG_L2_TOL", "0.25"))
         min_overlap = int(os.getenv("RAG_MIN_OVERLAP", "1"))
 
+        # Reorder by persona category priority (primary -> secondary -> optional)
+        def cat_weight(meta: Dict[str, Any]) -> int:
+            c = str((meta or {}).get("category") or "").strip().casefold()
+            if c in (prio.get("primary") or []):
+                return 0
+            if c in (prio.get("secondary") or []):
+                return 1
+            if c in (prio.get("optional") or []):
+                return 2
+            return 3
+
+        # Apply hard filters and soft ranking
         filtered: List[str] = []
+        ranked: List[Tuple[int, float, str]] = []  # (weight, score_l2, text)
         seen: set[str] = set()
         for r in results:
             t = r.get("text") or ""
@@ -317,7 +404,17 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
             if norm_t in seen:
                 continue
             seen.add(norm_t)
-            filtered.append(t)
+            w = cat_weight(r.get("metadata") or {})
+            try:
+                s = float(d) if d is not None else 1e9
+            except Exception:
+                s = 1e9
+            ranked.append((w, s, t))
+
+        # Sort by weight, then score (lower L2 first)
+        ranked.sort(key=lambda x: (x[0], x[1]))
+        for _, _, text in ranked:
+            filtered.append(text)
             if len(filtered) >= top_k:
                 break
 
@@ -393,11 +490,17 @@ def debug_retrieve(query: str, persona: str, top_k: int = 6) -> Dict[str, Any]:
             })
         return out
 
+    # Include plan-based category allowances
+    prio = _persona_category_priorities(persona_norm)
     info = store_info()
     info.update({
         "query_dim": q_dim,
         "persona": persona_norm,
         "filters": sorted(syn),
+        "allowed_categories": sorted(list(prio.get("all_allowed") or [])),
+        "primary": prio.get("primary"),
+        "secondary": prio.get("secondary"),
+        "optional": prio.get("optional"),
         "hits_filtered": len(filtered),
         "hits_unfiltered": len(unfiltered),
         "results_filtered": preview(filtered),
