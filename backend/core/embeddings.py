@@ -15,6 +15,55 @@ from backend.core.vectorstore.faiss_store import FaissStore
 log = logging.getLogger("crownland.embeddings")
 CROWN_DEBUG: Final[bool] = True
 
+# Heuristic gates and filters for RAG
+_SMALL_TALK_PATTERNS: Final[List[str]] = [
+    # greetings / pleasantries
+    "hi", "hello", "hey", "hallo", "servus", "moin", "guten morgen", "guten tag", "guten abend",
+    "good morning", "good evening", "good night", "gute nacht", "bye", "goodbye", "tschüss", "ciao",
+    "thank you", "thanks", "danke", "merci", "gracias",
+    # small talk / meta
+    "how are you", "wie geht", "wer bist du", "who are you", "what is your name", "dein name",
+    # creative/performance
+    "sing", "song", "singen", "lied", "rap", "poem", "gedicht", "joke", "witz", "lullaby",
+]
+
+_SUSPECT_CONTEXT_PATTERNS: Final[List[str]] = [
+    # generator/website scaffolding markers frequently polluting context
+    "page:", "page_type:", "market_zone:", "rewrite_guidelines", "headline_suggestions", "cta_suggestions",
+    "ask the chatdog",  # app-specific CTA
+]
+
+
+def should_use_rag(query: str) -> bool:
+    """Very lightweight intent gate: disable RAG for chit-chat or creative asks.
+    Keeps retrieval for factual/architectural questions.
+    """
+    q = (query or "").strip().lower()
+    if not q:
+        return False
+    # very short, non-specific queries → no RAG
+    if len(q) < 5 or len(q.split()) <= 2:
+        return False
+    for pat in _SMALL_TALK_PATTERNS:
+        if pat in q:
+            return False
+    return True
+
+
+def filter_chunks(chunks: List[str]) -> List[str]:
+    """Remove chunks that look like page-generation instructions or CTAs.
+    This prevents contaminating the model with irrelevant scaffolding.
+    """
+    out: List[str] = []
+    for c in chunks or []:
+        text = (c or "").strip()
+        low = text.lower()
+        if any(p in low for p in _SUSPECT_CONTEXT_PATTERNS):
+            # drop noisy generator scaffolding
+            continue
+        out.append(text)
+    return out
+
 
 # -----------------------------
 # Helpers
@@ -78,12 +127,15 @@ def embed_query(text: str) -> np.ndarray:
     - Dimension wird aus Store/Model abgeleitet, um Mismatch zu vermeiden.
     """
     clean = " ".join((text or "").split())
+    clean = _normalize_query_text(clean)
     if not clean:
         # Leere Anfrage -> Nullvektor in Ziel-Dim
         dim = _infer_store_dim() or _model_dim(os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-large"))
         return np.zeros(dim, dtype=np.float32)
 
-    api_key = os.getenv("OPENAI_API_KEY")
+    # Optional override: disable remote embeddings even if OPENAI_API_KEY is present
+    use_remote = (os.getenv("EMBEDDINGS_USE_OPENAI", "true").strip().lower() in {"1","true","yes","on"})
+    api_key = os.getenv("OPENAI_API_KEY") if use_remote else None
     model = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-large")
 
     if api_key:
@@ -154,21 +206,58 @@ def _select_store() -> FaissStore:
     return store
 
 
+def _allowed_categories_from_env() -> Optional[List[str]]:
+    raw = os.getenv("RAG_ALLOWED_CATEGORIES", "")
+    if not raw.strip():
+        # Default to conservative, factual sets
+        return ["core", "qa", "ethics", "architecture", "governance"]
+    out = []
+    for part in raw.split(","):
+        p = part.strip().lower()
+        if p:
+            out.append(p)
+    return out or None
+
+
+_STOP_WORDS = {
+    # English/German minimal set
+    "the","and","for","with","that","this","you","your","about","then","there","are","is","of","to","in",
+    "und","oder","aber","nicht","ein","eine","der","die","das","ist","sind","mit","über","dann","da","zu","im",
+}
+
+
+def _tokens(s: str) -> List[str]:
+    import re
+    parts = re.split(r"[^\w]+", (s or "").lower())
+    return [p for p in parts if len(p) >= 3 and p not in _STOP_WORDS]
+
+
+def _overlap_ok(q: str, t: str, min_overlap: int) -> bool:
+    if min_overlap <= 0:
+        return True
+    qtok = set(_tokens(q))
+    if not qtok:
+        return True
+    ttok = set(_tokens(t))
+    return len(qtok & ttok) >= min_overlap
+
+
 def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
     """
-    FAISS-Retrieval mit Persona-Filter ('all' ODER <persona>), MMR aktiv.
-    Liefert die Texte (List[str]) der Top-K Treffer.
-
-    Robustheits-Strategie:
-    1) Versuche mit Filter (inkl. gängiger Synonyme je Persona)
-    2) Wenn 0 Treffer: ohne Filter erneut suchen (globaler Fallback)
+    Persona-aware FAISS retrieval with:
+    - Category whitelist (env RAG_ALLOWED_CATEGORIES)
+    - MMR diversification
+    - Distance-ratio threshold vs best hit (env RAG_L2_TOL, default 0.25)
+    - Keyword-overlap filter to keep question-focused chunks (env RAG_MIN_OVERLAP, default 1)
+    - Generator-noise filter via filter_chunks()
     """
     try:
-        q_vec = embed_query(query)
+        q_norm = _normalize_query_text(query)
+        q_vec = embed_query(q_norm)
         store = _select_store()
         persona_norm = (persona or "all").strip().casefold()
 
-        # Synonyme für die 4 bekannten Personas
+        # Persona synonyms
         synonyms = {"all"}
         if persona_norm in {"sun", "the sun", "vancouver sun", "the vancouver sun"}:
             synonyms.update({"sun", "the sun", "vancouver sun", "the vancouver sun"})
@@ -181,21 +270,62 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
         else:
             synonyms.add(persona_norm)
 
-        # 1) gefilterte Suche
+        allow_cats = _allowed_categories_from_env()
+        flt = {"persona": list(synonyms)}
+        if allow_cats:
+            flt["category"] = list(allow_cats)
+
+        # Pull lots of candidates, then filter aggressively
+        prefetch = max(100, top_k * 15)
         results = store.search(
             q_vec,
-            top_k=top_k,
-            filters={"persona": list(synonyms)},
+            top_k=prefetch,
+            filters=flt,
             use_mmr=True,
-            mmr_lambda=0.5,
+            mmr_lambda=0.55,
         )
-
-        # 2) Fallback ohne Filter
         if not results:
-            log.debug("[select_chunks] no matches with filters=%s; retrying without filters", sorted(synonyms))
-            results = store.search(q_vec, top_k=top_k, filters=None, use_mmr=True, mmr_lambda=0.5)
+            # Fallback without filters
+            results = store.search(q_vec, top_k=prefetch, filters=None, use_mmr=True, mmr_lambda=0.55)
+            if not results:
+                return []
 
-        return [r.get("text", "") for r in results if r.get("text")]
+        # Distance ratio threshold
+        try:
+            best = min([r.get("score_l2") for r in results if r.get("score_l2") is not None])
+        except Exception:
+            best = None
+        tol = float(os.getenv("RAG_L2_TOL", "0.25"))
+        min_overlap = int(os.getenv("RAG_MIN_OVERLAP", "1"))
+
+        filtered: List[str] = []
+        seen: set[str] = set()
+        for r in results:
+            t = r.get("text") or ""
+            if not t:
+                continue
+            # generator noise filter
+            if any(p in (t.lower()) for p in _SUSPECT_CONTEXT_PATTERNS):
+                continue
+            d = r.get("score_l2")
+            if best is not None and d is not None:
+                if d > best * (1.0 + tol):
+                    continue
+            if not _overlap_ok(q_norm, t, min_overlap=min_overlap):
+                continue
+            norm_t = " ".join(t.split())
+            if norm_t in seen:
+                continue
+            seen.add(norm_t)
+            filtered.append(t)
+            if len(filtered) >= top_k:
+                break
+
+        # If over-aggressive, soften by falling back to filter_chunks only
+        if not filtered:
+            filtered = filter_chunks([r.get("text", "") for r in results if r.get("text")])[:top_k]
+
+        return filtered
     except Exception as e:
         log.warning(f"[select_chunks] failed: {e}")
         return []
@@ -331,3 +461,18 @@ def run_embeddings_smoke() -> str:
     except Exception:
         pass
     return "embeddings.py::run_embeddings_smoke OK"
+def _normalize_query_text(text: str) -> str:
+    """Normalize frequent ASR/typo variants to improve retrieval.
+    Examples: 'crowned ai' -> 'crownland ai', 'crown land' -> 'crownland'.
+    """
+    import re
+    t = text or ""
+    low = t.lower()
+    # Common mis-hearings of Crownland
+    low = re.sub(r"\bcrowned\s+ai\b", "crownland ai", low)
+    low = re.sub(r"\bcrowned\b", "crownland", low)
+    low = re.sub(r"\bcrown\s*land\s*ai\b", "crownland ai", low)
+    low = re.sub(r"\bcrown\s*land\b", "crownland", low)
+    # Compact whitespace
+    low = " ".join(low.split())
+    return low

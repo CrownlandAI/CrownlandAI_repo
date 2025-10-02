@@ -28,6 +28,14 @@ let streamActive = false;
 let streamCodec  = DEFAULT_AUDIO_MIME;
 let streamChunks = [];
 
+// MSE progressive playback state
+let mseActive = false;
+let mseMediaSource = null;
+let mseSourceBuffer = null;
+let mseQueue = [];
+let mseObjectUrl = null;
+let mseCodec = null;
+
 /* DOM-Knoten (nach DOMContentLoaded gesetzt) */
 let startBtn, startScreen, mainUI, personaControls, askUI, askBtn;
 let sunOutput, sunHeadline, sunSubheadline, sunBody;
@@ -155,11 +163,21 @@ function openDialogWS() {
         streamCodec  = (msg.codec && typeof msg.codec === "string") ? msg.codec : DEFAULT_AUDIO_MIME;
         streamActive = true;
         streamChunks = [];
+        // Try progressive playback via MSE when server marks it or codec indicates webm/ogg
+        const wantMSE = Boolean(msg && (msg.mse === true || /audio\/(webm|ogg)/i.test(streamCodec)));
+        if (wantMSE && window.MediaSource && MediaSource.isTypeSupported && MediaSource.isTypeSupported(streamCodec)) {
+          try { initMSE(streamCodec); }
+          catch (e) { console.warn('[MSE] init failed — fallback to buffer', e); resetMSE(); }
+        } else {
+          resetMSE();
+        }
         return;
       }
       if (msg?.type === "audio_stream_end") {
         try {
-          if (streamActive && streamChunks.length) {
+          if (mseActive && mseMediaSource) {
+            try { mseMediaSource.endOfStream(); } catch {}
+          } else if (streamActive && streamChunks.length) {
             const merged = mergeArrayBuffers(streamChunks);
             playBytes(merged, streamCodec);
           }
@@ -167,6 +185,10 @@ function openDialogWS() {
           streamActive = false;
           streamChunks = [];
           streamCodec  = DEFAULT_AUDIO_MIME;
+          if (mseActive) {
+            // Keep audio playing; cleanup later
+            mseActive = false;
+          }
         }
         return;
       }
@@ -185,7 +207,11 @@ function openDialogWS() {
     if (ev.data instanceof ArrayBuffer || ev.data instanceof Blob) {
       const buffer = ev.data instanceof Blob ? await ev.data.arrayBuffer() : ev.data;
       if (streamActive) {
-        streamChunks.push(buffer);
+        if (mseActive && mseSourceBuffer) {
+          appendToMSE(buffer);
+        } else {
+          streamChunks.push(buffer);
+        }
       } else {
         playBytes(buffer, streamCodec);
       }
@@ -450,6 +476,7 @@ function stopAudioPlayback() {
       try { currentAudio.src = ""; } catch {}
       currentAudio = null;
     }
+    resetMSE();
   } catch (e) {
     console.warn("[UI] Audio stop failed:", e);
   }
@@ -515,4 +542,67 @@ function escapeHtml(s){return String(s||"").replace(/[&<>"']/g,m=>({"&":"&amp;",
 function safeParse(s) {
   try { return s ? JSON.parse(s) : null; }
   catch { return null; }
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   MSE helpers (progressive playback)
+   ─────────────────────────────────────────────────────────────────────────── */
+function initMSE(mime) {
+  resetMSE();
+  mseCodec = mime;
+  mseMediaSource = new MediaSource();
+  mseActive = true;
+  mseQueue = [];
+
+  const url = URL.createObjectURL(mseMediaSource);
+  if (!currentAudio) currentAudio = new Audio();
+  currentAudio.src = url;
+  mseObjectUrl = url;
+
+  mseMediaSource.addEventListener('sourceopen', () => {
+    try {
+      mseSourceBuffer = mseMediaSource.addSourceBuffer(mseCodec);
+      mseSourceBuffer.mode = 'sequence';
+      mseSourceBuffer.addEventListener('updateend', () => {
+        if (!mseSourceBuffer || !mseQueue.length || mseSourceBuffer.updating) return;
+        const next = mseQueue.shift();
+        try { mseSourceBuffer.appendBuffer(next); } catch (e) { console.warn('[MSE] append failed', e); }
+      });
+      currentAudio.play().catch(() => {});
+    } catch (e) {
+      console.warn('[MSE] SourceBuffer init failed', e);
+      resetMSE();
+    }
+  });
+}
+
+function appendToMSE(buffer) {
+  if (!mseActive || !mseSourceBuffer) return;
+  if (mseSourceBuffer.updating) {
+    mseQueue.push(buffer);
+  } else {
+    try { mseSourceBuffer.appendBuffer(buffer); }
+    catch (e) {
+      console.warn('[MSE] appendBuffer error', e);
+      mseQueue.push(buffer);
+    }
+  }
+}
+
+function resetMSE() {
+  try {
+    if (mseSourceBuffer) {
+      try { mseSourceBuffer.abort(); } catch {}
+    }
+    if (mseMediaSource && mseMediaSource.readyState === 'open') {
+      try { mseMediaSource.endOfStream(); } catch {}
+    }
+  } catch {}
+  try { if (mseObjectUrl) URL.revokeObjectURL(mseObjectUrl); } catch {}
+  mseActive = false;
+  mseMediaSource = null;
+  mseSourceBuffer = null;
+  mseQueue = [];
+  mseObjectUrl = null;
+  mseCodec = null;
 }

@@ -30,6 +30,9 @@ body {
 .site-logo .logo-mark { color: var(--cyan); }
 .site-nav a { color: var(--fg-medium); text-decoration: none; margin-left: 1rem; padding: .35rem .5rem; border-radius: .375rem; border: 1px solid transparent; transition: color .2s ease, border-color .2s ease, background .2s ease; }
 .site-nav a:hover { color: var(--fg-bright); border-color: var(--border-color); background: var(--bg-light); }
+/* Inline logout form + compact header buttons */
+.site-nav .logout-form { display: inline; margin-left: 1rem; }
+.site-nav .btn { padding: .35rem .75rem; border-radius: .375rem; font-size: .9375rem; }
 
 body::before {
   content: '';
@@ -232,3 +235,70 @@ body::before {
 }
 @keyframes sun-rotate { 0% { transform: rotate(0deg) } 100% { transform: rotate(360deg) } }
 @keyframes corona { to { transform: rotate(360deg) } }
+
+/* === UTILITIES (Login additions) === */
+.text-3xl { font-size: 1.875rem; }
+.max-w-md { max-width: 28rem; }
+.mb-4 { margin-bottom: 1rem; }
+.mb-6 { margin-bottom: 1.5rem; }
+.mb-1 { margin-bottom: 0.25rem; }
+.block { display: block; }
+.py-16 { padding-top: 4rem; padding-bottom: 4rem; }
+
+/* === AUTH / LOGIN === */
+/* Center the login view and give inputs a subtle neon glow consistent with site */
+div.max-w-md.mx-auto.py-16 { min-height: 72vh; display: grid; align-content: center; }
+div.max-w-md.mx-auto.py-16 h1 { text-align: center; letter-spacing: -.01em; text-shadow: 0 0 10px rgba(0,255,255,.25), 0 0 20px rgba(255,0,255,.12); }
+
+/* Login form card */
+div.max-w-md.mx-auto.py-16 form {
+  background: linear-gradient(180deg, rgba(18,26,42,.92), rgba(11,16,27,.92));
+  border: 1px solid var(--border-color);
+  border-radius: .75rem;
+  padding: 1.5rem;
+  box-shadow:
+    0 10px 30px rgba(0,0,0,.35),
+    0 0 22px rgba(34,211,238,.10);
+  position: relative;
+  overflow: hidden;
+}
+/* soft accent halo at top of the card */
+div.max-w-md.mx-auto.py-16 form::before {
+  content: '';
+  position: absolute;
+  inset: -1px -1px auto -1px;
+  height: 40%;
+  pointer-events: none;
+  background: radial-gradient(120% 70% at 50% -10%, rgba(0,255,255,.18), rgba(255,0,255,.10), transparent 60%);
+  filter: blur(14px);
+}
+
+/* Inputs */
+div.max-w-md.mx-auto.py-16 input[type="text"],
+div.max-w-md.mx-auto.py-16 input[type="password"],
+div.max-w-md.mx-auto.py-16 input[type="email"],
+div.max-w-md.mx-auto.py-16 input:not([type]) {
+  width: 100%;
+  background: var(--bg-dark);
+  color: var(--fg-bright);
+  border: 1px solid var(--border-color);
+  border-radius: .5rem;
+  padding: .75rem 1rem;
+  font-size: 1rem;
+  transition: border-color .2s ease, box-shadow .2s ease, transform .15s ease;
+  box-shadow: 0 0 0 0 rgba(34,211,238,0);
+}
+div.max-w-md.mx-auto.py-16 input::placeholder { color: rgba(240,244,248,.45); }
+div.max-w-md.mx-auto.py-16 input:focus {
+  outline: none;
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 2px rgba(34,211,238,.25), 0 0 16px rgba(34,211,238,.18);
+  transform: translateY(-1px);
+}
+
+/* Labels */
+div.max-w-md.mx-auto.py-16 label { color: var(--fg-medium); font-weight: 600; }
+
+/* Button enhancement on login */
+div.max-w-md.mx-auto.py-16 .btn.btn-primary { width: 100%; border-radius: .625rem; }
+div.max-w-md.mx-auto.py-16 .btn.btn-primary:focus { outline: none; box-shadow: 0 0 0 3px rgba(34,211,238,.25), 0 8px 24px rgba(34,211,238,.28); }

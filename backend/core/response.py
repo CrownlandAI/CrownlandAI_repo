@@ -206,17 +206,17 @@ def generate_response(
 
     def persona_prefix(name: str) -> str:
         n = name.strip().lower()
-        if n.startswith("sam"):
+        if n.startswith("sam") or n.startswith("altman") or " altman" in n:
             return "In the voice of a technologist:"
-        if n.startswith("anita"):
+        if n.startswith("anita") or n.startswith("anand"):
             return "From the perspective of government & inclusion:"
-        if n.startswith("nora"):
+        if n.startswith("nora") or n.startswith("young"):
             return "As a journalist focused on evidence:"
         if is_sun:
             return "Editorial note:"
         return "In a neutral, direct tone:"
 
-    # RAG‑Kontext sauber herstellen
+    # RAG‑Kontext sauber herstellen (mit Heuristik‑Gate + Filter gegen Generator‑Schablonen)
     context = ""
     try:
         if grounding:
@@ -225,10 +225,10 @@ def generate_response(
             else:
                 context = str(grounding)
         if not context:
-            # optionaler Rückfall: selbst Chunks ziehen
             from backend.core import embeddings as _emb
             chunks = _emb.select_chunks(q, p, top_k=6)
-            context = _emb.get_context(chunks)
+            if chunks:
+                context = _emb.get_context(chunks)
     except Exception as e:
         log.warning("[response] context build failed: %s", e)
         context = ""

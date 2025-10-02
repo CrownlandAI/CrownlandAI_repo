@@ -124,7 +124,8 @@ async def astream_tts_for_persona(text: str, persona: Optional[str]) -> AsyncGen
         try:
             from elevenlabs.client import ElevenLabs  # type: ignore
         except Exception:
-            log.warning("ELEVEN_USE_SDK=true but 'elevenlabs' package not installed; falling back to httpx")
+            # Reduce noise: degrade to info; we already fall back seamlessly
+            log.info("ELEVEN_USE_SDK=true but 'elevenlabs' package not installed; falling back to httpx")
         else:
             try:
                 client = ElevenLabs(api_key=ELEVEN_API_KEY)

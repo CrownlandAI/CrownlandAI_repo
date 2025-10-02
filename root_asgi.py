@@ -48,7 +48,12 @@ class PathPrefixer:
         return await self.app(scope, receive, send)
 
 
-STATIC_DIR = os.path.join(os.path.dirname(__file__), "server", "crownland_site", "chat", "static")
+_fallback_static = os.path.join(
+    os.path.dirname(__file__), "server", "crownland_site", "chat", "static"
+)
+# Prefer a collected static root if configured and present; fall back to app static
+_env_static = os.environ.get("DJANGO_STATIC_ROOT")
+STATIC_DIR = _env_static if (_env_static and os.path.isdir(_env_static)) else _fallback_static
 
 aggregated = Starlette(
     routes=[

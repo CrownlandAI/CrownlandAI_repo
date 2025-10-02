@@ -1,0 +1,78 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}Conversation Timeline | {{ block.super }}{% endblock %}
+
+{% block content %}
+<style>
+  .cl-timeline { max-width: 1000px; }
+  .cl-meta { color: #666; font-size: 12px; margin-bottom: 16px; }
+  .cl-card { border: 1px solid #ddd; border-radius: 8px; padding: 12px 14px; margin: 10px 0; background: #fff; }
+  .cl-role-user { border-left: 4px solid #2563eb; }
+  .cl-role-assistant { border-left: 4px solid #059669; }
+  .cl-role-system { border-left: 4px solid #6b7280; }
+  .cl-role-diagnostic { border-left: 4px solid #a16207; }
+  .cl-type { font-size: 11px; text-transform: uppercase; color: #555; letter-spacing: .03em; }
+  .cl-text { white-space: pre-wrap; margin-top: 6px; }
+  .cl-chunks { background: #f9fafb; border: 1px dashed #e5e7eb; padding: 10px; border-radius: 6px; }
+  .cl-chunk { margin-bottom: 8px; color: #111; }
+  .cl-topbar { display: flex; justify-content: space-between; align-items: center; }
+  .cl-btn { display: inline-block; padding: 6px 10px; background: #2563eb; color: #fff; border-radius: 6px; text-decoration: none; }
+  .cl-btn:hover { background: #1d4ed8; }
+</style>
+
+<div class="cl-timeline">
+  <div class="cl-topbar">
+    <h1>Conversation Timeline</h1>
+    <a class="cl-btn" href="{{ change_url }}">Back to Session</a>
+  </div>
+
+  <div class="cl-meta">
+    <div><strong>Session:</strong> {{ session.id }}</div>
+    <div><strong>Persona:</strong> {{ session.persona|default:"–" }} | <strong>User:</strong> {{ session.user|default:"anonymous" }}</div>
+    <div><strong>Source:</strong> {{ session.source }} | <strong>Messages:</strong> {{ session.message_count }} | <strong>Created:</strong> {{ session.created_at }}</div>
+  </div>
+
+  {% if last_chunks %}
+    <div class="cl-card">
+      <div class="cl-type">Embeddings (last retrieval)</div>
+      <div class="cl-chunks">
+        {% for c in last_chunks %}
+          <div class="cl-chunk">{{ c|truncatechars:240 }}</div>
+        {% empty %}
+          <div class="cl-chunk">No chunks recorded.</div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% for e in entries %}
+      <div class="cl-card cl-role-{{ e.role }}">
+        <div class="cl-type">{{ e.role|title }} · {{ e.type }} · {{ e.timestamp }}</div>
+        {% if e.type == 'audio' %}
+          <div class="cl-text">Audio bytes: {{ e.bytes_count|default:0 }}</div>
+        {% elif e.type == 'text' %}
+          <div class="cl-text">{{ e.text }}</div>
+        {% else %}
+          {% if e.chunks %}
+            <div class="cl-type" style="margin-top:4px;">Embeddings (retrieved chunks)</div>
+            <div class="cl-chunks">
+              {% for c in e.chunks %}
+                <div class="cl-chunk">{{ c|truncatechars:240 }}</div>
+              {% empty %}
+                <div class="cl-chunk">No chunks recorded.</div>
+              {% endfor %}
+            </div>
+          {% elif e.json_pretty %}
+            <pre class="cl-text">{{ e.json_pretty }}</pre>
+          {% else %}
+            <div class="cl-text">(empty)</div>
+          {% endif %}
+        {% endif %}
+      </div>
+  {% empty %}
+    <p>No interactions recorded for this session.</p>
+  {% endfor %}
+</div>
+
+{% endblock %}
