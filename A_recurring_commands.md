@@ -1,3 +1,5 @@
+# 0. 
+source venv/bin/activate 
 
 # 1. tree dump und full system dump erstellen
 
@@ -52,6 +54,9 @@ sudo systemctl restart crownland@thevoice.service
 
 📡 Log live mitverfolgen:
 journalctl -u crownland@thevoice.service -f
+
+# 4d. Logs bei systemd-basiertem Deployment
+sudo journalctl -u crownland@thevoice.service
  
 
 # 5. System Restart Bind-Mount, d.h. anzeigen von Logging-Dateien im Root bis zum nächsten Reboot:
@@ -61,11 +66,26 @@ mkdir -p ~/CrownlandAI_new/_sessions_dev
 sudo mount --bind /data/sessions/thevoice ~/CrownlandAI_new/_sessions_dev
 
 
-# 6. Einfacher Befehl zum Tree-Dump (aus deinem Projektverzeichnis):
-python3 scripts/tree_dump.py
+# 6. Suche nach falschen Referenzen
+rg -n --hidden -S "manifest.json"  /home/ubuntu/CrownlandAI_new || true
+grep -Rni --exclude-dir=.git "manifest.json" /home/ubuntu/CrownlandAI_new || true
 
-# 7. Logs bei systemd-basiertem Deployment
-sudo journalctl -u crownland@thevoice.service
+# 6a. z.B. Vectorstore-Dateien nachvollziehen
+ls -lah /home/ubuntu/CrownlandAI_new/data/vectorstore/thevoice/all/
+
+
+
+# 7. systemd‑Unit von „außerhalb des Projekt‑Roots“ ziehen (anzeigen/kopieren)
+# 7a. Auf dem Server anzeigen:
+sudo systemctl cat crownland@thevoice.service
+sudo systemctl show -p FragmentPath,UnitFileState,Description crownland@thevoice.service --no-pager
+
+# 7b. Pfad ermitteln und Datei lokal kopieren (auf dem Server):
+UNIT_PATH=$(systemctl show -p FragmentPath crownland@thevoice.service | cut -d= -f2)
+sudo cp -v "$UNIT_PATH" ~/crownland@thevoice.service.backup
+
+
+
 
 
 # 8. prüfen, ob .status exakt "ready" enthält – und nichts sonst Erwartete Ausgabe (korrekt): ready$
@@ -111,20 +131,6 @@ curl --http1.1 -i \
   -H "Sec-WebSocket-Key: $KEY" \
   -H "Sec-WebSocket-Version: 13" \
   https://crownlandai.ca/api/thevoice/ws/dialog
-
-
-
-  # 13. TEXT_ONLY / TTS_ENABLED
-
-Wenn .env den Key TEXT_ONLY=true enthält, dann:
-Kein ElevenLabs-TTS-Aufruf
-Stattdessen reine JSON-Textantwort{
-  "type": "response_text",
-  "text": "<Antwort als String>",
-  "persona": "<Name>"
-}
-Wenn TEXT_ONLY=false oder nicht gesetzt:
-Normaler Audio-Output über TTS
 
 
 

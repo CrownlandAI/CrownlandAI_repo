@@ -1,0 +1,180 @@
+{
+  "generated": 1759614104,
+  "files": [
+    {
+      "path": "backend/core/paths.py",
+      "size": 4707,
+      "mtime": 1759396314,
+      "mtime_iso": "2025-10-02 09:11:54",
+      "sha256": "bef8a193c529eb00b06dc2d9f5c4d514249e36b9d3d56fd2f6a95eac9a4f4a0e"
+    },
+    {
+      "path": "backend/core/embeddings.py",
+      "size": 21634,
+      "mtime": 1759396321,
+      "mtime_iso": "2025-10-02 09:12:01",
+      "sha256": "a16320e715550e517ceb3d02a06c80ba9415cf633a966200a462c570fe81355d"
+    },
+    {
+      "path": "backend/core/vectorstore/faiss_store.py",
+      "size": 10052,
+      "mtime": 1759293589,
+      "mtime_iso": "2025-10-01 04:39:49",
+      "sha256": "f96eff8404bdf4b5dab3d8476120e25eb5d46c6d7300fed029698f093827505a"
+    },
+    {
+      "path": "backend/core/response.py",
+      "size": 13771,
+      "mtime": 1759396211,
+      "mtime_iso": "2025-10-02 09:10:11",
+      "sha256": "4f62740ece2f7d6dbdedec15a3222f9560be24229aa1097c775d72b5f38be92e"
+    },
+    {
+      "path": "backend/core/tts.py",
+      "size": 11430,
+      "mtime": 1759396237,
+      "mtime_iso": "2025-10-02 09:10:37",
+      "sha256": "a82cb748d4866c17af5d8662f27a5d8d4d032badaa808907696a1a4911b2e866"
+    },
+    {
+      "path": "backend/core/persona_manager.py",
+      "size": 7173,
+      "mtime": 1758063196,
+      "mtime_iso": "2025-09-16 22:53:16",
+      "sha256": "89ef63957b86ae507fa32f31a3efc6e7b1d503e7cab7065a5d09b094b9d51437"
+    },
+    {
+      "path": "backend/core/memory.py",
+      "size": 829,
+      "mtime": 1757195628,
+      "mtime_iso": "2025-09-06 21:53:48",
+      "sha256": "850a587a71aaf72cf7524012f9ba16edf51a4fea4e8d0464b0d4297d15a77092"
+    },
+    {
+      "path": "backend/core/ethics.py",
+      "size": 1358,
+      "mtime": 1757045255,
+      "mtime_iso": "2025-09-05 04:07:35",
+      "sha256": "cf8fb082934d52cbd9b9a26054646b6dffb8ab0a9d7f2351874de4db97758f2e"
+    },
+    {
+      "path": "backend/api/thevoice/ws_dialog.py",
+      "size": 46599,
+      "mtime": 1759401975,
+      "mtime_iso": "2025-10-02 10:46:15",
+      "sha256": "7980db1155d5f6d2ec08d6c1cc009dfdfeefd4fd101fe0aac708600cd7e19458"
+    },
+    {
+      "path": "backend/api/thevoice/answer.py",
+      "size": 7886,
+      "mtime": 1759401975,
+      "mtime_iso": "2025-10-02 10:46:15",
+      "sha256": "88aa62613763c48cc0c908a57c671dabcc49b610d2e1b480e4d4b173d70f1207"
+    },
+    {
+      "path": "backend/api/thevoice/asr.py",
+      "size": 2182,
+      "mtime": 1759394274,
+      "mtime_iso": "2025-10-02 08:37:54",
+      "sha256": "ba02fcef3bed9882b09ab38f63c4dffce1d2cf3e807dc77f34e656e519fc2917"
+    },
+    {
+      "path": "backend/api/thevoice/asr_prod.py",
+      "size": 5256,
+      "mtime": 1759308334,
+      "mtime_iso": "2025-10-01 08:45:34",
+      "sha256": "69cbb77a969a7f5dca32258d2588b1b4fb86af3a1cd6251b089c8f81cdad7c95"
+    },
+    {
+      "path": "bots/thevoice/prompts/thevoice_1.0_systemprompt.md",
+      "size": 7402,
+      "mtime": 1757896384,
+      "mtime_iso": "2025-09-15 00:33:04",
+      "sha256": "9f5e31cb53b9b454dcaa16199abf6adfa370101292281b123e33c35afa7432ae"
+    },
+    {
+      "path": "bots/thevoice/prompts/thevoice_1.0_persona-profile.yaml",
+      "size": 2368,
+      "mtime": 1757807269,
+      "mtime_iso": "2025-09-13 23:47:49",
+      "sha256": "7cb88d4c5fafbaaddd2f3cba7f902d74120ce650aa45aa2531eaae6e2ada3051"
+    },
+    {
+      "path": "bots/thevoice/voice_map.yaml",
+      "size": 486,
+      "mtime": 1756523618,
+      "mtime_iso": "2025-08-30 03:13:38",
+      "sha256": "d228110bf1cb287634d1afa00c6a0a9cd457e2d4c4aa969a14db5a78ea97c1b0"
+    },
+    {
+      "path": "bots/thevoice/prompts/embedding_index.yaml",
+      "size": 9497,
+      "mtime": 1757888567,
+      "mtime_iso": "2025-09-14 22:22:47",
+      "sha256": "0ef579b6374d96d6dbddf5387443318d8d4919a3815f7de4122f306c9f16b85a"
+    },
+    {
+      "path": "bots/thevoice/prompts/hashes.yaml",
+      "size": 355,
+      "mtime": 1757978285,
+      "mtime_iso": "2025-09-15 23:18:05",
+      "sha256": "ade75fd6fa07fa63a13a2e6ba7be214f5e275cdcfece1c095c5100f96d8f7f98"
+    },
+    {
+      "path": "data/vectorstore/thevoice/all/meta.json",
+      "size": 666986,
+      "mtime": 1759303441,
+      "mtime_iso": "2025-10-01 07:24:01",
+      "sha256": "96775b5bff68809360d62c2620f78ad2e47f6f182bbbfb9eb1a2604f0f06b0c3"
+    },
+    {
+      "path": "data/vectorstore/thevoice/altman/meta.json",
+      "size": 8591,
+      "mtime": 1757884761,
+      "mtime_iso": "2025-09-14 21:19:21",
+      "sha256": "28b4810463ed33c46bf7ece2c5e2eb677369429559d54591db31b1f2462af239"
+    },
+    {
+      "path": "data/vectorstore/thevoice/anand/meta.json",
+      "size": 11010,
+      "mtime": 1757884760,
+      "mtime_iso": "2025-09-14 21:19:20",
+      "sha256": "f40d09b58f7e2deb33c2db3424ba692140fd55cdb7b767c74128e375093baa54"
+    },
+    {
+      "path": "data/vectorstore/thevoice/young/meta.json",
+      "size": 20510,
+      "mtime": 1757884758,
+      "mtime_iso": "2025-09-14 21:19:18",
+      "sha256": "d607711e4f40ddded21620b629c6593ea6eb00ed017c0a5accaecdb4648de736"
+    },
+    {
+      "path": "data/vectorstore/thevoice/the sun/meta.json",
+      "size": 11319,
+      "mtime": 1757884763,
+      "mtime_iso": "2025-09-14 21:19:23",
+      "sha256": "5259dc3bb0b14aba4c99ca7b6d133a63450c5335dd4dfa35cef57210ca729165"
+    },
+    {
+      "path": "tests/ws_batch_questions.py",
+      "size": 4202,
+      "mtime": 1758411941,
+      "mtime_iso": "2025-09-20 23:45:41",
+      "sha256": "3c8372280a6ac9e76cbe2e6c703ac45fb93b09ee1c8f7e4f822fe369aa07fd32"
+    },
+    {
+      "path": "scripts/log_session.py",
+      "size": 4137,
+      "mtime": 1759343619,
+      "mtime_iso": "2025-10-01 18:33:39",
+      "sha256": "073c8bd45999dbb4c200f994322c1b82cbacbe18c623f7fdcdfe422d66359843"
+    },
+    {
+      "path": "scripts/analyse_full.py",
+      "size": 1945,
+      "mtime": 1758076418,
+      "mtime_iso": "2025-09-17 02:33:38",
+      "sha256": "348875e81b24f5e7c75a818c37608e0b618d760e4a4a08a9337045153bc349a6"
+    }
+  ]
+}
