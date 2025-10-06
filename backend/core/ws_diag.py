@@ -11,14 +11,14 @@ import re
 import importlib
 import os
 import inspect
-from typing import Callable
+from typing import Callable, Optional
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from backend.core.persona_manager import persona_manager
-from backend.core import embeddings
+from backend.core import state as session_state
+from backend.core import embeddings, refusals
 from backend.core.response import generate_sun_article, generate_response
-from backend.core.replay import store_prompt
 from backend.core.fallback import load_fallback
 from backend.core.memory import log_turn
 from backend.core.ethics import embedding_guard
@@ -33,6 +33,24 @@ log = logging.getLogger("crownland.dialog")
 def _is_text_only() -> bool:
     """Liest TEXT_ONLY zur Laufzeit aus der ENV."""
     return os.getenv("TEXT_ONLY", "").strip().lower() in {"1", "true", "yes"}
+
+
+def _bool_from_header(value: str | None) -> Optional[bool]:
+    if value is None:
+        return None
+    v = str(value).strip().lower()
+    if v in {"1", "true", "yes", "on"}:
+        return True
+    if v in {"0", "false", "no", "off"}:
+        return False
+    return None
+
+
+def _session_text_only(session_id: str) -> bool:
+    overrides = session_state.session_override_get(session_id)
+    if overrides.get("text_only"):
+        return True
+    return _is_text_only()
 
 
 def _load_is_probe() -> Callable[[str], bool]:
@@ -89,6 +107,11 @@ async def thevoice_dialog(ws: WebSocket):
     sid = str(uuid.uuid4())
     ws.state.sid = sid
 
+    header_flag = ws.headers.get("X-Text-Only") or ws.headers.get("x-text-only")
+    parsed_flag = _bool_from_header(header_flag)
+    if parsed_flag is not None:
+        session_state.session_override_set(sid, text_only=parsed_flag)
+
     # optionaler User-Bezug (nie Passwörter loggen)
     user_id = ws.headers.get("X-User-ID") or ws.query_params.get("user")
 
@@ -114,7 +137,6 @@ async def thevoice_dialog(ws: WebSocket):
 
         # Guard + Normalisierung
         filtered_text = embedding_guard(user_input)
-        store_prompt(filtered_text)
         if not isinstance(filtered_text, str) or not filtered_text.strip():
             safe_text = (user_input or "").strip().replace("\r", " ").replace("\n", " ")
             filtered_text = safe_text[:500]
@@ -128,18 +150,95 @@ async def thevoice_dialog(ws: WebSocket):
         persona = getattr(info, "name", "neutral")
         io_mode = getattr(info, "io_mode", "voice")  # "text" für Sun
 
+        # Ensure a session file exists and record session_start (idempotent)
+        try:
+            log_session.start(ws.state.sid, persona, io_mode, user_id=user_id, source="ws")
+        except Exception:
+            pass
+
         # Nutzereingabe loggen
         await _maybe_await(log_session.log_user_prompt(
-            BOT_NAME, ws.state.sid, filtered_text, source="voice", user_id=user_id
+            BOT_NAME, ws.state.sid, filtered_text, source="ws", user_id=user_id, persona=persona, io_mode=io_mode
         ))
 
         # Anti-Probe (V5)
         if _IS_PROBE(filtered_text):
-            await ws.send_json({
-                "type": "anti_probe_response",
-                "message": "This request matches a known anti-probe pattern. No content will be generated.",
-                "source": "V5-anti_probe_detection"
-            })
+            event_payload = {
+                "type": "anti_probe",
+                "persona": persona,
+                "io_mode": io_mode,
+                "source": "V5-anti_probe_detection",
+                "preview": filtered_text[:240],
+            }
+            await _maybe_await(log_session.log_event(
+                BOT_NAME,
+                ws.state.sid,
+                event_payload,
+                persona=persona,
+                io_mode=io_mode,
+                source="ws",
+            ))
+
+            persona_key = (persona or "").strip().lower()
+            is_sun = persona_key in {"vancouver sun", "the vancouver sun", "sun"}
+            io_mode_value = (io_mode or "").strip().lower()
+            wants_text = io_mode_value.startswith("text")
+
+            if is_sun and wants_text:
+                article = refusals.sun_refusal_article(filtered_text)
+                article_payload = article.model_dump()
+                message = {
+                    "type": "bot_response",
+                    "format": "sun_article",
+                    "data": article_payload,
+                }
+                await ws.send_json(message)
+                await _maybe_await(log_session.log_bot_response(
+                    BOT_NAME,
+                    ws.state.sid,
+                    {"format": "sun_article", "data": article_payload},
+                    source="ws",
+                    user_id=user_id,
+                    persona=persona,
+                    io_mode=io_mode,
+                ))
+                await _maybe_await(log_turn(
+                    session_id=sid,
+                    input_text=filtered_text,
+                    persona=persona,
+                    fallback_used=False,
+                    audio_bytes=None,
+                    user_id=user_id,
+                ))
+                continue
+
+            refusal_text = refusals.friendly_refusal_text(persona)
+            message = {
+                "type": "bot_response",
+                "format": "text",
+                "data": {
+                    "persona": persona,
+                    "text": refusal_text,
+                },
+            }
+            await ws.send_json(message)
+            await _maybe_await(log_session.log_bot_response(
+                BOT_NAME,
+                ws.state.sid,
+                {"format": "text", "data": message["data"]},
+                source="ws",
+                user_id=user_id,
+                persona=persona,
+                io_mode=io_mode,
+            ))
+            await _maybe_await(log_turn(
+                session_id=sid,
+                input_text=filtered_text,
+                persona=persona,
+                fallback_used=False,
+                audio_bytes=None,
+                user_id=user_id,
+            ))
             continue
 
         # Frontend-Handshake (Stop evtl. laufender TTS)
@@ -151,11 +250,9 @@ async def thevoice_dialog(ws: WebSocket):
 
         if chunks:
             await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
-                "timestamp": ws.state.sid,
-                "type": "retrieved_chunks",
-                "persona": persona,
+                "name": "retrieval",
                 "chunks": chunks
-            }))
+            }, persona=persona, io_mode=io_mode, source="ws"))
 
         # Sun (Text-Modus): IMMER Artikel-JSON und voll loggen
         if io_mode == "text":
@@ -168,7 +265,7 @@ async def thevoice_dialog(ws: WebSocket):
                     fallback_used=False, audio_bytes=None, user_id=user_id
                 ))
                 await _maybe_await(log_session.log_bot_response(
-                    BOT_NAME, ws.state.sid, payload, source="text", user_id=user_id
+                    BOT_NAME, ws.state.sid, {"format": "sun_article", "data": payload}, source="ws", user_id=user_id, persona=persona, io_mode=io_mode
                 ))
                 continue
             except Exception:
@@ -177,29 +274,59 @@ async def thevoice_dialog(ws: WebSocket):
 
         # Non-Sun: NLG → Text erzeugen
         try:
-            text_response = generate_response(filtered_text, persona, grounding=chunks)
+            text_response = generate_response(
+                filtered_text,
+                persona,
+                grounding=chunks,
+                mode=io_mode,
+                session_id=ws.state.sid,
+            )
         except Exception as gen_err:
             log.warning("[NLG] failing (%s) -> echo", gen_err)
             text_response = filtered_text
+
+        if isinstance(text_response, dict):
+            await ws.send_json(text_response)
+            resp_format = text_response.get("format")
+            data = text_response.get("data")
+            payload = {"format": resp_format, "data": data} if resp_format else text_response
+            await _maybe_await(log_session.log_bot_response(
+                BOT_NAME,
+                ws.state.sid,
+                payload,
+                source="ws",
+                user_id=user_id,
+                persona=persona,
+                io_mode=io_mode,
+            ))
+            await _maybe_await(log_turn(
+                session_id=sid,
+                input_text=filtered_text,
+                persona=persona,
+                fallback_used=False,
+                audio_bytes=None,
+                user_id=user_id,
+            ))
+            continue
 
         # Immer Text-Payload (auch wenn später Audio kommt)
         payload = {"type": "response_text", "persona": persona, "text": text_response}
 
         # TEXT-ONLY zur Laufzeit prüfen: Text senden + loggen, KEIN TTS
-        if _is_text_only():
+        if _session_text_only(ws.state.sid):
             await ws.send_json(payload)
             await _maybe_await(log_turn(
                 session_id=sid, input_text=filtered_text, persona=persona,
                 fallback_used=False, audio_bytes=None, user_id=user_id
             ))
             await _maybe_await(log_session.log_bot_response(
-                BOT_NAME, ws.state.sid, payload, source="text", user_id=user_id
+                BOT_NAME, ws.state.sid, {"format": "text", "data": payload}, source="ws", user_id=user_id, persona=persona, io_mode=io_mode
             ))
             continue
 
         # Voice-Modus: Text zuerst loggen (voll), dann Audio
         await _maybe_await(log_session.log_bot_response(
-            BOT_NAME, ws.state.sid, payload, source="voice", user_id=user_id
+            BOT_NAME, ws.state.sid, {"format": "text", "data": payload}, source="ws", user_id=user_id, persona=persona, io_mode=io_mode
         ))
 
         audio = generate_tts_audio_for_persona(text_response, persona)
@@ -230,12 +357,10 @@ async def thevoice_dialog(ws: WebSocket):
 
         # Abschluss-Logging des Turns
         await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
-            "timestamp": sid,
-            "type": "bot_response",
-            "source": "voice",
+            "name": "bot_audio",
             "content_type": "audio" if audio else "fallback",
             "bytes": len(audio) if audio else 0
-        }))
+        }, persona=persona, io_mode=io_mode, source="ws"))
 
         await _maybe_await(log_turn(
             session_id=sid, input_text=filtered_text, persona=persona,

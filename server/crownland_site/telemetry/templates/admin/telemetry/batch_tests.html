@@ -1,0 +1,103 @@
+{% extends "admin/change_list.html" %}
+{% load static %}
+
+{% block content %}
+<style>
+  .cl-batch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .cl-batch-card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 18px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
+  .cl-batch-card h2 { margin: 0 0 12px; font-size: 20px; }
+  .cl-batch-form table { width: 100%; }
+  .cl-batch-form th { text-align: left; width: 180px; vertical-align: top; padding-bottom: 12px; }
+  .cl-batch-form td { padding-bottom: 12px; }
+  .cl-batch-form input[type="text"], .cl-batch-form textarea { width: 100%; box-sizing: border-box; }
+  .cl-batch-submit { margin-top: 12px; display: flex; justify-content: flex-end; }
+  .cl-batch-submit button { background: #2563eb; border: none; color: #fff; padding: 10px 18px; border-radius: 8px; cursor: pointer; }
+  .cl-batch-submit button:hover { background: #1d4ed8; }
+  .cl-batch-table { width: 100%; border-collapse: collapse; }
+  .cl-batch-table th, .cl-batch-table td { padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 14px; text-align: left; }
+  .cl-status { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .cl-status.pending { background: #fef3c7; color: #92400e; }
+  .cl-status.running { background: #e0f2fe; color: #0369a1; }
+  .cl-status.success { background: #dcfce7; color: #166534; }
+  .cl-status.failed { background: #fee2e2; color: #b91c1c; }
+  .cl-status.aborted { background: #f4f4f5; color: #52525b; }
+  .cl-batch-actions a { margin-right: 8px; text-decoration: none; color: #2563eb; }
+  .cl-batch-actions a:hover { text-decoration: underline; }
+  .cl-empty { color: #6b7280; font-style: italic; }
+</style>
+
+{{ block.super }}
+
+<div class="cl-batch-grid" style="margin-top: 24px;">
+  <div class="cl-batch-card cl-batch-form">
+    <h2>Run Batch</h2>
+    <form method="post">
+      {% csrf_token %}
+      <table>
+        {{ form.as_table }}
+      </table>
+      <div class="cl-batch-submit">
+        <button type="submit">Start Batch</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="cl-batch-card">
+    <h2>Recent Runs</h2>
+    {% if recent_runs %}
+      <table class="cl-batch-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Created</th>
+            <th>Status</th>
+            <th>Prompts</th>
+            <th>Personas</th>
+            <th>Duration</th>
+            <th>Text-Only</th>
+            <th>Result</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for run in recent_runs %}
+            <tr>
+              <td>#{{ run.id }}</td>
+              <td>{{ run.created_at|date:"Y-m-d H:i:s" }}</td>
+              <td><span class="cl-status {{ run.status }}">{{ run.get_status_display }}</span></td>
+              <td>{{ run.question_count }}</td>
+              <td>{{ run.display_personas|join:", " }}</td>
+              <td>
+                {% if run.duration %}
+                  {{ run.duration|floatformat:1 }}s
+                {% else %}
+                  <span class="cl-empty">–</span>
+                {% endif %}
+              </td>
+              <td>{{ run.text_only|yesno:"Yes,No" }}</td>
+              <td>
+                {% if run.result_file %}
+                  {{ run.result_file|truncatechars:42 }}
+                {% else %}
+                  <span class="cl-empty">pending</span>
+                {% endif %}
+              </td>
+              <td class="cl-batch-actions">
+                {% if run.result_file %}
+                  <a href="{% url 'admin:telemetry_batchtestrun_tail' run.pk %}">Tail</a>
+                {% endif %}
+                {% if run.session_log_path %}
+                  <a href="{% url 'admin:telemetry_batchtestrun_session' run.pk %}">Session log</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="cl-empty">No batch runs have been recorded yet.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<style>
+  .cl-tail-card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; background: #fff; }
+  .cl-tail-meta { font-size: 13px; color: #6b7280; margin-bottom: 12px; }
+  .cl-tail-pre { background: #0f172a; color: #e2e8f0; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 13px; line-height: 1.45; }
+</style>
+
+<div class="cl-tail-card">
+  <h1 style="margin-top:0;">Batch Run #{{ run.id }} Tail</h1>
+  <div class="cl-tail-meta">
+    <div><strong>Result file:</strong> {{ path }}</div>
+    <div><strong>Status:</strong> {{ run.get_status_display }} | <strong>Prompts:</strong> {{ run.question_count }}</div>
+    {% if run.duration %}<div><strong>Duration:</strong> {{ run.duration|floatformat:1 }}s</div>{% endif %}
+  </div>
+  <pre class="cl-tail-pre">{% for line in lines %}{{ line }}
+{% empty %}# empty{% endfor %}</pre>
+</div>
+
+{% endblock %}

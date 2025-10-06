@@ -6,10 +6,11 @@ import os
 import json
 import logging
 from typing import Optional, Any, Literal, Union, Dict, List
-from backend.core.contracts import SunArticle
-from backend.core.prompt_assembly import build_system_message
 
-from typing import Literal
+from backend.core.contracts import SunArticle
+from backend.core import refusals, concise
+from backend.core.ethics import guard_output
+from backend.core.prompt_assembly import build_system_message
 
 
 try:
@@ -25,6 +26,24 @@ except Exception:
         return bool(pat.search(_))
 
 log = logging.getLogger("crownland.response")
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
 
 
 def _prompts_dir_candidates() -> List[str]:
@@ -209,8 +228,21 @@ def generate_response(
     from backend.core.embeddings import get_context as build_context  # signature: (chunks: list[str], max_chars=...)
     q = (question or "").strip()
     p = (persona or "").strip()
+    mode_key = (mode or "").strip().lower()
+
+    enforce_concise = _env_bool("ENFORCE_CONCISENESS", False)
+    max_words = _env_int("CONCISE_MAX_WORDS", 80)
+    max_sentences = _env_int("CONCISE_MAX_SENTENCES", 3)
+    should_trim_voice = enforce_concise and (mode_key.startswith("voice") or mode_key == "text_only")
+
+    def _finalise_text(raw: str) -> str:
+        safe = guard_output(raw)
+        if should_trim_voice:
+            safe = concise.trim_text(safe, max_words=max_words, max_sentences=max_sentences)
+        return safe
+
     if not q:
-        return "The question is empty."
+        return _finalise_text("The question is empty.")
 
     if is_probe_question(q):
         try:
@@ -221,20 +253,39 @@ def generate_response(
                     "detected": True,
                     "source": "V5-anti_probe_detection",
                     "persona": persona,
+                    "preview": q[:240],
                 })
         except Exception:
             pass
+
+        persona_key = (persona or "").strip().lower()
+        is_sun = persona_key in {"vancouver sun", "the vancouver sun", "sun"}
+        mode_value = (mode or "").strip().lower()
+
+        if is_sun and mode_value.startswith("text"):
+            article = refusals.sun_refusal_article(q)
+            return {
+                "type": "bot_response",
+                "format": "sun_article",
+                "data": article.model_dump(),
+            }
+
+        refusal_text = refusals.friendly_refusal_text(persona)
         return {
-            "type": "anti_probe_response",
-            "message": "This request matches a known anti-probe pattern. No content will be generated.",
-            "source": "V5-anti_probe_detection"
+            "type": "bot_response",
+            "format": "text",
+            "data": {
+                "persona": persona,
+                "text": refusal_text,
+            },
         }
 
     is_sun = p.lower() in {"vancouver sun", "the vancouver sun", "the sun", "sun"}
     if is_sun and mode == "text":
         # Optional: echtes LLM-Editorial, sonst fallback-Artikel
         art = _llm_build_sun_article(q, grounding, session_id=session_id)
-        return art if art else _build_sun_article(q, grounding)
+        article = art if art else _build_sun_article(q, grounding)
+        return concise.clamp_article(article)
 
     def persona_prefix(name: str) -> str:
         n = name.strip().lower()
@@ -315,7 +366,8 @@ def generate_response(
                     {"role": "user", "content": full_prompt},
                 ],
             )
-            return (resp.choices[0].message.content or "").strip()
+            content = (resp.choices[0].message.content or "").strip()
+            return _finalise_text(content)
         except Exception:
             log.exception("Text-only LLM call failed, fallback to profile logic")
 
@@ -323,23 +375,27 @@ def generate_response(
     base_profile = get_profile_fallback(p)
     if context:
         snippet = str(context).strip()[:2000]
-        return f"{persona_prefix(p)}\n{snippet}\n\nAnswering your question directly: {q}"
+        text = f"{persona_prefix(p)}\n{snippet}\n\nAnswering your question directly: {q}"
+        return _finalise_text(text)
 
     stance = base_profile.get("stance", "clear, direct, logical")
     voice = base_profile.get("voice", "neutral")
     if _is_identity_or_relationship(q):
-        return (
+        text = (
             f"{persona_prefix(p)}\n"
             f"OpenAI and Crownland AI are distinct organizations. "
             f"They may interact at the level of ideas, tools, or public discourse, "
             f"but Crownland AI operates its own architecture, governance, and ethics core. "
             f"This answer is provided from profile knowledge ({voice}, {stance})."
         )
-    return f"{persona_prefix(p)}\n{q}"
+        return _finalise_text(text)
+    text = f"{persona_prefix(p)}\n{q}"
+    return _finalise_text(text)
 
 def generate_sun_article(question: str, grounding: Optional[Any] = None) -> SunArticle:
     """Öffentliches API für SUN-Artikel.
     Nutzt LLM wenn möglich, sonst deterministischen Fallback.
     """
     art = _llm_build_sun_article(question, grounding)
-    return art if art else _build_sun_article(question, grounding)
+    article = art if art else _build_sun_article(question, grounding)
+    return concise.clamp_article(article)

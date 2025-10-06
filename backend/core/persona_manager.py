@@ -122,7 +122,7 @@ from typing import Literal, Optional
 import pathlib, yaml
 from backend.core import state  # kleiner In-Memory-Session-Store
 
-PersonaMode = Literal["voice", "text"]
+PersonaMode = Literal["voice", "text", "text_only"]
 
 @dataclass(frozen=True)
 class PersonaInfo:
@@ -185,8 +185,14 @@ def resolve_voice_id(persona: str) -> Optional[str]:
 def set_active_persona(session_id: str, persona: str) -> PersonaInfo:
     """Vom /persona-Endpoint aufrufen: setzt Persona je Session und gibt Info zurück."""
     p = str(persona).strip().lower()
-    mode = PERSONA_IO_MODE.get(p, "voice")
-    vid = resolve_voice_id(p)
+    base_mode = PERSONA_IO_MODE.get(p, "voice")
+    overrides = state.session_override_get(session_id)
+    if overrides.get("text_only"):
+        mode = "text" if p == "sun" else "text_only"
+        vid = None
+    else:
+        mode = base_mode
+        vid = resolve_voice_id(p)
     info = PersonaInfo(name=p, voice_id=vid, io_mode=mode)
     state.sessions_set(session_id, info)
     return info
@@ -195,8 +201,24 @@ def get_active_persona(session_id: str, default: str = "sun") -> PersonaInfo:
     """Liefert PersonaInfo für die Session; fallback 'sun' (testbar ohne UI)."""
     info = state.sessions_get(session_id)
     if info is None:
-        return PersonaInfo(default, resolve_voice_id(default), PERSONA_IO_MODE.get(default, "voice"))
-    return info
+        persona_name = default
+        voice_id = resolve_voice_id(default)
+        mode = PERSONA_IO_MODE.get(default, "voice")
+    else:
+        persona_name = getattr(info, "name", default)
+        voice_id = getattr(info, "voice_id", None)
+        mode = getattr(info, "io_mode", PERSONA_IO_MODE.get(persona_name, "voice"))
+
+    overrides = state.session_override_get(session_id)
+    if overrides.get("text_only"):
+        mode = "text" if persona_name == "sun" else "text_only"
+        voice_id = None
+    elif not voice_id and mode != "text":
+        voice_id = resolve_voice_id(persona_name)
+
+    normalized = PersonaInfo(persona_name, voice_id, mode)
+    state.sessions_set(session_id, normalized)
+    return normalized
 
 # Backwards-Compat (nur falls Altcode noch get_active() nutzt)
 def get_active() -> str:
@@ -216,4 +238,3 @@ class PersonaManager:
 
 # Globale Instanz für Importe
 persona_manager = PersonaManager()
-

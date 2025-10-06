@@ -14,7 +14,7 @@ from backend.api.thevoice.ws_preload   import ws_router_preload
 from backend.core.persona import resolve_voice_id
 from backend.core.state import interrupt as do_interrupt
 from backend.core.embeddings import load_index
-from backend.core.replay import replay_to
+from legacy.backend.core.replay import replay_to
 from backend.core.tts import generate_tts_audio
 from backend.core.memory import log_turn  # Logging-Modul
 
@@ -99,4 +99,3 @@ router.include_router(answer_router, prefix="")
 # ✨ NEU: Preload (HTTP + WS)
 router.include_router(preload_http_router, prefix="")
 router.include_router(ws_router_preload,   prefix="")
-

@@ -1,10 +1,19 @@
-from django.contrib import admin
+import threading
+from collections import deque
+from pathlib import Path
+
+from django.contrib import admin, messages
+from django.db import close_old_connections, transaction
+from django.http import Http404, HttpResponseRedirect
+from django.shortcuts import get_object_or_404, render
 from django.urls import path
 from django.utils.html import format_html
+from django.utils import timezone
 from django.utils.timezone import localtime
-from django.shortcuts import get_object_or_404, render
 
-from .models import ConversationSession, Interaction
+from .batch_runner import BatchRunError, execute_batch
+from .forms import BatchTestForm
+from .models import BatchTestRun, ConversationSession, Interaction
 
 
 @admin.register(ConversationSession)
@@ -166,3 +175,173 @@ class InteractionAdmin(admin.ModelAdmin):
         return (txt[:60] + "…") if len(txt) > 60 else txt
 
     short_preview.short_description = "Preview"
+
+
+@admin.register(BatchTestRun)
+class BatchTestRunAdmin(admin.ModelAdmin):
+    change_list_template = "admin/telemetry/batch_tests.html"
+    date_hierarchy = "created_at"
+    list_display = ("id", "created_at", "status", "question_count")
+    ordering = ("-created_at", "-id")
+
+    def has_add_permission(self, request):  # pragma: no cover - admin guard
+        return False
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "tail/<int:pk>/",
+                self.admin_site.admin_view(self.tail_view),
+                name="telemetry_batchtestrun_tail",
+            ),
+            path(
+                "session-log/<int:pk>/",
+                self.admin_site.admin_view(self.session_log_view),
+                name="telemetry_batchtestrun_session",
+            ),
+        ]
+        return custom + urls
+
+    def changelist_view(self, request, extra_context=None):
+        form = BatchTestForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            cleaned = form.cleaned_data
+            run = BatchTestRun.objects.create(
+                personas=cleaned["personas"],
+                text_only=bool(cleaned.get("text_only")),
+                source_file=cleaned.get("resolved_source_file", ""),
+                inline_questions=cleaned.get("resolved_inline", ""),
+                question_count=len(cleaned["resolved_questions"]) * len(cleaned["personas"]),
+                triggered_by=request.user if request.user.is_authenticated else None,
+            )
+            self._start_async_run(
+                run_id=run.id,
+                personas=cleaned["personas"],
+                questions=cleaned["resolved_questions"],
+                text_only=bool(cleaned.get("text_only")),
+                source_file=cleaned.get("resolved_source_file", ""),
+                inline_blob=cleaned.get("resolved_inline", ""),
+                user_id=request.user.pk if request.user.is_authenticated else None,
+            )
+            messages.success(request, f"Batch run #{run.id} started in the background.")
+            return HttpResponseRedirect(request.get_full_path())
+        elif request.method == "POST" and not form.is_valid():
+            messages.error(request, "Please fix the errors below to start a batch run.")
+
+        recent_runs = BatchTestRun.objects.all()[:20]
+        context = {
+            "form": form,
+            "recent_runs": recent_runs,
+            "title": "Batch Tests",
+        }
+        return super().changelist_view(request, extra_context=context)
+
+    def _start_async_run(
+        self,
+        *,
+        run_id: int,
+        personas: list[str],
+        questions: list[str],
+        text_only: bool,
+        source_file: str,
+        inline_blob: str,
+        user_id: int | None,
+    ) -> None:
+        def worker():
+            close_old_connections()
+            try:
+                run = BatchTestRun.objects.get(pk=run_id)
+            except BatchTestRun.DoesNotExist:  # pragma: no cover - defensive
+                return
+            try:
+                execute_batch(
+                    personas=personas,
+                    questions=questions,
+                    text_only=text_only,
+                    source_file=source_file,
+                    inline_blob=inline_blob,
+                    run=run,
+                    triggered_by_id=user_id,
+                )
+            except BatchRunError as exc:
+                self._ensure_failed_state(run, str(exc))
+            except Exception as exc:  # pragma: no cover - defensive
+                self._ensure_failed_state(run, str(exc))
+            finally:
+                close_old_connections()
+
+        threading.Thread(target=worker, name=f"batch-run-{run_id}", daemon=True).start()
+
+    def _ensure_failed_state(self, run: BatchTestRun, error: str) -> None:
+        run.refresh_from_db()
+        if run.status == BatchTestRun.STATUS_FAILED:
+            return
+        finished = timezone.now()
+        with transaction.atomic():
+            run.status = BatchTestRun.STATUS_FAILED
+            run.finished_at = finished
+            if run.started_at:
+                run.duration_seconds = (finished - run.started_at).total_seconds()
+            run.error_message = error
+            run.save(update_fields=[
+                "status",
+                "finished_at",
+                "duration_seconds",
+                "error_message",
+            ])
+
+    def tail_view(self, request, pk):
+        run = get_object_or_404(BatchTestRun, pk=pk)
+        if not run.result_file:
+            raise Http404("No result file available")
+        path = Path(run.result_file)
+        if not path.exists():
+            raise Http404("Result file not found")
+
+        try:
+            limit = int(request.GET.get("n", 40))
+        except ValueError:
+            limit = 40
+        lines = self._tail_lines(path, max(limit, 1))
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"Batch Run #{run.id} Tail",
+            "run": run,
+            "lines": lines,
+            "path": path,
+        }
+        return render(request, "admin/telemetry/batch_tail.html", context)
+
+    def session_log_view(self, request, pk):
+        run = get_object_or_404(BatchTestRun, pk=pk)
+        if not run.session_log_path:
+            raise Http404("No session log recorded")
+        path = Path(run.session_log_path)
+        if not path.exists():
+            raise Http404("Session log not found")
+
+        try:
+            limit = int(request.GET.get("n", 120))
+        except ValueError:
+            limit = 120
+        lines = self._tail_lines(path, max(limit, 1))
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"Session Log for #{run.id}",
+            "run": run,
+            "lines": lines,
+            "path": path,
+        }
+        return render(request, "admin/telemetry/batch_session_log.html", context)
+
+    @staticmethod
+    def _tail_lines(path: Path, limit: int) -> list[str]:
+        try:
+            with path.open("r", encoding="utf-8", errors="replace") as handle:
+                dq = deque(handle, maxlen=limit)
+        except OSError:
+            return []
+        return [line.rstrip("\n") for line in dq]

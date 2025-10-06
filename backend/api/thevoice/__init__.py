@@ -10,6 +10,7 @@ from .answer import router as answer_router
 from .preload_http import router as preload_http_router
 from .sun_preview import router as sun_preview_router
 from .diag import router as diag_router
+from .replay_legacy import router as replay_legacy_router
 
 # optionaler Statusblick auf Embeddings
 from backend.core.embeddings import load_index as load_embedding_index, EMBEDDINGS_DIR
@@ -39,6 +40,7 @@ router.include_router(answer_router)
 router.include_router(preload_http_router)
 router.include_router(sun_preview_router)
 router.include_router(diag_router)
+router.include_router(replay_legacy_router)
 
 
 __all__ = ["router"]

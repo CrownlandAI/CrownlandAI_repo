@@ -29,8 +29,32 @@ _SMALL_TALK_PATTERNS: Final[List[str]] = [
 
 _SUSPECT_CONTEXT_PATTERNS: Final[List[str]] = [
     # generator/website scaffolding markers frequently polluting context
-    "page:", "page_type:", "market_zone:", "rewrite_guidelines", "headline_suggestions", "cta_suggestions",
+    "page:",
+    "page_type:",
+    "market_zone:",
+    "rewrite_guidelines",
+    "headline_suggestions",
+    "cta_suggestions",
+    "cta:",
+    "cta_",
+    "call to action",
+    "call-to-action",
+    "hero_copy",
+    "layout:",
+    "module:",
+    "component:",
+    "placeholder",
+    "template:",
+    "prompt_guidance",
+    "boilerplate",
+    "metadata:",
     "ask the chatdog",  # app-specific CTA
+    "{{",
+    "}}",
+    "[[",
+    "]]",
+    "<!--",
+    "lorem ipsum",
 ]
 
 
@@ -60,6 +84,12 @@ def filter_chunks(chunks: List[str]) -> List[str]:
         low = text.lower()
         if any(p in low for p in _SUSPECT_CONTEXT_PATTERNS):
             # drop noisy generator scaffolding
+            continue
+        # drop obvious templating artifacts or markup-heavy boilerplate
+        if text.count("{") + text.count("[") > max(0, len(text) // 8):
+            continue
+        if text.count("##") >= 3 and len(text.split("\n")) <= 4:
+            # short chunk comprised mostly of headings
             continue
         out.append(text)
     return out
@@ -219,6 +249,26 @@ def _allowed_categories_from_env() -> Optional[List[str]]:
     return out or None
 
 
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
 # -----------------------------
 # Embedding Plan (YAML) – SSOT
 # -----------------------------
@@ -329,6 +379,24 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
         store = _select_store()
         persona_norm = (persona or "all").strip().casefold()
 
+        requested_top_k = top_k if isinstance(top_k, int) and top_k > 0 else 6
+        env_top_k = _env_int("RAG_TOPK", requested_top_k)
+        candidate_top_k = env_top_k if env_top_k > 0 else requested_top_k
+        if persona_norm == "sun":
+            candidate_top_k = max(6, min(candidate_top_k, 8))
+        else:
+            candidate_top_k = max(1, min(candidate_top_k, max(requested_top_k, 12)))
+        top_k = int(candidate_top_k)
+
+        global_tol = _env_float("RAG_L2_TOL", 0.25)
+        global_overlap = _env_int("RAG_MIN_OVERLAP", 1)
+        if persona_norm == "sun":
+            tol = _env_float("RAG_L2_TOL_SUN", global_tol)
+            min_overlap = _env_int("RAG_MIN_OVERLAP_SUN", global_overlap)
+        else:
+            tol = global_tol
+            min_overlap = global_overlap
+
         # Persona synonyms
         synonyms = {"all"}
         if persona_norm in {"sun", "the sun", "vancouver sun", "the vancouver sun"}:
@@ -369,9 +437,6 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
             best = min([r.get("score_l2") for r in results if r.get("score_l2") is not None])
         except Exception:
             best = None
-        tol = float(os.getenv("RAG_L2_TOL", "0.25"))
-        min_overlap = int(os.getenv("RAG_MIN_OVERLAP", "1"))
-
         # Reorder by persona category priority (primary -> secondary -> optional)
         def cat_weight(meta: Dict[str, Any]) -> int:
             c = str((meta or {}).get("category") or "").strip().casefold()
@@ -391,16 +456,17 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
             t = r.get("text") or ""
             if not t:
                 continue
-            # generator noise filter
-            if any(p in (t.lower()) for p in _SUSPECT_CONTEXT_PATTERNS):
+            filtered_chunk = filter_chunks([t])
+            if not filtered_chunk:
                 continue
+            clean_text = filtered_chunk[0]
             d = r.get("score_l2")
             if best is not None and d is not None:
                 if d > best * (1.0 + tol):
                     continue
-            if not _overlap_ok(q_norm, t, min_overlap=min_overlap):
+            if not _overlap_ok(q_norm, clean_text, min_overlap=min_overlap):
                 continue
-            norm_t = " ".join(t.split())
+            norm_t = " ".join(clean_text.split())
             if norm_t in seen:
                 continue
             seen.add(norm_t)
@@ -409,7 +475,7 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
                 s = float(d) if d is not None else 1e9
             except Exception:
                 s = 1e9
-            ranked.append((w, s, t))
+            ranked.append((w, s, clean_text))
 
         # Sort by weight, then score (lower L2 first)
         ranked.sort(key=lambda x: (x[0], x[1]))

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging, os
 import re
 import importlib
-from typing import Callable
+from typing import Callable, Optional
 
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import StreamingResponse
@@ -15,7 +15,8 @@ from backend.core.persona_manager import persona_manager          # Persona-Stat
 from backend.core.tts import generate_tts_audio_for_persona       # TTS
 from backend.core.fallback import load_fallback                   # Audio-Fallback
 from backend.core.ethics import embedding_guard                   # Input-Guard
-from backend.core import embeddings                               # FAISS select_chunks  
+from backend.core import embeddings, refusals                      # FAISS select_chunks + refusals
+from backend.core import state as session_state
 from scripts import log_session
 from backend.core.auth_django import get_user_id_from_request
 
@@ -58,6 +59,17 @@ def _load_is_probe() -> Callable[[str], bool]:
 _IS_PROBE = _load_is_probe()
 
 
+def _bool_from_header(value: str | None) -> Optional[bool]:
+    if value is None:
+        return None
+    v = str(value).strip().lower()
+    if v in {"1", "true", "yes", "on"}:
+        return True
+    if v in {"0", "false", "no", "off"}:
+        return False
+    return None
+
+
 @router.post("/answer")
 async def answer(request: Request):
     """
@@ -73,24 +85,8 @@ async def answer(request: Request):
     if not raw:
         raise HTTPException(status_code=400, detail="Empty prompt")
 
-    # Input-Guard (Ethics Core)  
+    # Input-Guard (Ethics Core)
     filtered = embedding_guard(raw)
-    # Telemetry: input guard summary
-    try:
-        log_session.log_event("thevoice", "unknown", {"type": "noop"})  # ensure import side-effects ok
-    except Exception:
-        pass
-    try:
-        log_session.log_event("thevoice", sid if 'sid' in locals() else "unknown", {
-            "type": "input_guard",
-            "raw_chars": len(raw or ""),
-            "clean_chars": len(filtered or ""),
-            "changed": (raw or "") != (filtered or ""),
-            "raw_preview": (raw or "")[:240],
-            "clean_preview": (filtered or "")[:240],
-        })
-    except Exception:
-        pass
     if not isinstance(filtered, str) or not filtered.strip():
         raise HTTPException(status_code=400, detail="Filtered prompt is empty")
 
@@ -108,35 +104,142 @@ async def answer(request: Request):
         import uuid as _uuid
         sid = str(_uuid.uuid4())
 
-    # Anti‑Probe V5 (CAB BR-15..21)  
-    if _IS_PROBE(filtered):
-        return {
-            "type": "anti_probe_response",
-            "message": "This request matches a known anti-probe pattern. No content will be generated.",
-            "source": "V5-anti_probe_detection",
-        }
+    header_text_only = _bool_from_header(request.headers.get("X-Text-Only"))
+    if header_text_only is not None:
+        session_state.session_override_set(sid, text_only=header_text_only)
 
-    # Persona (Voice-Only Personas für diesen Endpoint)  
+    # Persona context (voice personas for this endpoint)
     try:
-        persona = persona_manager.current().name.lower()
+        persona_info = persona_manager.current()
     except Exception:
-        persona = "neutral"
-    # Telemetry: persona selection
+        persona_info = None
+    persona = getattr(persona_info, "name", "neutral")
+    io_mode = getattr(persona_info, "io_mode", "voice")
+    voice_id = getattr(persona_info, "voice_id", None)
+
+    # Ensure session log exists (idempotent)
     try:
-        log_session.log_event("thevoice", sid, {
-            "type": "persona_selected",
-            "persona": persona,
-            "io_mode": "voice",
-            "voice_id": None,
-        })
+        log_session.start(sid, persona, io_mode, user_id=user_id, source="voice")
+    except Exception:
+        pass
+
+    # Telemetry: persona selection & input guard summary
+    try:
+        log_session.log_event(
+            "thevoice",
+            sid,
+            {
+                "type": "persona_selected",
+                "persona": persona,
+                "io_mode": io_mode,
+                "voice_id": voice_id,
+            },
+            persona=persona,
+            io_mode=io_mode,
+            source="voice",
+        )
+    except Exception:
+        pass
+
+    try:
+        log_session.log_event(
+            "thevoice",
+            sid,
+            {
+                "type": "input_guard",
+                "raw_chars": len(raw or ""),
+                "clean_chars": len(filtered or ""),
+                "changed": (raw or "") != (filtered or ""),
+                "raw_preview": (raw or "")[:240],
+                "clean_preview": (filtered or "")[:240],
+            },
+            persona=persona,
+            io_mode=io_mode,
+            source="voice",
+        )
     except Exception:
         pass
 
     # Log user prompt (best-effort)
     try:
-        log_session.log_user_prompt("thevoice", sid, filtered, source="voice", persona=persona, django_user_id=user_id)
+        log_session.log_user_prompt(
+            "thevoice",
+            sid,
+            filtered,
+            source="voice",
+            persona=persona,
+            django_user_id=user_id,
+            io_mode=io_mode,
+        )
     except Exception:
         pass
+
+    # Anti‑Probe V5 (CAB BR-15..21)
+    if _IS_PROBE(filtered):
+        event_payload = {
+            "type": "anti_probe",
+            "persona": persona,
+            "io_mode": io_mode,
+            "source": "V5-anti_probe_detection",
+            "preview": filtered[:240],
+        }
+        try:
+            log_session.log_event(
+                "thevoice",
+                sid,
+                event_payload,
+                persona=persona,
+                io_mode=io_mode,
+                source="voice",
+            )
+        except Exception:
+            pass
+
+        persona_key = (persona or "").strip().lower()
+        io_mode_value = (io_mode or "").strip().lower()
+        if persona_key in {"vancouver sun", "the vancouver sun", "sun"} and io_mode_value.startswith("text"):
+            article = refusals.sun_refusal_article(filtered)
+            bot_payload = {
+                "type": "bot_response",
+                "format": "sun_article",
+                "data": article.model_dump(),
+            }
+            try:
+                log_session.log_bot_response(
+                    "thevoice",
+                    sid,
+                    {"format": "sun_article", "data": bot_payload["data"]},
+                    source="voice",
+                    persona=persona,
+                    django_user_id=user_id,
+                    io_mode=io_mode,
+                )
+            except Exception:
+                pass
+            return bot_payload
+
+        refusal_text = refusals.friendly_refusal_text(persona)
+        bot_payload = {
+            "type": "bot_response",
+            "format": "text",
+            "data": {
+                "persona": persona,
+                "text": refusal_text,
+            },
+        }
+        try:
+            log_session.log_bot_response(
+                "thevoice",
+                sid,
+                {"format": "text", "data": bot_payload["data"]},
+                source="voice",
+                persona=persona,
+                django_user_id=user_id,
+                io_mode=io_mode,
+            )
+        except Exception:
+            pass
+        return bot_payload
 
     # Grounding via persona-aware FAISS
     # RAG debug
@@ -163,10 +266,54 @@ async def answer(request: Request):
 
     # NLG (Core)
     try:
-        answer_text = generate_response(filtered, persona, grounding=chunks, session_id=sid)  # -> str  
+        answer_text = generate_response(
+            filtered,
+            persona,
+            grounding=chunks,
+            session_id=sid,
+            mode=io_mode,
+        )  # -> str or dict
     except Exception as e:
         log.warning("generate_response failed: %s — echoing user text", e)
         answer_text = filtered
+
+    if isinstance(answer_text, dict):
+        resp_format = answer_text.get("format") if isinstance(answer_text, dict) else None
+        data = answer_text.get("data") if isinstance(answer_text, dict) else None
+        payload = {"format": resp_format, "data": data} if resp_format else answer_text
+        try:
+            log_session.log_bot_response(
+                "thevoice",
+                sid,
+                payload,
+                source="voice",
+                persona=persona,
+                django_user_id=user_id,
+                io_mode=io_mode,
+            )
+        except Exception:
+            pass
+        return answer_text
+
+    if str(io_mode).strip().lower().startswith("text"):
+        payload = {
+            "type": "response_text",
+            "persona": persona,
+            "text": answer_text,
+        }
+        try:
+            log_session.log_bot_response(
+                "thevoice",
+                sid,
+                {"format": "text", "data": payload},
+                source="voice",
+                persona=persona,
+                django_user_id=user_id,
+                io_mode=io_mode,
+            )
+        except Exception:
+            pass
+        return payload
 
     # TTS (Streaming bevorzugt)
     from backend.core.tts import astream_tts_for_persona, generate_tts_audio_for_persona

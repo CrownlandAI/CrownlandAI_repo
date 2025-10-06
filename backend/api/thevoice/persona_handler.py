@@ -5,6 +5,7 @@ from pydantic import BaseModel
 import logging
 
 from backend.core.persona_manager import persona_manager, resolve_voice_id  # <- SSOT
+from backend.core import state as session_state
 # (alt) from backend.core.persona import resolve_voice_id  # ❌ nicht mehr nutzen
 
 router_persona = APIRouter()
@@ -15,6 +16,17 @@ class PersonaRequest(BaseModel):
     persona: Optional[str] = None
     voice: Optional[str] = None
     lang: Optional[str] = None
+
+
+def _bool_from_header(value: str | None) -> Optional[bool]:
+    if value is None:
+        return None
+    v = str(value).strip().lower()
+    if v in {"1", "true", "yes", "on"}:
+        return True
+    if v in {"0", "false", "no", "off"}:
+        return False
+    return None
 
 
 @router_persona.post("/persona")
@@ -30,6 +42,10 @@ async def set_persona(request: Request, payload: PersonaRequest):
     persona_name = (payload.persona or "").strip().lower()
     if not persona_name:
         raise HTTPException(status_code=400, detail="Missing persona")
+
+    header_text_only = _bool_from_header(request.headers.get("X-Text-Only"))
+    if header_text_only is not None:
+        session_state.session_override_set(sid, text_only=header_text_only)
 
     voice_id: Optional[str] = None
     if payload.voice:

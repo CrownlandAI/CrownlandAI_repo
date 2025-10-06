@@ -1,0 +1,21 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<style>
+  .cl-log-card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; background: #fff; }
+  .cl-log-meta { font-size: 13px; color: #6b7280; margin-bottom: 12px; }
+  .cl-log-pre { background: #111827; color: #e5e7eb; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 13px; line-height: 1.45; }
+</style>
+
+<div class="cl-log-card">
+  <h1 style="margin-top:0;">Session Log · Batch #{{ run.id }}</h1>
+  <div class="cl-log-meta">
+    <div><strong>Session ID:</strong> {{ run.last_session_id|default:"n/a" }}</div>
+    <div><strong>Log file:</strong> {{ path }}</div>
+    <div><strong>Status:</strong> {{ run.get_status_display }}</div>
+  </div>
+  <pre class="cl-log-pre">{% for line in lines %}{{ line }}
+{% empty %}# empty{% endfor %}</pre>
+</div>
+
+{% endblock %}

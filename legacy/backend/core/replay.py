@@ -10,6 +10,7 @@ from backend.core.persona_manager import get_active_persona
 logger = logging.getLogger("crownland.replay")
 
 # Log-Ziel
+# Legacy daily log location; retained only for historical compatibility
 LOG_DIR = Path("/home/ubuntu/CrownlandAI_new/data/sessions/thevoice")
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 

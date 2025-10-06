@@ -1,0 +1,15 @@
+friendly:
+  altman: "I'll pass on that one -- let's keep it useful and grounded. If you want, we can reframe the question and tackle the core."
+  anand: "I can't engage with that angle. But if we focus on facts and viable options, I'm in -- suggest a concrete goal and we'll iterate."
+  young: "Not my lane. Rephrase with a clear objective and I'll help with a crisp plan."
+  default: "Let's skip that. Aim for something factual and actionable, and I'll help."
+
+sun_article:
+  headline: "We won't go there - and here's why"
+  dek: "A quick editorial note."
+  body_template: |
+    We won't go there. The editorial desk keeps coverage on verifiable policy and engineering work. The request falls outside those standards, so no copy will be produced.
+
+    Instead, focus on the architecture and governance choices behind "{question_summary}". That's where we can investigate trade-offs and provide clarity.
+
+    Send a concise, factual angle and we'll brief it.
