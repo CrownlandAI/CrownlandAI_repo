@@ -1,0 +1,86 @@
+Ablaufplan – Testmodus & Audiopfad
+1. ENV umschalten
+
+Für Text-Only Tests (kostenfrei, ohne 11Labs):
+
+TEXT_ONLY=true
+
+
+Für Audiopfad Tests (mit 11Labs, erzeugt MP3):
+
+TEXT_ONLY=false
+
+
+⚠️ Nach jeder Änderung:
+
+sudo systemctl restart crownland@thevoice.service
+
+2. Fragen vorbereiten
+
+Datei test_questions.txt im Projekt-Root anlegen:
+
+nano test_questions.txt
+
+
+Beispiel:
+
+What is CrownlandAI?
+Which bots are part of the Crownland Suite?
+What role does the Ethics Core play?
+
+3. Logger starten (Terminal A)
+python3 scripts/log_session.py thevoice
+
+
+→ schreibt Logs nach:
+data/sessions/thevoice/<session_id>.jsonl
+
+4. Batch-Test starten (Terminal B)
+python3 tests/ws_batch_questions.py
+
+
+Liest test_questions.txt
+
+Sendet jede Frage über /ws/dialog
+
+Schreibt Antworten + Embedding-Chunks ins Log
+
+Im Text-Only-Modus: Ausgabe = JSON-Text
+
+Im Audiopfad: Ausgabe = MP3-Bytes
+
+5. Ergebnisse ansehen
+
+Schnelle Übersicht:
+
+cat batch_results.txt
+
+
+Alle Sessions:
+
+ls -l data/sessions/thevoice/
+
+
+Volltext-Analyse:
+
+python3 scripts/analyse_full.py
+
+6. Optional: Audiopfad explizit prüfen
+
+Nur wenn TEXT_ONLY=false gesetzt ist:
+
+curl -sS -X POST http://127.0.0.1:8002/api/thevoice/answer \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"Kurz: Was macht Crownland AI?","persona":"altman"}' \
+  -o /tmp/answer.mp3
+
+file /tmp/answer.mp3
+
+
+Erwartung: gültige MP3-Datei mit der Antwortstimme.
+
+👉 Damit habt ihr jetzt einen klaren, einfachen Plan:
+
+Text-Only: Analyse & Feintuning ohne Kosten
+
+Audiopfad: echter End-to-End-Test mit 11Labs

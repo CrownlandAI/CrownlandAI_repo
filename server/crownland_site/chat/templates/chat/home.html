@@ -155,33 +155,82 @@
 
   <div class="section-divider"></div>
 
-  <section id="contact" class="max-w-3xl mx-auto mb-20">
-    <h2 class="text-4xl font-bold text-center mb-12">{% trans "Get In Touch" %}</h2>
-    {% if submitted %}
-      {% if ok %}
-        <div class="notice success">{% trans "Thanks, we'll be in touch." %}</div>
-      {% else %}
-        <div class="notice error">{% trans "Please fill out all fields." %}</div>
-      {% endif %}
-    {% endif %}
-    <form action="{% url 'contact' %}" method="POST" class="space-y-6">
-      {% csrf_token %}
-      <div>
-        <label for="name" class="block text-sm font-medium text-gray-300">Full Name</label>
-        <input type="text" name="name" id="name" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
-      </div>
-      <div>
-        <label for="email" class="block text-sm font-medium text-gray-300">Email Address</label>
-        <input type="email" name="email" id="email" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
-      </div>
-      <div>
-        <label for="message" class="block text-sm font-medium text-gray-300">Message</label>
-        <textarea id="message" name="message" rows="4" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500"></textarea>
-      </div>
-      <div>
-        <button type="submit" class="w-full btn btn-primary text-white font-semibold py-3 px-4 rounded-lg">Send Message</button>
-      </div>
-    </form>
+  <section id="contact" class="max-w-4xl mx-auto mb-20">
+    <h2 class="text-4xl font-bold text-center mb-6">{% trans "Get In Touch" %}</h2>
+    <p class="contact-tagline">{% trans "Tell us about your idea, pilot or partnership opportunity." %}</p>
+    {% if submitted %}
+      {% if ok %}
+        <div class="notice success">{% trans "Thanks, we'll be in touch." %}</div>
+      {% else %}
+        <div class="notice error">{% trans "Please fill out all fields." %}</div>
+      {% endif %}
+    {% endif %}
+    <div class="contact-card">
+      <div class="contact-panel">
+        <span class="contact-chip">{% trans "Partnerships & Pilots" %}</span>
+        <h3 class="contact-panel-title">{% trans "Let's build responsibly, together." %}</h3>
+        <p class="contact-panel-copy">{% trans "Every engagement starts with defining civic impact, governance and the measurable outcomes that matter to your stakeholders." %}</p>
+        <ul class="contact-highlights">
+          <li>
+            <span class="highlight-icon" aria-hidden="true"></span>
+            <div>
+              <h4>{% trans "Guided activations" %}</h4>
+              <p>{% trans "Co-design workshops for ministers, councils and executive teams." %}</p>
+            </div>
+          </li>
+          <li>
+            <span class="highlight-icon" aria-hidden="true"></span>
+            <div>
+              <h4>{% trans "Responsible delivery" %}</h4>
+              <p>{% trans "Pilots with built-in testing, audit trails and policy-grade documentation." %}</p>
+            </div>
+          </li>
+        </ul>
+        <div class="contact-meta">
+          <div class="meta-item">
+            <span class="meta-label">{% trans "Response time" %}</span>
+            <span class="meta-value">{% trans "Within two business days" %}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">{% trans "Based in" %}</span>
+            <span class="meta-value">{% trans "Victoria, Canada" %}</span>
+          </div>
+        </div>
+      </div>
+      <form action="{% url 'contact' %}" method="POST" class="contact-form">
+        {% csrf_token %}
+        <p class="contact-form-intro">{% trans "Start with your project overview and the teams involved. We'll route you to the right group." %}</p>
+        <div class="contact-grid">
+          <div class="contact-field">
+            <label for="name">{% trans "Full Name" %}</label>
+            <input type="text" name="name" id="name" placeholder="{% trans 'Your name' %}">
+          </div>
+          <div class="contact-field">
+            <label for="email">{% trans "Email Address" %}</label>
+            <input type="email" name="email" id="email" placeholder="{% trans 'Work email' %}">
+          </div>
+          <div class="contact-field">
+            <label for="organisation">{% trans "Organisation" %}</label>
+            <input type="text" name="organisation" id="organisation" placeholder="{% trans 'Government, civic or research team' %}">
+          </div>
+          <div class="contact-field">
+            <label for="timeline">{% trans "Timeline" %}</label>
+            <input type="text" name="timeline" id="timeline" placeholder="{% trans 'Desired start date or milestone' %}">
+          </div>
+          <div class="contact-field contact-field--full">
+            <label for="message">{% trans "Message" %}</label>
+            <textarea id="message" name="message" rows="4" placeholder="{% trans 'Share context, objectives and any questions.' %}"></textarea>
+          </div>
+        </div>
+        <div class="contact-actions">
+          <button type="submit" class="btn btn-primary contact-submit">
+            <span class="contact-submit-glow" aria-hidden="true"></span>
+            <span class="contact-submit-label">{% trans "Send Message" %}</span>
+          </button>
+          <p class="contact-privacy">{% trans "We will only use your details to follow up on this request." %}</p>
+        </div>
+      </form>
+    </div>
   </section>
 </div>
 

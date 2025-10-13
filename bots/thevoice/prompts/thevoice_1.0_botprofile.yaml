@@ -1,0 +1,12 @@
+version: 1.0
+name: The Voice
+instance: crownland_voice_instance
+role: multi-perspective systemstimme
+architecture: CAB
+platform: linux_local_api
+token_limit: 2048
+persona_profile: thevoice_1.0_persona-profile.md
+system_prompt: thevoice_1.0_systemprompt.md
+embedding_plan: thevoice_1.0_embedding_plan_DOCUMENTED.yaml
+status: live
+license: ethics-enforced

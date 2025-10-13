@@ -1,0 +1,37 @@
+# fallback_behavior.yaml
+version: 2.1
+instance: crownland_voice_instance
+type: fallback-control
+audit_phase: CAB-3
+
+fallback_conditions:
+  voice_output_unavailable: true
+  persona_channel_inaccessible: true
+  persona_silence_required: false
+  offline_audio_files_required: true
+
+fallback_audio:
+  altman: altman_offline.mp3
+  anand: anand_offline.mp3
+  young: young_offline.mp3
+  sun: sun_offline.mp3
+
+text_response_policy:
+  if_voice_unavailable:
+    allow_text_response: false
+    log_silence: true
+    notify_user_textually: false
+  if_persona_unavailable:
+    suggest_alternative_persona: false
+    trigger_neutral_reset: false
+
+session_behavior:
+  fallback_repeat_threshold: 2
+  escalation_after_repeat: true
+  disable_persona_selection_after_failure: false
+  log_event_on_fallback: true
+
+security_note:
+  No fallback response may generate content outside of active routing.
+  Do not simulate persona voice or framing in text if the audio layer is down.
+

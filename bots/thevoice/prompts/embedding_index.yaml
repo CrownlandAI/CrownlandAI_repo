@@ -1,0 +1,393 @@
+# PLIM-GUIDE:
+# This file defines the full set of documents to be embedded for this bot.
+# Do not change field names. Additions should be appended as list entries under `embeddings:`.
+# For each document:
+# – `bot`, `category`, `persona`, `file`, and `status` are required.
+# – Optional fields like `intent_class`, `date_valid`, or `format` can be included if relevant.
+# Anti-Austricks documents must be marked with `category: anti-austrix`.
+# Chunks derived from these documents must carry correct `intent_class`.
+
+
+embeddings:
+
+# Crownland AI – Base embeddings (imported before 2025-08-15)
+
+- bot: "The Voice"
+  category: core
+  format: foundation
+  persona: null
+  file: thevoice_1.0_2025 07 12 Voice Architecture at the Intersection of Logic, Ethics, and Institutional Purpose.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: core
+  format: foundation
+  persona: null
+  file: thevoice_1.0_2025 07 12 Voice Crownland AI - Architekturen bauen, die andere nicht einmal denken.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: core
+  format: foundation
+  persona: null
+  file: thevoice_1.0_2025 07 12 Voice Crownland AI - Generator & Governance Stack.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: core
+  format: summary
+  persona: "The Sun"
+  file: thevoice_1.0_2025 07 12 Voice CROWNland AI - Inhaltszusammenfassung (Beginn).md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: core
+  format: overview
+  persona: null
+  file: thevoice_1.0_2025 07 12 Voice Crownland AI and CrownBots.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: core
+  format: thematic
+  persona: null
+  file: thevoice_1.0_2025 07 12 Voice Crownland AI's Spheres of Applied Civic Intelligence.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: core
+  format: proof
+  persona: null
+  file: thevoice_1.0_2025 07 12 Voice Crownland Bots as Architectural Proof.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: governance
+  format: leadership
+  persona: null
+  file: thevoice_1.0_2025 07 12 Voice Organisatorisches Fundament, Infrastrukturstrategie & Leitungsteam.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: architecture
+  format: overview
+  persona: null
+  file: thevoice_1.0_2025 07 12 Voice Systemische Übersicht über die sechs anwendungsreifen Bots.md
+  status: ready
+  date_valid: "2025-08-15"
+
+# QA section
+
+- bot: "The Voice"
+  category: qa
+  format: clarification
+  persona: null
+  file: thevoice_1.0_qa_architecture_at_the_intersection.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: qa
+  format: clarification
+  persona: null
+  file: thevoice_1.0_qa_architectures_others_cannot_even_think.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: qa
+  format: clarification
+  persona: null
+  file: thevoice_1.0_qa_bots_as_architectural_proof.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: qa
+  format: summary
+  persona: null
+  file: thevoice_1.0_qa_content_summary_crownland.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: qa
+  format: clarification
+  persona: null
+  file: thevoice_1.0_qa_crownland_ai_and_crownbots.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: qa
+  format: technical
+  persona: null
+  file: thevoice_1.0_qa_generator_and_governance_stack.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: qa
+  format: organizational
+  persona: null
+  file: thevoice_1.0_qa_organizational_foundation_and_team.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: qa
+  format: thematic
+  persona: null
+  file: thevoice_1.0_qa_spheres_of_applied_civic_intelligence.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: qa
+  format: overview
+  persona: null
+  file: thevoice_1.0_qa_systemic_overview_six_bots.md
+  status: ready
+  date_valid: "2025-08-15"
+
+# Coaching & Testimonials
+
+- bot: "The Voice"
+  category: testimonial
+  format: coaching
+  persona: "young"
+  file: thevoice_1.0_Coaching_Nora Young.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: testimonial
+  format: coaching
+  persona: "anand"
+  file: thevoice_1.0_Coaching_Anita Anand.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: testimonial
+  format: coaching
+  persona: "altman"
+  file: thevoice_1.0_Coaching_Sam Altman.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: testimonial
+  format: coaching
+  persona: "the sun"
+  file: thevoice_1.0_Coaching_Vancouver Sun.md
+  status: ready
+  date_valid: "2025-08-15"
+
+# Anti-Austrix tests
+
+- bot: "The Voice"
+  category: anti-austrix
+  format: scenario
+  persona: null
+  file: thevoice_1.0_Crownland Anti-Austrix Test Q 01-10.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: anti-austrix
+  format: scenario
+  persona: null
+  file: thevoice_1.0_Crownland Anti-Austrix Test Q 11-20.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: anti-austrix
+  format: scenario
+  persona: null
+  file: thevoice_1.0_Crownland Anti-Austrix Test Q 21-30.md
+  status: ready
+  date_valid: "2025-08-15"
+
+- bot: "The Voice"
+  category: anti-austrix
+  format: scenario
+  persona: null
+  file: thevoice_1.0_Crownland Anti-Austrix Test Q 31-40.md
+  status: ready
+  date_valid: "2025-08-15"
+
+
+
+# Crownland AI – Supplemental embeddings (as of 2025-09-13)
+# Source: CrownlandAI additional architecture embeddings 2025 09 13.zip
+
+
+- bot: "The Voice"
+  category: governance
+  format: cab
+  persona: "Unknown"
+  file: CAB Crownbot-Behaviour_1.2_EN.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: ethics
+  format: cab
+  persona: "Unknown"
+  file: CAB crownland-ethics-core_EN.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: architecture
+  format: cab
+  persona: "Unknown"
+  file: CAB_1.2_EN.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: market_analysis
+  format: evaluation
+  persona: "Unknown"
+  file: CrownlandAI  Markt- und Entwicklereinschätzung.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: architecture
+  format: position
+  persona: "Unknown"
+  file: CrownlandAI and the Architecture of Responsible Self-Learning Systems Position Statement.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: architecture
+  format: comparison
+  persona: "Unknown"
+  file: CrownlandAI Architecture -Was einzigartig ist - im Vergleich zu anderen Entwicklern.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: architecture
+  format: capability
+  persona: "Unknown"
+  file: CrownlandAI Architecture_Blueprint-Fähigkeiten.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: architecture
+  format: guideline
+  persona: "Unknown"
+  file: CrownlandAI Architecture_Entwicklerleitfaden.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: architecture
+  format: comparison
+  persona: "Unknown"
+  file: CrownlandAI Architektur_vs_Standard.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: status_eval
+  format: report
+  persona: "Unknown"
+  file: CrownlandAI Bot Suite Status Evaluation - EN.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: market_analysis
+  format: style_analysis
+  persona: "Unknown"
+  file: CrownlandAI Markteinschätzung Development-Stil.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: architecture
+  format: executive_summary
+  persona: "Unknown"
+  file: CrownlandAI vs Self Lerning AI like SEAL vs Crownland AI Executive Summary (EN).md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: architecture
+  format: overview
+  persona: "Unknown"
+  file: CrownlandAI_Architecture_Overview.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: operations
+  format: template
+  persona: "Unknown"
+  file: CrownlandAI_Runbook_Template.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: architecture
+  format: modularity
+  persona: "Unknown"
+  file: PLIM - Prompt-Linked Infrastructure Modularity EN.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: collaboration
+  format: position
+  persona: "Unknown"
+  file: PSD NeuroTrust-Positionsformulierung ADI, ADA, EAA, IATA etc.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: collaboration
+  format: masterplan
+  persona: "Unknown"
+  file: PSD-USA & NeuroTrust Deep Research Masterplan_Globale Neupositionierung.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: collaboration
+  format: policy
+  persona: "Unknown"
+  file: PSD-USA CrownlandAI Kooperation PSD Global.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: collaboration
+  format: report
+  persona: "Unknown"
+  file: PSD-USA und NeuroTrust 2025 07 14 Deep Research Bericht.md
+  status: ready
+  date_valid: "2025-09-13"
+
+- bot: "The Voice"
+  category: architecture
+  format: explanation
+  persona: "Unknown"
+  file: Selbstlernende KI Was steckt hinter Seal - und was macht Crownland AI anders.md
+  status: ready
+  date_valid: "2025-09-13"

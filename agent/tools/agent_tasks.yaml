@@ -1,0 +1,54 @@
+- id: M1
+  name: Strukturprüfung
+  description: Prüft Verzeichnisse, CAB-Dateien, .status-Files und Ordnerstruktur.
+- id: M2
+  name: Backend-API-Check
+  description: Verbindet sich mit dem ASGI-Backend, prüft Healthcheck-Endpunkt.
+- id: M3
+  name: WebSocket-Handler
+  description: Validiert WebSocket-Stream-Setup unter /api/<bot>/stream.
+- id: M4
+  name: Persona-Routing
+  description: Stellt sicher, dass Persona-ENV korrekt aufgelöst und genutzt wird.
+- id: M5
+  name: Interruptsteuerung
+  description: Prüft Abbruchmechanismus, setzt interrupted-Flag korrekt.
+- id: M6
+  name: Embedding-Bindung
+  description: 'Bindet Embeddings an Persona und prüft Statusmeldung (bound: true).'
+- id: M7
+  name: Policy Hooks
+  description: Lädt CAB/BR-Regeln vor Antwort, prüft, ob Policies vorhanden und fehlerfrei
+    sind.
+- id: M8
+  name: Frontend-Ausgabe
+  description: Prüft HTML + App.js, ob Persona-Wechsel, PTT und Interrupt funktionieren.
+- id: M9
+  name: Systemstart
+  description: Startet Bot via systemctl, prüft .status = ready, Service-Status =
+    active.
+- id: M10
+  name: Session Logging
+  description: Stellt sicher, dass Turn-Logging im .jsonl korrekt und vollständig
+    erfolgt.
+- id: V1
+  name: Text-to-Speech
+  description: Prüft TTS über ElevenLabs, inkl. Stimm-Mapping und Stream-Antwort.
+- id: V2
+  name: Fallback/Preload
+  description: Validiert Fallback bei TTS-Ausfall und optionales Intro bei Sessionstart.
+- id: V3
+  name: Replay
+  description: 'Überprüft Replay-Mechanismus: persona_from → persona_to, gleicher
+    Input, veränderter Stil.'
+- id: V4
+  name: Interruptverhalten
+  description: Sofortiges Abbrechen laufender Antwort, Flag, Logging.
+- id: V5
+  name: Anti-Test-Logik
+  description: Erkennt probing/hack-Fragen, aktiviert persona-gerechte Antworten ohne
+    GPT-Sprech.
+- id: V6
+  name: io_mode Enforcement
+  description: Validiert Ein- und Ausgabemodus (z. B. V2V), Textfelder deaktiviert,
+    Audio aktiv.

@@ -28,15 +28,8 @@ data/sessions/
 
 # Ignoriere generierte Statusdateien von Bots.
 bots/*/.status
-bots/*/prompts/
 
 
-#Ignoriert viel zu lange dtaien (eigentlich nur für repomix):
-data/
-runbook/
-docs/
-CAB/
-agent/
 # ## Generierte Daten und Caches
 # Ignoriere Python-Cache-Dateien.
 __pycache__/

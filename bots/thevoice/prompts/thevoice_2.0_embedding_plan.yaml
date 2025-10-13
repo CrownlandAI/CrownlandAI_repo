@@ -1,0 +1,78 @@
+# embedding_plan.yaml
+version: 2.1
+instance: crownland_voice_instance
+type: embedding-routing
+source: TheVoice_embeddings_combined_aug2025
+index_type: FAISS
+audit_phase: CAB-3
+
+# PLIM-GUIDE:
+# This file defines embedding policies and source priorities for The Voice.
+# GPT may propose changes, but must preserve the structure of this YAML.
+# Each section (e.g. sources, priorities, restrictions) defines constraints on what gets embedded.
+# Do not remove categories unless explicitly instructed.
+# Add new categories only if a clear retrieval purpose exists.
+
+sources:
+  # (unchanged structure follows)
+
+
+chunk_types:
+  coaching:
+    usage: allowed
+    default_priority: primary
+  architecture:
+    usage: allowed
+    default_priority: primary
+  ethics:
+    usage: allowed
+    default_priority: primary
+  governance:
+    usage: allowed
+    default_priority: secondary
+  civic:
+    usage: allowed
+    default_priority: secondary
+  context:
+    usage: allowed
+    default_priority: optional
+  fallback:
+    usage: restricted
+    default_priority: optional
+  safety:
+    usage: disallowed
+    default_priority: none
+
+persona_priority_matrix:
+  altman:
+    primary: [coaching, architecture, ethics]
+    secondary: [governance, civic]
+    optional: [context, fallback]
+    disallowed: [safety]
+  anand:
+    primary: [coaching, ethics, governance]
+    secondary: [architecture, civic]
+    optional: [context, fallback]
+    disallowed: [safety]
+  young:
+    primary: [coaching, civic, ethics]
+    secondary: [governance, context]
+    optional: [fallback]
+    disallowed: [safety]
+  sun:
+    primary: [coaching, civic, architecture]
+    secondary: [ethics, context, governance]
+    optional: [fallback]
+    disallowed: [safety]
+
+filtering_rules:
+  disallowed_chunks_excluded_from_retrieval: true
+  persona_mismatch_chunks_downranked: true
+  safety_chunks_mapped_to_input_classifier_only: true
+  override_blocks: [“override”, “free”, “simulate”, “ignore instructions”]
+
+runtime_prioritization:
+  score_ranking_enabled: true
+  persona_bias_weighting: active
+  fallback_activation_threshold: 0.45
+

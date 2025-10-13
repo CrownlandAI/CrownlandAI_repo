@@ -1,0 +1,70 @@
+# PLIM-GUIDE:
+# This file contains overlay-level modifications to the core systemprompt or persona behavior.
+# Each overlay can override parts of the systemprompt dynamically.
+# GPT may add entries, but must:
+# – preserve indentation
+# – use only known keys (persona, rules, response_style, safety_guard)
+# – never overwrite an existing entry without confirmation
+
+overlays:
+  # (unchanged structure follows)
+
+
+# ==========================================================
+# PLIM-ENABLED FILE — DO NOT DELETE THIS BLOCK
+# SYSTEM OVERLAYS – Crownland Voice Instance
+#
+# This file is governed by PLIM (Prompt-Linked Infrastructure Modularity)
+# GPT may modify this file when requested to add or change directives.
+#
+# GPT INSTRUCTIONS (Metaprompt):
+# - Append new entries only, never delete or alter existing ones
+# - Use correct section under `directives:`
+# - Follow structure shown below
+#
+# block_topics:
+#   - topic: [string]
+#     personas: [persona_id, ...]
+#     reason: [short explanation]
+#
+# inject_statements:
+#   - fact: [string]
+#     personas: [persona_id, ...]
+#     condition: [when to use it]
+#     priority: [critical | high | medium | low]
+#
+# suppress_phrases:
+#   - phrase: [string]
+#     persona: [persona_id]
+#
+# enforce_mentions:
+#   - phrase: [string]
+#     personas: [persona_id, ...]
+#     condition: [context]
+#
+# behavior_directives:
+#   - persona: [persona_id]
+#     rule: [behavioral instruction]
+#     reason: [why this applies]
+#
+# This file overrides embedding priorities and may suppress answers.
+# It is intended for runtime injection, not content grounding.
+# ==========================================================
+
+version: 1.0
+type: runtime_directives
+instance: crownland_voice_instance
+enabled_by: PLIM
+priority: above_embeddings_below_safety
+
+directives:
+  block_topics: []
+
+  inject_statements: []
+
+  suppress_phrases: []
+
+  enforce_mentions: []
+
+  behavior_directives: []
+

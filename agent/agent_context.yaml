@@ -1,0 +1,10 @@
+system:
+  os:  Ubuntu 24.10
+  python_version: 3.12.7
+  root_path: /home/ubuntu/CrownlandAI_new
+  runner: systemd 
+  mode: WebSocket 
+environment:
+  openai_model: gpt-4.0
+  elevenlabs_enabled: true
+  
