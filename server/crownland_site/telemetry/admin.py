@@ -1,10 +1,12 @@
 import threading
+import os
+import re
 from collections import deque
 from pathlib import Path
 
 from django.contrib import admin, messages
 from django.db import close_old_connections, transaction
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import path
 from django.utils.html import format_html
@@ -191,14 +193,24 @@ class BatchTestRunAdmin(admin.ModelAdmin):
         urls = super().get_urls()
         custom = [
             path(
+                "log/<int:pk>/",
+                self.admin_site.admin_view(self.log_view),
+                name="telemetry_batchtestrun_log",
+            ),
+            path(
                 "tail/<int:pk>/",
-                self.admin_site.admin_view(self.tail_view),
+                self.admin_site.admin_view(self.log_view),
                 name="telemetry_batchtestrun_tail",
             ),
             path(
                 "session-log/<int:pk>/",
                 self.admin_site.admin_view(self.session_log_view),
                 name="telemetry_batchtestrun_session",
+            ),
+            path(
+                "progress/<int:pk>/",
+                self.admin_site.admin_view(self.progress_view),
+                name="telemetry_batchtestrun_progress",
             ),
         ]
         return custom + urls
@@ -291,7 +303,7 @@ class BatchTestRunAdmin(admin.ModelAdmin):
                 "error_message",
             ])
 
-    def tail_view(self, request, pk):
+    def log_view(self, request, pk):
         run = get_object_or_404(BatchTestRun, pk=pk)
         if not run.result_file:
             raise Http404("No result file available")
@@ -299,20 +311,21 @@ class BatchTestRunAdmin(admin.ModelAdmin):
         if not path.exists():
             raise Http404("Result file not found")
 
-        try:
-            limit = int(request.GET.get("n", 40))
-        except ValueError:
-            limit = 40
-        lines = self._tail_lines(path, max(limit, 1))
+        parsed = self._parse_result_log(path)
+        entries = parsed["entries"]
+        persona_names = sorted({entry["persona"] for entry in entries if entry["persona"]})
 
         context = {
             **self.admin_site.each_context(request),
-            "title": f"Batch Run #{run.id} Tail",
+            "title": f"Batch Log #{run.id}",
             "run": run,
-            "lines": lines,
             "path": path,
+            "entries": entries,
+            "header_lines": parsed["headers"],
+            "entry_count": len(entries),
+            "persona_names": persona_names,
         }
-        return render(request, "admin/telemetry/batch_tail.html", context)
+        return render(request, "admin/telemetry/batch_log.html", context)
 
     def session_log_view(self, request, pk):
         run = get_object_or_404(BatchTestRun, pk=pk)
@@ -345,3 +358,162 @@ class BatchTestRunAdmin(admin.ModelAdmin):
         except OSError:
             return []
         return [line.rstrip("\n") for line in dq]
+
+    def _parse_result_log(self, path: Path) -> dict[str, list]:
+        entries: list[dict] = []
+        headers: list[str] = []
+        pattern = re.compile(r"^\[(?P<timestamp>[^\]]+)\]\s+persona=(?P<persona>[^#]+?)(?:\s+#(?P<index>\d+))?$")
+
+        current: dict | None = None
+        section: str | None = None
+
+        def ensure_block() -> dict:
+            nonlocal current
+            if current is None:
+                current = {
+                    "timestamp": "",
+                    "persona": "",
+                    "index": None,
+                    "question": [],
+                    "answer": [],
+                    "notes": [],
+                }
+            return current
+
+        def finalize(block: dict) -> None:
+            question = "\n".join(block.get("question", [])).strip()
+            answer = "\n".join(block.get("answer", [])).strip()
+            notes = "\n".join(block.get("notes", [])).strip()
+            entries.append(
+                {
+                    "timestamp": block.get("timestamp", ""),
+                    "persona": block.get("persona", ""),
+                    "index": block.get("index"),
+                    "question": question,
+                    "answer": answer,
+                    "notes": notes,
+                }
+            )
+
+        try:
+            with path.open("r", encoding="utf-8", errors="replace") as handle:
+                for raw_line in handle:
+                    line = raw_line.rstrip("\n")
+                    stripped = line.strip()
+
+                    if not stripped:
+                        if current and section in ("question", "answer"):
+                            current[section].append("")
+                        continue
+
+                    if line.startswith("#"):
+                        headers.append(line.lstrip("# ").strip())
+                        continue
+
+                    match = pattern.match(line)
+                    if match:
+                        if current:
+                            finalize(current)
+                        current = {
+                            "timestamp": match.group("timestamp").strip(),
+                            "persona": (match.group("persona") or "").strip(),
+                            "index": int(match.group("index")) if match.group("index") else None,
+                            "question": [],
+                            "answer": [],
+                            "notes": [],
+                        }
+                        section = None
+                        continue
+
+                    if stripped == "---":
+                        if current:
+                            finalize(current)
+                        current = None
+                        section = None
+                        continue
+
+                    if stripped.startswith("Q:"):
+                        block = ensure_block()
+                        section = "question"
+                        text = stripped[2:]
+                        if text.startswith(":"):
+                            text = text[1:]
+                        block[section].append(text.lstrip())
+                        continue
+
+                    if stripped.startswith("A:"):
+                        block = ensure_block()
+                        section = "answer"
+                        text = stripped[2:]
+                        if text.startswith(":"):
+                            text = text[1:]
+                        block[section].append(text.lstrip())
+                        continue
+
+                    if current and section in ("question", "answer"):
+                        current[section].append(line)
+                    elif current:
+                        current["notes"].append(line)
+                    else:
+                        headers.append(stripped)
+        except OSError:
+            return {"headers": [], "entries": []}
+
+        if current:
+            finalize(current)
+
+        return {"headers": headers, "entries": entries}
+
+    def progress_view(self, request, pk):
+        """Lightweight JSON endpoint to report batch run progress and ETA.
+
+        Progress is derived from the result file by counting completed turn
+        separators ("---"), which correspond to one Q/A cycle per persona.
+        """
+        run = get_object_or_404(BatchTestRun, pk=pk)
+
+        total = int(run.question_count or 0)
+        completed = 0
+        if run.result_file and os.path.exists(run.result_file):
+            try:
+                with open(run.result_file, "r", encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        if line.strip() == "---":
+                            completed += 1
+            except OSError:
+                completed = 0
+
+        # Clamp completed to [0, total]
+        if total > 0:
+            completed = max(0, min(completed, total))
+
+        # Compute elapsed and ETA
+        now = timezone.now()
+        if run.started_at:
+            elapsed_s = (now - run.started_at).total_seconds() if run.status == BatchTestRun.STATUS_RUNNING else (run.finished_at - run.started_at).total_seconds() if run.finished_at else 0.0
+        else:
+            elapsed_s = 0.0
+
+        if completed > 0 and total > 0 and run.status == BatchTestRun.STATUS_RUNNING:
+            avg_per_item = max(0.1, elapsed_s / completed)
+            remaining = max(0, total - completed)
+            eta_s = avg_per_item * remaining
+        else:
+            eta_s = None
+
+        percent = int((completed / total) * 100) if total > 0 else 0
+
+        data = {
+            "id": run.id,
+            "status": run.status,
+            "total": total,
+            "completed": completed,
+            "percent": percent,
+            "elapsed_seconds": round(elapsed_s, 1),
+            "eta_seconds": round(eta_s, 1) if eta_s is not None else None,
+            "started_at": run.started_at.isoformat() if run.started_at else None,
+            "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+            "text_only": bool(run.text_only),
+            "personas": run.display_personas,
+        }
+        return JsonResponse(data)

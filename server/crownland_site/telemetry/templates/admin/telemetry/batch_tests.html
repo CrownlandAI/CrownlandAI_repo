@@ -3,7 +3,14 @@
 
 {% block content %}
 <style>
-  .cl-batch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  /* Ensure our grid doesn't get pushed right by admin floats */
+  .cl-batch-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    clear: both;           /* avoid wrapping around floated admin elements */
+    width: 100%;
+  }
   .cl-batch-card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 18px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
   .cl-batch-card h2 { margin: 0 0 12px; font-size: 20px; }
   .cl-batch-form table { width: 100%; }
@@ -24,9 +31,211 @@
   .cl-batch-actions a { margin-right: 8px; text-decoration: none; color: #2563eb; }
   .cl-batch-actions a:hover { text-decoration: underline; }
   .cl-empty { color: #6b7280; font-style: italic; }
+
+  /* Responsive: stack to one column on narrower screens */
+  @media (max-width: 1200px) {
+    .cl-batch-grid { grid-template-columns: 1fr; }
+  }
+
+  /* Improve readability when long content exists */
+  .cl-batch-card, .cl-batch-table { min-width: 0; word-break: break-word; }
+
+  /* Live progress widget */
+  .cl-progress {
+    position: relative;
+    border-left: none;
+    background: linear-gradient(135deg, #eff6ff 0%, #e0e7ff 100%);
+    overflow: hidden;
+  }
+  .cl-progress::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at top right, rgba(37,99,235,.18), transparent 45%);
+    pointer-events: none;
+  }
+  .cl-progress.cl-progress-complete {
+    background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  }
+  .cl-progress.cl-progress-complete::before {
+    background: radial-gradient(circle at top right, rgba(16,185,129,.18), transparent 45%);
+  }
+  .cl-progress-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 8px;
+  }
+  .cl-progress-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .cl-progress-eyebrow {
+    font-size: 12px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #1e3a8a;
+    font-weight: 600;
+  }
+  .cl-progress-title {
+    font-weight: 700;
+    font-size: 20px;
+    color: #1e3a8a;
+  }
+  .cl-progress-title small {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: rgba(30,58,138,.7);
+    margin-left: 6px;
+  }
+  .cl-progress-statuswrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cl-progress-pulse {
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    background: rgba(37,99,235,.7);
+    position: relative;
+    box-shadow: 0 0 0 rgba(37,99,235,.35);
+    animation: clPulse 1.6s infinite;
+  }
+  .cl-progress.cl-progress-complete .cl-progress-pulse {
+    background: rgba(16,185,129,.8);
+    box-shadow: 0 0 0 rgba(16,185,129,.35);
+  }
+  .cl-progress-personas {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 14px;
+  }
+  .cl-progress-chip {
+    background: rgba(37,99,235,.12);
+    color: #1e3a8a;
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .cl-progress.cl-progress-complete .cl-progress-chip {
+    background: rgba(16,185,129,.14);
+    color: #047857;
+  }
+  .cl-progress-detail {
+    position: relative;
+    color: #1f2937;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .cl-progress-bar {
+    position: relative;
+    width: 100%;
+    height: 14px;
+    background: rgba(255,255,255,.6);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid rgba(59,130,246,.2);
+  }
+  .cl-progress-bar > div {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #60a5fa, #2563eb, #7c3aed);
+    background-size: 200% 100%;
+    animation: clStripe 2.2s linear infinite;
+    transition: width .35s ease;
+  }
+  .cl-progress.cl-progress-complete .cl-progress-bar {
+    border-color: rgba(16,185,129,.3);
+  }
+  .cl-progress.cl-progress-complete .cl-progress-bar > div {
+    background: linear-gradient(90deg, #34d399, #059669, #10b981);
+  }
+  .cl-progress-meta {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .cl-progress-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: rgba(30,58,138,.75);
+  }
+  .cl-progress-value {
+    font-size: 16px;
+    font-weight: 700;
+    color: #1f2937;
+  }
+  .cl-progress-quip {
+    position: relative;
+    color: #312e81;
+    font-style: italic;
+    font-size: 13px;
+    margin-top: 16px;
+    min-height: 18px;
+  }
+  .cl-progress-quip strong {
+    font-style: normal;
+    margin-right: 4px;
+  }
+  .cl-progress-eta {
+    font-size: 13px;
+    color: rgba(30,58,138,.85);
+  }
+  .cl-status.finished { background: #dcfce7; color: #166534; }
+  .cl-status.error { background: #fee2e2; color: #b91c1c; }
+  @keyframes clStripe { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+  @keyframes clPulse {
+    0% { box-shadow: 0 0 0 0 rgba(37,99,235,.35); }
+    70% { box-shadow: 0 0 0 10px rgba(37,99,235,0); }
+    100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); }
+  }
 </style>
 
 {{ block.super }}
+
+{# Live progress card appears when a run is active #}
+<div id="cl-progress" class="cl-batch-card cl-progress" style="display:none; margin-top: 16px;">
+  <div class="cl-progress-header">
+    <div class="cl-progress-heading">
+      <div class="cl-progress-eyebrow">Batch Run</div>
+      <div class="cl-progress-title" id="cl-progress-title">Wird gestartet…</div>
+    </div>
+    <div class="cl-progress-statuswrap">
+      <span class="cl-progress-pulse" aria-hidden="true"></span>
+      <span id="cl-progress-status" class="cl-status running">Running</span>
+    </div>
+  </div>
+  <div class="cl-progress-detail" id="cl-progress-detail">Bereite Status vor…</div>
+  <div class="cl-progress-personas" id="cl-progress-personas"></div>
+  <div class="cl-progress-bar"><div id="cl-progress-fill"></div></div>
+  <div class="cl-progress-meta">
+    <div>
+      <div class="cl-progress-label">Erledigt</div>
+      <div class="cl-progress-value" id="cl-progress-done">0</div>
+    </div>
+    <div>
+      <div class="cl-progress-label">Offen</div>
+      <div class="cl-progress-value" id="cl-progress-remaining">–</div>
+    </div>
+    <div>
+      <div class="cl-progress-label">Zeitgefühl</div>
+      <div class="cl-progress-value cl-progress-eta" id="cl-progress-time">–</div>
+    </div>
+  </div>
+  <div id="cl-progress-quip" class="cl-progress-quip"></div>
+</div>
 
 <div class="cl-batch-grid" style="margin-top: 24px;">
   <div class="cl-batch-card cl-batch-form">
@@ -84,7 +293,7 @@
               </td>
               <td class="cl-batch-actions">
                 {% if run.result_file %}
-                  <a href="{% url 'admin:telemetry_batchtestrun_tail' run.pk %}">Tail</a>
+                  <a href="{% url 'admin:telemetry_batchtestrun_log' run.pk %}">Log ansehen</a>
                 {% endif %}
                 {% if run.session_log_path %}
                   <a href="{% url 'admin:telemetry_batchtestrun_session' run.pk %}">Session log</a>
@@ -99,5 +308,186 @@
     {% endif %}
   </div>
 </div>
+
+<script>
+  (function() {
+    // Collect running IDs from server-rendered list
+    const RUNNING_IDS = [
+      {% for run in recent_runs %}{% if run.status == 'running' %}{{ run.id }}, {% endif %}{% endfor %}
+    ];
+    const progressUrlZero = "{% url 'admin:telemetry_batchtestrun_progress' 0 %}"; // ends with /0/
+    const progressUrl = (id) => progressUrlZero.replace(/0\/$/, String(id) + "/");
+
+    if (!RUNNING_IDS.length) return; // nothing running
+
+    const elRoot = document.getElementById('cl-progress');
+    const elFill = document.getElementById('cl-progress-fill');
+    const elTitle = document.getElementById('cl-progress-title');
+    const elDetail = document.getElementById('cl-progress-detail');
+    const elPersonas = document.getElementById('cl-progress-personas');
+    const elDone = document.getElementById('cl-progress-done');
+    const elRemaining = document.getElementById('cl-progress-remaining');
+    const elTime = document.getElementById('cl-progress-time');
+    const elStatus = document.getElementById('cl-progress-status');
+    const elQuip = document.getElementById('cl-progress-quip');
+    const elPulse = elRoot.querySelector('.cl-progress-pulse');
+
+    elRoot.style.display = '';
+
+    const quips = [
+      '<strong>🎧</strong> Die Personas stimmen sich ein.',
+      '<strong>🧠</strong> Logik-Bereiche laufen heiß – gute Zeichen.',
+      '<strong>☕</strong> Hol dir kurz Kaffee, ich halte den Takt.',
+      '<strong>🎯</strong> Präzisionsmodus aktiv – Antworten werden geschärft.',
+      '<strong>🤖</strong> Crownland-Autopilot liefert gerade Hochglanz.',
+      '<strong>📡</strong> Ping an alle Personas – Antworten in Anflug.',
+      '<strong>💡</strong> Ideenfunken sprühen, bitte anschnallen.',
+      '<strong>🛠️</strong> Wir justieren noch die Rhetorik-Schrauben.',
+    ];
+
+    const statusLabels = {
+      running: 'Läuft',
+      success: 'Fertig',
+      failed: 'Fehlgeschlagen',
+      error: 'Fehlgeschlagen',
+      aborted: 'Abgebrochen',
+      pending: 'Wartet',
+      queued: 'Wartet',
+    };
+
+    let quipIdx = Math.floor(Math.random() * quips.length);
+    let quipBucket = -1;
+    function setQuip(percent, status) {
+      if (status === 'success') {
+        elQuip.innerHTML = '<strong>🎉</strong> Alle Antworten sind im Kasten. Viel Spaß beim Lesen!';
+        return;
+      }
+      if (status === 'failed' || status === 'error') {
+        elQuip.innerHTML = '<strong>⚠️</strong> Run gestoppt – schau dir das Log an.';
+        return;
+      }
+      if (status === 'aborted') {
+        elQuip.innerHTML = '<strong>⛔</strong> Run wurde abgebrochen.';
+        return;
+      }
+
+      if (percent >= 90) {
+        elQuip.innerHTML = '<strong>🚀</strong> Endspurt – gleich komplett.';
+        return;
+      }
+      if (percent >= 60) {
+        elQuip.innerHTML = '<strong>🔥</strong> Mehr als die Hälfte erledigt – Momentum halten!';
+        return;
+      }
+      if (percent >= 30) {
+        elQuip.innerHTML = '<strong>📈</strong> Schön in Fahrt – Antworten staffeln sich.';
+        return;
+      }
+
+      const bucket = percent === 0 ? 0 : Math.floor(percent / 10);
+      if (bucket !== quipBucket) {
+        quipBucket = bucket;
+        quipIdx = (quipIdx + 1) % quips.length;
+      }
+      elQuip.innerHTML = quips[quipIdx];
+    }
+
+    function fmtTime(seconds) {
+      if (seconds == null) return '';
+      seconds = Math.max(0, Math.round(seconds));
+      const m = Math.floor(seconds / 60);
+      const s = seconds % 60;
+      return m ? m + 'm ' + s + 's' : s + 's';
+    }
+
+    function fmtTimeBlock(elapsed, eta, status) {
+      const parts = [];
+      if (typeof elapsed === 'number' && elapsed >= 0) {
+        parts.push('⏱️ ' + fmtTime(elapsed) + ' vorbei');
+      }
+      if (status === 'running' && typeof eta === 'number' && eta >= 0) {
+        parts.push('🚀 ETA ' + fmtTime(eta));
+      }
+      if ((status === 'success' || status === 'failed' || status === 'aborted') && typeof elapsed === 'number' && elapsed >= 0) {
+        parts.push('Gesamt ' + fmtTime(elapsed));
+      }
+      return parts.length ? parts.join(' · ') : '–';
+    }
+
+    function renderPersonas(list) {
+      elPersonas.replaceChildren();
+      if (!Array.isArray(list) || !list.length) {
+        return;
+      }
+      list.forEach((persona) => {
+        const span = document.createElement('span');
+        span.className = 'cl-progress-chip';
+        span.textContent = persona;
+        elPersonas.appendChild(span);
+      });
+    }
+
+    const runId = RUNNING_IDS[0];
+    let timer = null;
+
+    async function poll() {
+      try {
+        const res = await fetch(progressUrl(runId), { credentials: 'same-origin' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const total = Math.max(0, Number(data.total) || 0);
+        const completed = Math.max(0, Number(data.completed) || 0);
+        const percent = Math.max(0, Math.min(100, Number(data.percent) || (total ? Math.round((completed / total) * 100) : 0)));
+        const remaining = total ? Math.max(0, total - completed) : 0;
+        const status = (data.status || 'running').toLowerCase();
+        const personas = Array.isArray(data.personas) ? data.personas : [];
+
+        elRoot.classList.toggle('cl-progress-complete', status === 'success');
+        elFill.style.width = percent + '%';
+        elTitle.textContent = `Batch #${data.id}`;
+
+        const detailBits = [];
+        if (total) detailBits.push(`${completed}/${total} erledigt (${percent}%)`);
+        if (remaining && total) detailBits.push(`${remaining} offen`);
+        if (data.text_only) detailBits.push('Text-only');
+        elDetail.textContent = detailBits.length ? detailBits.join(' · ') : 'Status wird ermittelt…';
+
+        renderPersonas(personas);
+        elDone.textContent = total ? `${completed}/${total}` : String(completed);
+        elRemaining.textContent = total ? String(remaining) : '–';
+        elTime.textContent = fmtTimeBlock(data.elapsed_seconds, data.eta_seconds, status);
+
+        const label = statusLabels[status] || status.replace(/\b\w/g, (c) => c.toUpperCase());
+        elStatus.textContent = label;
+        elStatus.classList.remove('running', 'finished', 'error');
+        if (status === 'success') {
+          elStatus.classList.add('finished');
+        } else if (status === 'failed' || status === 'error') {
+          elStatus.classList.add('error');
+        } else {
+          elStatus.classList.add('running');
+        }
+        if (elPulse) {
+          elPulse.style.animationPlayState = status === 'running' ? 'running' : 'paused';
+          elPulse.style.opacity = status === 'running' ? '1' : '0.4';
+        }
+
+        setQuip(percent, status);
+
+        if (status !== 'running') {
+          if (timer) clearInterval(timer);
+          // Auto-refresh list after a brief pause to show final state
+          setTimeout(() => { try { window.location.reload(); } catch(_){} }, 1200);
+        }
+      } catch (e) {
+        // Back off on errors but keep trying
+      }
+    }
+
+    // Kick off polling
+    poll();
+    timer = setInterval(poll, 2000);
+  })();
+</script>
 
 {% endblock %}
