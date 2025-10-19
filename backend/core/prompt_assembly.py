@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
 import yaml
 
-from backend.core.paths import THEVOICE, CORE
+from backend.core.paths import get_bot_paths
 
 
 def _read_text(path: Path) -> str:
@@ -104,7 +103,7 @@ def _domain_scope_from_system(md: str) -> Optional[str]:
     return block or None
 
 
-def build_system_message(persona: str, *, io_mode: str = "voice") -> str:
+def build_system_message(persona: str, *, io_mode: str = "voice", bot: str = "thevoice") -> str:
     """
     Compose SYSTEM message from:
     - Core systemprompt (trimmed to operational sections)
@@ -114,9 +113,10 @@ def build_system_message(persona: str, *, io_mode: str = "voice") -> str:
     The result is a concise, deterministic preamble for normal Q&A.
     """
     persona_key = (persona or "").strip().lower()
+    bot_paths = get_bot_paths(bot)
 
     # Load primary systemprompt and select operational sections
-    sys_md = _read_text(THEVOICE.systemprompt)
+    sys_md = _read_text(bot_paths.systemprompt)
     operational = _select_sections(
         sys_md,
         [
@@ -132,11 +132,14 @@ def build_system_message(persona: str, *, io_mode: str = "voice") -> str:
 
     # Persona overlay
     prof_yaml = {}  # type: ignore[var-annotated]
-    try:
-        prof_yaml = yaml.safe_load(_read_text(THEVOICE.persona_profile)) or {}
-    except Exception:
-        prof_yaml = {}
-    overlay = _persona_overlay(persona_key, prof_yaml) if prof_yaml else ""
+    overlay = ""
+    profile_path = bot_paths.persona_profile
+    if profile_path and profile_path.suffix.lower() in {".yaml", ".yml"}:
+        try:
+            prof_yaml = yaml.safe_load(_read_text(profile_path)) or {}
+        except Exception:
+            prof_yaml = {}
+        overlay = _persona_overlay(persona_key, prof_yaml) if prof_yaml else ""
 
     # Constraints
     constraints = _cab_br_ec_short_rules()
@@ -157,4 +160,3 @@ def build_system_message(persona: str, *, io_mode: str = "voice") -> str:
     # Final guard: make the instruction explicit
     parts.append("Answer the user’s question directly and within scope.")
     return "\n\n".join([p for p in parts if p and str(p).strip()])
-

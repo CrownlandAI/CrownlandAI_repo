@@ -4,7 +4,7 @@
 CrownlandAI_new bundles the production stack for **The Voice**, a persona-driven conversational system. The repository contains:
 - a FastAPI service (`backend/`) responsible for dialogue handling, persona management, retrieval, response generation, ASR, and TTS,
 - a Django project (`server/crownland_site/`) that serves authenticated web pages and static assets,
-- static front-end bundles (`server/crownland_site/chat/static`, `frontend/thevoice/`) that talk to the FastAPI layer over WebSockets,
+- static front-end bundles (`server/crownland_site/chat/static`) plus the archived single-page legacy client under `legacy/frontend/thevoice/`,
 - bot assets (`bots/thevoice/`) and vector stores (`data/vectorstore/`) that supply prompts, embeddings, and fallback audio,
 - operational scripts (`scripts/`, `tests/`) for preflight checks, telemetry, and regression runs.
 
@@ -53,7 +53,7 @@ The `root_asgi.PathPrefixer` wrapper keeps FastAPI routes working under the moun
   - `backend/api/thevoice/` – REST + WebSocket routers (`ws_dialog.py`, `asr.py`, `answer.py`, `persona_handler.py`, etc.).
   - `backend/core/` – persona manager, response generation, retrieval/embeddings, TTS, ethics guards, state helpers.
 - `server/crownland_site/` – Django project. `chat/views.py` renders the chat UI, `chat/static/chat/home.js` drives the browser-side client.
-- `frontend/thevoice/` – static single-page variant mounted at `/app/thevoice`.
+- `legacy/frontend/thevoice/` – archival static single-page variant still exposed at `/app/thevoice` when present.
 - `bots/thevoice/` – prompts, persona profiles, voice maps, embedding index, system hashes.
 - `data/` – runtime assets:
   - `data/vectorstore/thevoice/` FAISS indices and metadata (`all/faiss.index`, `meta.json`).
@@ -86,7 +86,7 @@ The `root_asgi.PathPrefixer` wrapper keeps FastAPI routes working under the moun
 8. **Telemetry** – `scripts/log_session.py` appends every prompt/response/event to per-session JSONL files. Django user IDs are bridged via cookies (`backend/core/auth_django.py`) so sessions can be tied to authenticated accounts.
 9. **Fail-safes** – TTS failures fall back to persona MP3s (`backend/core/fallback.py`), probe detections return structured refusals or Sun articles (`backend/core/refusals.py`), and missing RAG context reverts to persona-only copy so the bot never emits raw model defaults.
 
-The same FastAPI app is also mounted under `/app/thevoice` by `backend/main.py` for the legacy static UI (`frontend/thevoice/index.html`) and provides REST fallbacks such as `/api/thevoice/answer` for non-WebSocket clients.
+The same FastAPI app conditionally mounts `/app/thevoice` from `legacy/frontend/thevoice` to keep the legacy static UI available; REST fallbacks such as `/api/thevoice/answer` remain for non-WebSocket clients.
 
 ## Environment & Configuration
 Key environment variables live in `config/.env`. Do **not** ship real credentials; use placeholders for development.
@@ -133,6 +133,7 @@ The `scripts/preflight.sh` gate re-applies these SSOT paths from env, verifies h
 ### Retrieval-Augmented Generation
 - FAISS indices live under `data/vectorstore/thevoice/all/`. `backend/core/embeddings.py` decides whether to retrieve context (`should_use_rag`) and filters noisy chunks before handing them to the LLM.
 - Embedding model selection is controlled via `OPENAI_EMBED_MODEL`; if unset, a deterministic hash-based fallback keeps behaviour consistent.
+- 2025-10 update: persona routing (`bots/thevoice/prompts/thevoice_2.0_embedding_plan.yaml`) now uses the actual FAISS `category` labels (`core`, `qa`, `architecture`, `collaboration`, etc.). Retrieval immediately picks up the new priorities; re-run the embedding build only if you need deterministic diffing.
 
 ## Observability & Telemetry
 - **Session logs** – JSONL files in `data/sessions/thevoice/YYYY-MM-DD/` capture every prompt/response/event. `scripts/log_session.py` also supports discovery helpers for tooling.
@@ -178,3 +179,4 @@ The `scripts/preflight.sh` gate re-applies these SSOT paths from env, verifies h
 - Configure your own `.env` with valid provider keys.
 - Keep the vector store, prompt hashes, and voice map in sync with `scripts/preflight.sh`.
 - Add monitoring around session logs and WebSocket disconnects before production rollouts.
+- To enable the Polaris client, grant users the *Polaris Access* Django group; authorised accounts see the Polaris overlay and hit the `/api/polaris/*` FastAPI surfaces. Create the group once in Django Admin (`/admin/auth/group/`) or via `python manage.py shell` if it does not yet exist, or adjust `POLARIS_ACCESS_GROUP` in `server/crownland_site/chat/views.py`.

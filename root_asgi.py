@@ -59,6 +59,7 @@ aggregated = Starlette(
     routes=[
         # FastAPI API surface (remains intact)
         Mount("/api/thevoice", app=PathPrefixer(fastapi_app, "/api/thevoice")),
+        Mount("/api/polaris", app=PathPrefixer(fastapi_app, "/api/polaris")),
         # Static files for Django templates
         Mount("/static", app=StaticFiles(directory=STATIC_DIR), name="static"),
         # Everything else goes to Django (admin/auth/content)

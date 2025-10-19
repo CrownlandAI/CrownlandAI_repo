@@ -1,24 +1,25 @@
 {% extends 'chat/base.html' %}
 {% load i18n %}
 {% block content %}
-<div class="max-w-md mx-auto py-16">
-  <h1 class="text-3xl font-bold mb-6">{% trans 'Sign in' %}</h1>
-  {% if form.errors %}
-    <div class="notice error mb-4">{% trans 'Please enter a correct username and password.' %}</div>
-  {% endif %}
-  <form method="post" action="{% url 'login' %}">
-    {% csrf_token %}
-    <div class="mb-4">
-      <label class="block mb-1" for="id_username">{% trans 'Username' %}</label>
-      {{ form.username }}
-    </div>
-    <div class="mb-6">
-      <label class="block mb-1" for="id_password">{% trans 'Password' %}</label>
-      {{ form.password }}
-    </div>
-    <input type="hidden" name="next" value="{{ next }}">
-    <button class="btn btn-primary" type="submit">{% trans 'Sign in' %}</button>
-  </form>
-</div>
+<section class="auth-section">
+  <div class="auth-card">
+    <h1 class="auth-title">{% trans 'Sign in' %}</h1>
+    {% if form.errors %}
+      <div class="notice error auth-error">{% trans 'Please enter a correct username and password.' %}</div>
+    {% endif %}
+    <form method="post" action="{% url 'login' %}" class="auth-form">
+      {% csrf_token %}
+      <div class="auth-field">
+        <label class="auth-label" for="id_username">{% trans 'Username' %}</label>
+        {{ form.username }}
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="id_password">{% trans 'Password' %}</label>
+        {{ form.password }}
+      </div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primary auth-submit" type="submit">{% trans 'Sign in' %}</button>
+    </form>
+  </div>
+</section>
 {% endblock %}
-

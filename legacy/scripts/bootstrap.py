@@ -1,8 +1,15 @@
-from agent.gpt_agent import CrownlandAgent
-from context_loader import load_context
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.append(str(ROOT))
+
+from legacy.agent.gpt_agent import CrownlandAgent
+from legacy.scripts.context_loader import load_context
 import json
 
-def init_agent(botname="thevoice", context_path="agent/agent_context.yaml"):
+def init_agent(botname="thevoice", context_path="legacy/agent/agent_context.yaml"):
     ctx = load_context(context_path)
     agent = CrownlandAgent(botname=botname)
     return agent
@@ -27,5 +34,3 @@ def run_full_analysis(botname="thevoice"):
 # Automatischer Aufruf beim Start
 if __name__ == "__main__":
     run_full_analysis()
-
-

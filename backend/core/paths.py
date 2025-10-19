@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import os
 import yaml
+from functools import lru_cache
 
 # ------------------------------------------------------------
 # .env immer laden (auch bei CLI-Tests, nicht nur via systemd)
@@ -82,8 +83,21 @@ def _safe_load_map(path: Path) -> dict:
 _map = _safe_load_map(SYSTEM_MAP)
 
 
-def load_bot_paths(name: str) -> BotPaths:
-    b = _map["bots"][name]
+def _resolve_bot_config(name: str) -> tuple[str, dict]:
+    if not name:
+        raise KeyError("Bot name must be provided")
+    want = str(name).strip()
+    bots = _map.get("bots", {}) or {}
+    if want in bots:
+        return want, bots[want]
+    for key, value in bots.items():
+        if key.lower() == want.lower():
+            return key, value
+    raise KeyError(f"Bot {name!r} is not defined in system_map.yaml")
+
+
+def _build_bot_paths(name: str) -> BotPaths:
+    key, b = _resolve_bot_config(name)
     # Resolve candidate paths
     prompts_dir = _p(b["prompts_dir"])
     systemprompt = _p(b["systemprompt"])
@@ -99,7 +113,7 @@ def load_bot_paths(name: str) -> BotPaths:
     except Exception:
         pass
     return BotPaths(
-        name=name,
+        name=key,
         prompts_dir=prompts_dir,
         systemprompt=systemprompt,
         persona_profile=persona_profile,
@@ -112,6 +126,12 @@ def load_bot_paths(name: str) -> BotPaths:
     )
 
 
+@lru_cache(maxsize=None)
+def get_bot_paths(name: str) -> BotPaths:
+    """Cached accessor that normalises bot names before resolving."""
+    return _build_bot_paths(name)
+
+
 def load_core_paths() -> CorePaths:
     c = _map.get("core", {})
     return CorePaths(
@@ -122,7 +142,7 @@ def load_core_paths() -> CorePaths:
     )
 
 
-THEVOICE = load_bot_paths("thevoice")
+THEVOICE = get_bot_paths("thevoice")
 CORE = load_core_paths()
 
 # Abgeleitete zentrale Pfade (bestehende Konstanten beibehalten)

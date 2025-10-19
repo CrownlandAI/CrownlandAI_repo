@@ -5,41 +5,49 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Crownland AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:wght@500;600&family=Source+Code+Pro:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="{% static 'chat/home.css' %}" />
+  {% block extra_head %}{% endblock %}
 </head>
 <body>
-  <header class="site-header">
-    <a href="{% url 'home' %}#start-screen" class="site-logo" aria-label="Crownland AI">
-      <svg class="logo-mark" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5" opacity="0.3"></circle>
-        <path d="M12 6v12M8 9v6M16 9v6M5 11v2M19 11v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
-      </svg>
-      <span class="logo-text">Crownland AI</span>
-    </a>
-    <nav class="site-nav" aria-label="Primary">
-      <a href="{% url 'home' %}#about">About</a>
-      <a href="{% url 'home' %}#persona-screen">Personas</a>
-      <a href="{% url 'home' %}#careers">Careers</a>
-      <a href="{% url 'home' %}#contact">Contact</a>
-      {% if request.user.is_authenticated %}
-        <form method="post" action="{% url 'logout' %}" class="logout-form">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-secondary" title="{% trans 'Logout' %}">{% trans 'Logout' %}</button>
-        </form>
-      {% else %}
-        <a href="{% url 'login' %}" class="btn btn-secondary" title="{% trans 'Login' %}">{% trans 'Login' %}</a>
-      {% endif %}
-    </nav>
+  <header class="main-header">
+    <div class="nav-container" id="nav-container">
+      <a href="{% url 'home' %}#top" class="logo">CrownlandAI</a>
+      <nav class="main-nav" id="main-nav" aria-label="Primary">
+        <a href="{% url 'home' %}#mission">{% trans "Our Mission" %}</a>
+        <a href="{% url 'home' %}#systems">{% trans "Systems" %}</a>
+        <a href="{% url 'home' %}#pillars">{% trans "Pillars" %}</a>
+        <a href="{% url 'home' %}#careers">{% trans "Careers" %}</a>
+        <a href="{% url 'home' %}#contact">{% trans "Contact" %}</a>
+      </nav>
+      <div class="nav-cta">
+        <a href="{% url 'home' %}#contact" class="btn btn-secondary nav-demo">{% trans "Request Demo" %}</a>
+        {% if request.user.is_authenticated %}
+          <form method="post" action="{% url 'logout' %}" class="nav-auth logout-form">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-tertiary" title="{% trans 'Logout' %}">{% trans "Logout" %}</button>
+          </form>
+        {% else %}
+          <a href="{% url 'login' %}" class="btn btn-tertiary nav-auth" title="{% trans 'Login' %}">{% trans "Login" %}</a>
+        {% endif %}
+      </div>
+      <button class="mobile-menu-toggle" id="mobile-menu-toggle" aria-label="{% trans 'Toggle navigation' %}" aria-expanded="false">
+        <span class="line"></span>
+        <span class="line"></span>
+        <span class="line"></span>
+      </button>
+    </div>
   </header>
-  <main class="container">
+  <main id="top">
     {% block content %}{% endblock %}
   </main>
 
-  <!-- Local sanitizer (uses DOMPurify if already present) -->
+  <script src="https://unpkg.com/lucide@latest"></script>
   <script src="{% static 'chat/vendor/sanitize.js' %}"></script>
   <script src="{% static 'chat/home.js' %}"></script>
+  <script src="{% static 'chat/polaris.js' %}"></script>
+  {% block extra_scripts %}{% endblock %}
 </body>
-<!--
-  Minimal base; you can later add nav, footer, and Tailwind pipeline.
--->
 </html>

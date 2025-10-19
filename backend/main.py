@@ -27,7 +27,10 @@ if not persona_logger.hasHandlers():
 
 # ✅ Aggregator-Router einbinden
 from backend.api import thevoice as thevoice_router
+from backend.api import polaris as polaris_router
+
 app.include_router(thevoice_router.router, prefix="/api/thevoice")
+app.include_router(polaris_router.router, prefix="/api/polaris")
 
 @app.get("/login", response_class=HTMLResponse)
 async def login(request: Request):
@@ -39,11 +42,13 @@ async def login_post(request: Request, username: str = Form(...), password: str 
         return HTMLResponse(content=f"<h1>Welcome, {username}!</h1>", status_code=200)
     return templates.TemplateResponse("login.html", {"request": request, "error": "Invalid credentials"})
 
-app.mount(
-    "/app/thevoice",
-    StaticFiles(directory=os.path.join(PROJECT_ROOT, "frontend/thevoice"), html=True),
-    name="thevoice_app",
-)
+legacy_thevoice_app = os.path.join(PROJECT_ROOT, "legacy", "frontend", "thevoice")
+if os.path.isdir(legacy_thevoice_app):
+    app.mount(
+        "/app/thevoice",
+        StaticFiles(directory=legacy_thevoice_app, html=True),
+        name="thevoice_legacy_app",
+    )
 
 if __name__ == "__main__":
     import uvicorn

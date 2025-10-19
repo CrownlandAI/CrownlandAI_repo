@@ -136,6 +136,7 @@ PERSONA_IO_MODE = {
     "altman": "voice",
     "anand": "voice",
     "young": "voice",
+    "polaris": "voice",
 }
 
 # Voice-IDs (SSOT) – YAML-basierter Resolver (strikte SSOT)
@@ -149,7 +150,9 @@ VOICE_MAP = ROOT / "bots/thevoice/voice_map.yaml"
 _CANON = {"sam altman":"altman","altman":"altman","sam":"altman",
           "anita anand":"anand","anand":"anand",
           "nora young":"young","young":"young","nora":"young",
-          "the vancouver sun":"sun","vancouver sun":"sun","sun":"sun"}
+          "the vancouver sun":"sun","vancouver sun":"sun","sun":"sun",
+          "polaris":"polaris",
+          "world crisis analyst":"polaris"}
 
 try:
     _VOICE_SPEC = yaml.safe_load(VOICE_MAP.read_text(encoding="utf-8")) or {}

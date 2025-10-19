@@ -1,12 +1,13 @@
 # Für systematische Inhalte
 # backend/core/chunking/md_chunker.py
 
+import os
 import re
 import tiktoken
 
 ENCODING = tiktoken.encoding_for_model("gpt-4")
-MAX_TOKENS = 450
-OVERLAP = 50
+MAX_TOKENS = int(os.getenv("CHUNK_MAX_TOKENS", "650"))
+OVERLAP = int(os.getenv("CHUNK_OVERLAP_TOKENS", "80"))
 
 def count_tokens(text: str) -> int:
     return len(ENCODING.encode(text))

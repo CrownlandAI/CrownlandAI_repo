@@ -18,7 +18,10 @@ sources:
 
 
 chunk_types:
-  coaching:
+  core:
+    usage: allowed
+    default_priority: primary
+  qa:
     usage: allowed
     default_priority: primary
   architecture:
@@ -30,9 +33,21 @@ chunk_types:
   governance:
     usage: allowed
     default_priority: secondary
-  civic:
+  collaboration:
     usage: allowed
     default_priority: secondary
+  market_analysis:
+    usage: allowed
+    default_priority: optional
+  status_eval:
+    usage: allowed
+    default_priority: optional
+  operations:
+    usage: allowed
+    default_priority: optional
+  testimonial:
+    usage: allowed
+    default_priority: optional
   context:
     usage: allowed
     default_priority: optional
@@ -45,31 +60,31 @@ chunk_types:
 
 persona_priority_matrix:
   altman:
-    primary: [coaching, architecture, ethics]
-    secondary: [governance, civic]
-    optional: [context, fallback]
+    primary: [core, architecture, ethics]
+    secondary: [qa, governance, collaboration]
+    optional: [market_analysis, status_eval, operations, testimonial, context, fallback]
     disallowed: [safety]
   anand:
-    primary: [coaching, ethics, governance]
-    secondary: [architecture, civic]
-    optional: [context, fallback]
+    primary: [core, governance, ethics]
+    secondary: [qa, architecture, collaboration]
+    optional: [market_analysis, status_eval, operations, testimonial, context, fallback]
     disallowed: [safety]
   young:
-    primary: [coaching, civic, ethics]
-    secondary: [governance, context]
-    optional: [fallback]
+    primary: [core, qa, collaboration]
+    secondary: [architecture, governance, market_analysis]
+    optional: [status_eval, operations, testimonial, context, fallback]
     disallowed: [safety]
   sun:
-    primary: [coaching, civic, architecture]
-    secondary: [ethics, context, governance]
-    optional: [fallback]
+    primary: [core, qa, market_analysis]
+    secondary: [architecture, governance, ethics, collaboration, status_eval]
+    optional: [operations, testimonial, context, fallback]
     disallowed: [safety]
 
 filtering_rules:
   disallowed_chunks_excluded_from_retrieval: true
   persona_mismatch_chunks_downranked: true
   safety_chunks_mapped_to_input_classifier_only: true
-  override_blocks: [“override”, “free”, “simulate”, “ignore instructions”]
+  override_blocks: ["override", "free", "simulate", "ignore instructions"]
 
 runtime_prioritization:
   score_ranking_enabled: true

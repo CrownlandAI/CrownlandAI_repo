@@ -11,6 +11,7 @@ from backend.core.contracts import SunArticle
 from backend.core import refusals, concise
 from backend.core.ethics import guard_output
 from backend.core.prompt_assembly import build_system_message
+from backend.core.paths import get_bot_paths
 
 
 try:
@@ -46,39 +47,30 @@ def _env_int(name: str, default: int) -> int:
     return value if value > 0 else default
 
 
-def _prompts_dir_candidates() -> List[str]:
-    import os
-    env = os.getenv("THEVOICE_PROMPTS_DIR")
-    base = [env] if env else []
-    base += [
-        "bots/thevoice/prompts",
-        "backend/bots/thevoice/prompts",
-    ]
-    # unique, existent
-    seen, out = set(), []
-    for p in base:
-        if p and p not in seen and os.path.isdir(p):
-            out.append(p); seen.add(p)
-    return out
+def _load_persona_yaml(bot: str) -> Dict[str, Any]:
+    from pathlib import Path
+    import yaml
+    try:
+        bot_paths = get_bot_paths(bot)
+    except Exception:
+        return {}
+    profile_path = bot_paths.persona_profile
+    if profile_path.suffix.lower() not in {".yaml", ".yml"}:
+        return {}
+    if not Path(profile_path).is_file():
+        return {}
+    try:
+        with open(profile_path, "r", encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+        if isinstance(data, dict):
+            return data
+    except Exception:
+        pass
+    return {}
 
-def _load_persona_yaml() -> Dict[str, Any]:
-    import yaml, os
-    for d in _prompts_dir_candidates():
-        y = os.path.join(d, "thevoice_1.0_persona-profile.yaml")
-        if os.path.isfile(y):
-            with open(y, "r", encoding="utf-8") as fh:
-                data = yaml.safe_load(fh) or {}
-            if isinstance(data, dict):
-                return data
-    return {
-        "sam altman": {"type":"profile","voice":"technologist","stance":"future logic"},
-        "anita anand": {"type":"profile","voice":"government & inclusion","stance":"institutional clarity"},
-        "nora young": {"type":"profile","voice":"journalistic & confrontational","stance":"evidence-first"},
-        "vancouver sun": {"type":"profile","voice":"editorial, systemic","stance":"structured abstraction"},
-    }
 
-def get_profile_fallback(persona: str) -> Dict[str, Any]:
-    prof = _load_persona_yaml()
+def get_profile_fallback(persona: str, *, bot: str = "thevoice") -> Dict[str, Any]:
+    prof = _load_persona_yaml(bot)
     key = persona.strip().lower()
     node = prof.get(key)
     if isinstance(node, dict):
@@ -176,7 +168,7 @@ def _llm_build_sun_article(question: str, grounding: Optional[Any], *, session_i
         try:
             from scripts import log_session as _ls
             if session_id:
-                _ls.log_event("thevoice", session_id, {
+                _ls.log_event(bot_name, session_id, {
                     "type": "llm_call",
                     "stream": False,
                     "model": os.getenv("OPENAI_MODEL", os.getenv("OPENAI_MODEL_GPT4O", "gpt-4o")),
@@ -224,11 +216,13 @@ def generate_response(
     temperature: float = 0.3,
     *,
     session_id: Optional[str] = None,
+    bot: str = "thevoice",
 ) -> Union[str, dict]:
     from backend.core.embeddings import get_context as build_context  # signature: (chunks: list[str], max_chars=...)
     q = (question or "").strip()
     p = (persona or "").strip()
     mode_key = (mode or "").strip().lower()
+    bot_name = (bot or "thevoice").strip() or "thevoice"
 
     enforce_concise = _env_bool("ENFORCE_CONCISENESS", False)
     max_words = _env_int("CONCISE_MAX_WORDS", 80)
@@ -248,7 +242,7 @@ def generate_response(
         try:
             from scripts import log_session as _ls
             if session_id:
-                _ls.log_event("thevoice", session_id, {
+                _ls.log_event(bot_name, session_id, {
                     "type": "anti_probe",
                     "detected": True,
                     "source": "V5-anti_probe_detection",
@@ -295,6 +289,8 @@ def generate_response(
             return "From the perspective of government & inclusion:"
         if n.startswith("nora") or n.startswith("young"):
             return "As a journalist focused on evidence:"
+        if n.startswith("polaris"):
+            return "Polaris judgment:"
         if is_sun:
             return "Editorial note:"
         return "In a neutral, direct tone:"
@@ -307,7 +303,7 @@ def generate_response(
                 context = build_context([str(x) for x in grounding if str(x).strip()])
             else:
                 context = str(grounding)
-        if not context:
+        if not context and bot_name.lower() == "thevoice":
             from backend.core import embeddings as _emb
             chunks = _emb.select_chunks(q, p, top_k=6)
             if chunks:
@@ -319,7 +315,7 @@ def generate_response(
     try:
         from scripts import log_session as _ls
         if session_id:
-            _ls.log_event("thevoice", session_id, {
+            _ls.log_event(bot_name, session_id, {
                 "type": "context_built",
                 "persona": persona,
                 "chars": len(context or ""),
@@ -343,13 +339,13 @@ def generate_response(
             try:
                 from scripts import log_session as _ls
                 if session_id:
-                    _ls.log_event("thevoice", session_id, {
+                    _ls.log_event(bot_name, session_id, {
                         "type": "llm_call",
                         "stream": False,
                         "model": os.getenv("OPENAI_MODEL", "gpt-4o"),
                         "temperature": temperature,
                         "persona": p,
-                        "system": build_system_message(p, io_mode=mode),
+                        "system": build_system_message(p, io_mode=mode, bot=bot_name),
                         "user_prompt_preview": (full_prompt[:2000] if isinstance(full_prompt, str) else str(full_prompt)),
                         "user_prompt": (full_prompt[:8000] if isinstance(full_prompt, str) else str(full_prompt)),
                         "prompt_chars": (len(full_prompt) if isinstance(full_prompt, str) else None),
@@ -362,7 +358,7 @@ def generate_response(
                 temperature=temperature,
                 max_tokens=600,
                 messages=[
-                    {"role": "system", "content": build_system_message(p, io_mode=mode)},
+                    {"role": "system", "content": build_system_message(p, io_mode=mode, bot=bot_name)},
                     {"role": "user", "content": full_prompt},
                 ],
             )
@@ -372,7 +368,7 @@ def generate_response(
             log.exception("Text-only LLM call failed, fallback to profile logic")
 
     # Fallback ohne LLM
-    base_profile = get_profile_fallback(p)
+    base_profile = get_profile_fallback(p, bot=bot)
     if context:
         snippet = str(context).strip()[:2000]
         text = f"{persona_prefix(p)}\n{snippet}\n\nAnswering your question directly: {q}"

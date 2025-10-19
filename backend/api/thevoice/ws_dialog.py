@@ -280,6 +280,7 @@ async def thevoice_dialog(ws: WebSocket):
                 grounding=chunks,
                 mode=io_mode,
                 session_id=ws.state.sid,
+                bot=BOT_NAME,
             )
         except Exception as gen_err:
             log.warning("[NLG] failing (%s) -> echo", gen_err)

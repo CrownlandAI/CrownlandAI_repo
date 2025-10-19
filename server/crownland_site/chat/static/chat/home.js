@@ -33,6 +33,11 @@
   let liveTextEl, speakingSunEl;
   let sunHistory = [];
 
+  const TYPED_TEXT = 'CrownlandAI does not build assistants. We build AI structures capable of bearing responsibility.';
+  let voiceOverlay, overlayCloseBtn, overlayDismissEls, openOverlayButtons;
+  let scrollTopBtn, navContainerEl, mobileMenuToggleBtn, mainNavEl;
+  let typedTimer = null;
+
   document.addEventListener('DOMContentLoaded', initUI);
 
   function $(s, root){ return (root||document).querySelector(s); }
@@ -70,6 +75,15 @@
     liveTextEl        = $('#live-text');
     speakingSunEl     = $('#speaking-sun');
 
+    voiceOverlay          = $('#voice-overlay');
+    overlayCloseBtn       = $('#voice-overlay-close');
+    overlayDismissEls     = voiceOverlay ? $all('[data-overlay-close]', voiceOverlay) : [];
+    openOverlayButtons    = $all('.js-open-voice');
+    scrollTopBtn          = $('#scrollToTopBtn');
+    navContainerEl        = $('#nav-container');
+    mobileMenuToggleBtn   = $('#mobile-menu-toggle');
+    mainNavEl             = $('#main-nav');
+
     // Wire up events
     if (startBtn) startBtn.addEventListener('click', onStartClicked);
     if (backToPersonaBtn) backToPersonaBtn.addEventListener('click', showPersonaScreen);
@@ -104,12 +118,14 @@
             const data = await setPersona(p);
             currentPersona = p;
             if (askBtn) askBtn.disabled = false;
-            if (typedInput) try { typedInput.disabled = false; } catch {}
-          const isSun = p === 'sun';
-          if (sunOutput) sunOutput.classList.toggle('hidden', !isSun);
-          if (suggestionsBox) suggestionsBox.classList.toggle('hidden', isSun);
-          if (liveTextEl) liveTextEl.classList.add('hidden');
-          if (isSun) stopAudioPlayback();
+            if (typedInput) {
+              try { typedInput.disabled = false; } catch {}
+            }
+            const isSun = p === 'sun';
+            if (sunOutput) sunOutput.classList.toggle('hidden', !isSun);
+            if (suggestionsBox) suggestionsBox.classList.toggle('hidden', isSun);
+            if (liveTextEl) liveTextEl.classList.add('hidden');
+            if (isSun) stopAudioPlayback();
           } catch (e) {
             console.warn('[Persona] ACK failed', e);
             showPersonaScreen();
@@ -119,6 +135,14 @@
     }
 
     openDialogWS();
+    initOverlayControls();
+    initNavigation();
+    initVisibilityObservers();
+    initTypedTerminal();
+    initScrollToTop();
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      try { window.lucide.createIcons(); } catch (err) { console.warn('[UI] lucide render failed', err); }
+    }
   }
 
   // --- View Management ---
@@ -488,6 +512,143 @@
       if (speakingSunEl) speakingSunEl.classList.toggle('hidden', !on);
       if (!on && speakingSunEl) speakingSunEl.style.setProperty('--speak', '0');
     } catch {}
+  }
+
+  // Landing helpers
+  function initOverlayControls(){
+    if (!voiceOverlay) return;
+    if (openOverlayButtons && openOverlayButtons.length){
+      openOverlayButtons.forEach((btn) => {
+        btn.addEventListener('click', (evt) => {
+          evt.preventDefault();
+          openOverlay();
+        });
+      });
+    }
+    if (overlayCloseBtn) overlayCloseBtn.addEventListener('click', closeOverlay);
+    if (overlayDismissEls && overlayDismissEls.length){
+      overlayDismissEls.forEach((el) => el.addEventListener('click', closeOverlay));
+    }
+    document.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Escape' && voiceOverlay && voiceOverlay.classList.contains('active')) {
+        closeOverlay();
+      }
+    });
+  }
+
+  function openOverlay(){
+    if (!voiceOverlay) return;
+    voiceOverlay.classList.add('active');
+    voiceOverlay.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('overlay-open');
+    openDialogWS();
+    if (overlayCloseBtn) {
+      try { overlayCloseBtn.focus({ preventScroll: true }); } catch {}
+    }
+  }
+
+  function closeOverlay(){
+    if (!voiceOverlay) return;
+    voiceOverlay.classList.remove('active');
+    voiceOverlay.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('overlay-open');
+  }
+
+  function initNavigation(){
+    if (navContainerEl && mobileMenuToggleBtn){
+      mobileMenuToggleBtn.addEventListener('click', () => {
+        const isOpen = navContainerEl.classList.toggle('mobile-menu-open');
+        mobileMenuToggleBtn.setAttribute('aria-expanded', String(isOpen));
+      });
+    }
+    if (mainNavEl){
+      mainNavEl.addEventListener('click', (evt) => {
+        const link = evt.target.closest('a');
+        if (!link) return;
+        if (navContainerEl && navContainerEl.classList.contains('mobile-menu-open')) {
+          navContainerEl.classList.remove('mobile-menu-open');
+          if (mobileMenuToggleBtn) mobileMenuToggleBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+    if (!('IntersectionObserver' in window) || !mainNavEl) return;
+    const navLinks = $all('a', mainNavEl);
+    const sections = $all('section[id]');
+    if (!navLinks.length || !sections.length) return;
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const id = entry.target.getAttribute('id');
+        navLinks.forEach((link) => {
+          const href = link.getAttribute('href') || '';
+          const hash = href.split('#')[1];
+          link.classList.toggle('active', hash === id);
+        });
+      });
+    }, { threshold: 0.5 });
+    sections.forEach((section) => observer.observe(section));
+  }
+
+  function initVisibilityObservers(){
+    if (!('IntersectionObserver' in window)) {
+      $all('.fade-in').forEach((el) => el.classList.add('is-visible'));
+      $all('.stagger-fade-in').forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+    const fadeEls = $all('.fade-in');
+    if (fadeEls.length){
+      const fadeObserver = new IntersectionObserver((entries, obs) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting){
+            entry.target.classList.add('is-visible');
+            obs.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12 });
+      fadeEls.forEach((el) => fadeObserver.observe(el));
+    }
+    const staggerEls = $all('.stagger-fade-in');
+    if (staggerEls.length){
+      const staggerObserver = new IntersectionObserver((entries, obs) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting){
+            entry.target.classList.add('is-visible');
+            obs.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.25 });
+      staggerEls.forEach((el) => staggerObserver.observe(el));
+    }
+  }
+
+  function initTypedTerminal(){
+    const output = $('#typed-output');
+    if (!output) return;
+    output.textContent = '';
+    let index = 0;
+    if (typedTimer) {
+      clearTimeout(typedTimer);
+      typedTimer = null;
+    }
+    const typeNext = () => {
+      if (index >= TYPED_TEXT.length) return;
+      output.textContent += TYPED_TEXT.charAt(index);
+      index += 1;
+      typedTimer = setTimeout(typeNext, 45 + Math.random() * 60);
+    };
+    setTimeout(typeNext, 800);
+  }
+
+  function initScrollToTop(){
+    if (!scrollTopBtn) return;
+    window.addEventListener('scroll', () => {
+      const shouldShow = window.scrollY > 320;
+      scrollTopBtn.classList.toggle('visible', shouldShow);
+    });
+    scrollTopBtn.addEventListener('click', (evt) => {
+      evt.preventDefault();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   }
 
   // Suggestions: click to send question

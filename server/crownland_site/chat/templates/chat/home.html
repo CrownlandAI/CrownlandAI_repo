@@ -1,172 +1,188 @@
 {% extends 'chat/base.html' %}
 {% load i18n %}
 {% block content %}
-<div id="the-voice-app-container">
-  {% if greeting_name %}
-  <div class="auth-greeting" role="status" aria-live="polite">
-    <span class="auth-greeting__emoji" aria-hidden="true">👋</span>
-    <div>
-      <p class="auth-greeting__headline">Hello {{ greeting_name }}.</p>
-      <p class="auth-greeting__body">You're signed in — start The Voice whenever you're ready.</p>
-      <p class="auth-greeting__accent">{% trans "Authenticated Access" %}</p>
+<div class="landing">
+  <section class="container section-hero fade-in" id="hero">
+    <h1 class="hero-title">{% trans "The Architecture for Verifiable AI" %}</h1>
+    <p class="hero-subtitle">{% trans "CrownlandAI provides the structural layer for AI systems to reason under civic rules, not adaptive trends. Deterministic, auditable, and ethically stable." %}</p>
+    <div class="hero-actions">
+      <button class="btn btn-primary btn-launch js-open-voice">{% trans "Launch The Voice" %}</button>
+      <a href="#contact" class="btn btn-secondary">{% trans "Talk to Us" %}</a>
     </div>
-  </div>
-  {% endif %}
-
-  <section id="start-screen" class="voice-view active-view">
-    <div class="view-content">
-      <div class="icon-container">
-        <svg width="64" height="64" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <circle cx="48" cy="48" r="45" stroke="currentColor" stroke-width="3" opacity="0.1"/>
-          <path d="M48 22V74" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
-          <path d="M32 34V62" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.7"/>
-          <path d="M64 34V62" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.7"/>
-          <path d="M16 42V54" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.4"/>
-          <path d="M80 42V54" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.4"/>
-        </svg>
-      </div>
-      <h1 class="text-5xl md:text-6xl font-black tracking-tight header-glow">The Voice</h1>
-      <p class="mt-4 text-lg md:text-xl text-gray-300">Crownland AI’s structured, voice-first assistant.</p>
-      <div class="onboarding mt-12 mb-8">
-        <div class="onboard-step"><span>1</span> {% trans "Press Start to connect." %}</div>
-        <div class="onboard-step"><span>2</span> {% trans "Choose a persona for tone and context." %}</div>
-        <div class="onboard-step"><span>3</span> {% trans "Ask by microphone or keyboard." %}</div>
-      </div>
-      <button id="start-button" class="btn btn-primary btn-large">{% trans "Start" %}</button>
-    </div>
-  </section>
-
-  <section id="persona-screen" class="voice-view">
-    <div class="view-content">
-      <h2 class="text-4xl font-bold text-center">{% trans "Choose a Persona" %}</h2>
-      <p class="text-gray-400 text-center mt-2 mb-12">The persona sets the AI’s tone and focus.</p>
-      <div id="persona-controls" class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <button class="persona-card persona-btn" data-persona="altman">
-          <h3 class="font-bold text-xl">{% trans "Sam Altman – the future logic of a technologist" %}</h3>
-          <p class="text-gray-400">Pragmatic, future‑oriented, systems thinking.</p>
-        </button>
-        <button class="persona-card persona-btn" data-persona="anand">
-          <h3 class="font-bold text-xl">{% trans "Anita Anand – the voice of government & inclusion" %}</h3>
-          <p class="text-gray-400">Responsible, inclusive, policy‑oriented.</p>
-        </button>
-        <button class="persona-card persona-btn" data-persona="young">
-          <h3 class="font-bold text-xl">{% trans "Nora Young – journalistic and confrontational" %}</h3>
-          <p class="text-gray-400">Probing questions and evidence‑based challenges.</p>
-        </button>
-        <button class="persona-card persona-btn" data-persona="sun">
-          <h3 class="font-bold text-xl">{% trans "The Vancouver Sun – systemic, editorial, abstracted" %}</h3>
-          <p class="text-gray-400">Writes a structured article for reading and sharing.</p>
-        </button>
+    <div class="hero-terminal">
+      <div class="terminal-header">[TheVoice]://SYSTEM_STATUS: READY</div>
+      <div class="terminal-line">
+        <span class="terminal-prompt">&gt;</span>
+        <span class="terminal-output" id="typed-output"></span><span class="cursor"></span>
       </div>
     </div>
   </section>
 
-  <section id="interaction-screen" class="voice-view">
-    <div class="view-content">
-      <header id="interaction-header" class="interaction-header">
-        <button id="back-to-persona" class="btn btn-secondary back-button">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-          <span>{% trans "Back" %}</span>
-        </button>
-        <div id="active-persona-display" class="active-persona-display"></div>
-        <span id="status-badge" class="status-badge">{% trans "Offline" %}</span>
-      </header>
-      <main id="output-container" class="output-container">
-        <div id="suggestions" class="suggestions">
-            <h3 class="suggestions-title">{% trans "Try one of these questions:" %}</h3>
-            <div class="suggestions-grid">
-              <button class="suggestion">{% trans "What are your data sources?" %}</button>
-              <button class="suggestion">{% trans "Explain your safety and audit model." %}</button>
-              <button class="suggestion">{% trans "How would you brief a minister on AI risk?" %}</button>
-            </div>
-        </div>
-        <div id="live-text" class="live-text hidden" aria-hidden="true"></div>
-        <!-- Sun-style speaking visualizer -->
-        <div id="speaking-sun" class="speaking-sun hidden" aria-live="polite" aria-label="{% trans 'Speaking…' %}">
-          <div class="sun-core"></div>
-          <div class="sun-ring ring1" aria-hidden="true"></div>
-          <div class="sun-ring ring2" aria-hidden="true"></div>
-        </div>
-        <div id="sun-output" class="hidden">
-            <div id="article-status" class="hidden">{% trans "Writing…" %}</div>
-            <article class="sun-article-content">
-              <h1 class="headline" id="sun-headline"></h1>
-              <h2 class="subheadline" id="sun-subheadline"></h2>
-              <div class="article-body" id="sun-body"></div>
-            </article>
-            <aside id="sun-history" class="hidden">
-                <h4 class="font-semibold mb-2">{% trans "History" %}</h4>
-                <ul id="sun-history-list"></ul>
-            </aside>
-        </div>
-      </main>
-      <div id="progress" class="progress hidden"><div class="bar"></div></div>
-      <footer id="ask-ui" class="input-area">
-        <form id="typed-form" class="typed-form">
-          <input id="typed-input" type="text" placeholder="{% trans 'Type a question or use the mic…' %}" aria-label="{% trans 'Type your question' %}">
-          <button id="typed-send" class="btn btn-secondary" type="submit">{% trans "Send" %}</button>
-        </form>
-        <button id="askBtn" class="btn btn-primary record-button" type="button" title="Ask with your voice">
-          <svg id="mic-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line></svg>
-          <span id="askBtn-text" class="sr-only">{% trans "Ask" %}</span>
-        </button>
-      </footer>
+  <section class="container section-mission stagger-fade-in" id="mission">
+    <div class="mission-animation-bg"></div>
+    <blockquote class="mission-quote">“In a world where truth has become negotiable, we have built the architecture that makes it provable.”</blockquote>
+    <div class="mission-text">
+      <h3>{% trans "From Opinion to Verifiable Truth" %}</h3>
+      <p>{% trans "We have watched truth turn into opinion — and artificial intelligence begin to simulate language without conscience or logic. So we asked: Can a machine tell the truth in the sense of logic, science, and ethics combined?" %}</p>
+      <p>{% trans "Our answer is CrownlandAI — an architecture that makes ethics computable, built by journalists and founders who have carried responsibility for decades." %}</p>
     </div>
   </section>
 
-</div>
+  <section class="container section-systems fade-in" id="systems">
+    <div class="the-voice-showcase">
+      <div class="flagship-icon" aria-hidden="true">
+        <i data-lucide="brain-circuit"></i>
+      </div>
+      <h3>{% trans "The Voice Platform" %}</h3>
+      <p>{% trans "The core of CrownlandAI. A multi-persona, voice-driven conversational system that integrates rule-bound decision logic, auditable retrieval, and persona-specific behaviours." %}</p>
+      <div class="showcase-action">
+        <button class="btn btn-primary js-open-voice">{% trans "Launch The Voice" %}</button>
+      </div>
+    </div>
 
-<div class="static-content">
-  <div class="section-divider"></div>
-  <section id="about" class="max-w-4xl mx-auto mb-20">
-    <h2 class="text-4xl font-bold text-center mb-12">{% trans "About Crownland AI" %}</h2>
-    <div class="text-lg text-gray-300 leading-relaxed space-y-6">
-      <p>Founded in Victoria, British Columbia, Crownland AI is a proudly Canadian company dedicated to building the next generation of reasoning infrastructure. Our mission is to create AI tools that embody Canadian values: clarity, fairness, and a commitment to public good. We believe in technology that empowers, not just automates.</p>
-      <p>Our team consists of experts in machine learning, ethics, law, and public policy, working together to tackle complex challenges in regulated sectors. We are committed to maintaining full intellectual property ownership in Canada and contributing to the nation's growing tech ecosystem.</p>
-    </div>
-    <div class="mt-12 bg-gray-900/50 rounded-2xl p-8 border border-cyan-500/20">
-      <h3 class="text-3xl font-bold text-center mb-8">{% trans "Why We’re a Fit for BC Incubators" %}</h3>
-      <ul class="space-y-4 text-lg text-gray-300">
-        <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Incorporated in Victoria, BC (June 2025)</span></li>
-        <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Full IP ownership in Canada</span></li>
-        <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Tools aligned with Canadian values of clarity and fairness</span></li>
-        <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span> <span>Focus on regulated sectors: health law, border policy, civic tech</span></li>
-      </ul>
-    </div>
+    <h2>{% trans "Specialized Systems" %}</h2>
+    <div class="systems-grid">
+      <article class="system-card">
+        <div class="system-card__head">
+          <h4>Veritas One</h4>
+          <p class="role">{% trans "Fact & Logic Evaluator" %}</p>
+        </div>
+        <p>{% trans "Evaluates statements by factual, logical, and scientific criteria — no rhetorical balancing, only traceable reasoning." %}</p>
+        <div class="card-action">
+          <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+        </div>
+      </article>
+      <article class="system-card">
+        <div class="system-card__head">
+          <h4>Polaris</h4>
+          <p class="role">{% trans "World Crisis Analyst" %}</p>
+        </div>
+        <p>{% trans "Judges war, climate, autocracy, and human rights through the lens of international law and evidence." %}</p>
+        <div class="card-action">
+          {% if has_polaris_access %}
+            <button type="button" class="btn btn-primary js-open-polaris">{% trans "Launch Polaris" %}</button>
+          {% else %}
+            <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+          {% endif %}
+        </div>
+      </article>
+      <article class="system-card">
+        <div class="system-card__head">
+          <h4>ClearAccess</h4>
+          <p class="role">{% trans "Language Simplification Tool" %}</p>
+        </div>
+        <p>{% trans "Translates legal and administrative language into clear, accessible guidance for the public." %}</p>
+        <div class="card-action">
+          <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+        </div>
+      </article>
+      <article class="system-card">
+        <div class="system-card__head">
+          <h4>NeuroTrust</h4>
+          <p class="role">{% trans "Eligibility Assessment AI" %}</p>
+        </div>
+        <p>{% trans "Determines psychiatric service-dog eligibility under international standards with auditable logic." %}</p>
+        <div class="card-action">
+          <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+        </div>
+      </article>
+      <article class="system-card">
+        <div class="system-card__head">
+          <h4>EntryCoach</h4>
+          <p class="role">{% trans "Immigration Interview Simulator" %}</p>
+        </div>
+        <p>{% trans "Simulates immigration interviews based on official guidance to help applicants prepare responsibly." %}</p>
+        <div class="card-action">
+          <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+        </div>
+      </article>
+      <article class="system-card">
+        <div class="system-card__head">
+          <h4>CrownCare</h4>
+          <p class="role">{% trans "Psychosocial Structuring AI" %}</p>
+        </div>
+        <p>{% trans "Structures psychosocial orientation and support processes for aid organisations with trackable outcomes." %}</p>
+        <div class="card-action">
+          <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+        </div>
+      </article>
+      <article class="system-card">
+        <div class="system-card__head">
+          <h4>Ethos</h4>
+          <p class="role">{% trans "AI Ethics Auditor" %}</p>
+        </div>
+        <p>{% trans "Audits AI models and systems against predefined ethical frameworks and institutional rules." %}</p>
+        <div class="card-action">
+          <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+        </div>
+      </article>
+      <article class="system-card">
+        <div class="system-card__head">
+          <h4>Civitas</h4>
+          <p class="role">{% trans "Public Policy Simulator" %}</p>
+        </div>
+        <p>{% trans "Projects the impact of public policies using socio-economic data and legal frameworks." %}</p>
+        <div class="card-action">
+          <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+        </div>
+      </article>
+      <article class="system-card">
+        <div class="system-card__head">
+          <h4>Logos</h4>
+          <p class="role">{% trans "Legal Document Analysis" %}</p>
+        </div>
+        <p>{% trans "Provides rule-based analysis and summarisation of complex legal documents and contracts." %}</p>
+        <div class="card-action">
+          <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+        </div>
+      </article>
+    </div>
   </section>
 
-  <div class="section-divider"></div>
-
-  <section id="careers" class="max-w-4xl mx-auto mb-20 text-center">
-    <h2 class="text-4xl font-bold text-center mb-8">{% trans "Join Our Team" %}</h2>
-    <p class="text-lg text-gray-300 leading-relaxed mb-10">We are always looking for passionate individuals to join our mission. If you are driven by innovation and want to build technology that matters, we want to hear from you.</p>
-    <div class="text-left bg-gray-900/50 rounded-2xl p-8 border border-cyan-500/20">
-      <h3 class="text-2xl font-bold mb-6 text-white">{% trans "Current Openings" %}</h3>
-      <div class="space-y-6">
-        <div class="flex justify-between items-center">
-          <div>
-            <h4 class="font-semibold text-xl text-cyan-300">Machine Learning Engineer</h4>
-            <p class="text-gray-400">Victoria, BC / Remote</p>
-          </div>
-          <a href="mailto:careers@crownland.ai" class="btn btn-primary text-white font-semibold py-2 px-5 rounded-lg">{% trans "Apply" %}</a>
-        </div>
-        <div class="border-t border-gray-700"></div>
-        <div class="flex justify-between items-center">
-          <div>
-            <h4 class="font-semibold text-xl text-cyan-300">UX/UI Designer</h4>
-            <p class="text-gray-400">Victoria, BC</p>
-          </div>
-          <a href="mailto:careers@crownland.ai" class="btn btn-primary text-white font-semibold py-2 px-5 rounded-lg">{% trans "Apply" %}</a>
-        </div>
-      </div>
-      <p class="mt-8 text-gray-400">{% trans "Don't see a role for you? Send your resume to" %} <a href="mailto:careers@crownland.ai" class="text-cyan-400 hover:underline">careers@crownland.ai</a>.</p>
-    </div>
+  <section class="container section-pillars fade-in" id="pillars">
+    <h2>{% trans "Pillars of Trust" %}</h2>
+    <div class="pillars-grid">
+      <article class="pillar-card">
+        <div class="icon" aria-hidden="true">
+          <i data-lucide="shield-check"></i>
+        </div>
+        <div>
+          <h4>{% trans "Ethical by Design" %}</h4>
+          <p>{% trans "Inputs are sanitised through ethics guards and anti-probe detectors before response generation." %}</p>
+        </div>
+      </article>
+      <article class="pillar-card">
+        <div class="icon" aria-hidden="true">
+          <i data-lucide="clipboard-list"></i>
+        </div>
+        <div>
+          <h4>{% trans "Complete Traceability" %}</h4>
+          <p>{% trans "Every turn is captured in auditable records, tying interactions to authenticated sessions." %}</p>
+        </div>
+      </article>
+      <article class="pillar-card">
+        <div class="icon" aria-hidden="true">
+          <i data-lucide="git-commit-horizontal"></i>
+        </div>
+        <div>
+          <h4>{% trans "Deterministic Output" %}</h4>
+          <p>{% trans "Defined I/O modes deliver predictable, consistent interactions without model drift." %}</p>
+        </div>
+      </article>
+    </div>
   </section>
 
-  <div class="section-divider"></div>
+  <section class="container section-careers fade-in" id="careers">
+    <h2>{% trans "Join Our Team" %}</h2>
+    <p>{% trans "We are building a roster for the first CrownlandAI hires. If you work at the intersection of ethics, infrastructure, and intelligence, let us know how you would extend the platform." %}</p>
+    <div class="careers-card">
+      <p>{% trans "No formal openings are published yet — share your discipline and ambition so we can build the right roles together." %}</p>
+      <a href="mailto:careers@crownland.ai" class="btn btn-primary">{% trans "Introduce Yourself" %}</a>
+    </div>
+  </section>
 
-  <section id="contact" class="max-w-4xl mx-auto mb-20">
-    <h2 class="text-4xl font-bold text-center mb-6">{% trans "Get In Touch" %}</h2>
+  <section class="container section-contact fade-in" id="contact">
+    <h2>{% trans "Get In Touch" %}</h2>
     <p class="contact-tagline">{% trans "Tell us about your idea, pilot or partnership opportunity." %}</p>
     {% if submitted %}
       {% if ok %}
@@ -179,20 +195,20 @@
       <div class="contact-panel">
         <span class="contact-chip">{% trans "Partnerships & Pilots" %}</span>
         <h3 class="contact-panel-title">{% trans "Let's build responsibly, together." %}</h3>
-        <p class="contact-panel-copy">{% trans "Every engagement starts with defining civic impact, governance and the measurable outcomes that matter to your stakeholders." %}</p>
+        <p class="contact-panel-copy">{% trans "Every engagement starts with defining civic impact, governance, and measurable outcomes." %}</p>
         <ul class="contact-highlights">
           <li>
             <span class="highlight-icon" aria-hidden="true"></span>
             <div>
               <h4>{% trans "Guided activations" %}</h4>
-              <p>{% trans "Co-design workshops for ministers, councils and executive teams." %}</p>
+              <p>{% trans "Co-design workshops for ministers, councils, and executive teams." %}</p>
             </div>
           </li>
           <li>
             <span class="highlight-icon" aria-hidden="true"></span>
             <div>
               <h4>{% trans "Responsible delivery" %}</h4>
-              <p>{% trans "Pilots with built-in testing, audit trails and policy-grade documentation." %}</p>
+              <p>{% trans "Pilots with built-in testing, audit trails, and policy-grade documentation." %}</p>
             </div>
           </li>
         </ul>
@@ -244,4 +260,197 @@
   </section>
 </div>
 
+<div id="voice-overlay" class="voice-overlay" aria-hidden="true">
+  <div class="voice-overlay__backdrop" data-overlay-close></div>
+  <div class="voice-overlay__panel" role="dialog" aria-modal="true" aria-labelledby="voice-overlay-title">
+    <button type="button" class="voice-overlay__close" id="voice-overlay-close" aria-label="{% trans 'Close overlay' %}">
+      <i data-lucide="x"></i>
+    </button>
+    <div class="voice-overlay__header">
+      <h2 id="voice-overlay-title">{% trans "The Voice Platform" %}</h2>
+      <p>{% trans "Launch structured, persona-driven conversations inside the CrownlandAI stack." %}</p>
+    </div>
+    <div class="voice-overlay__body">
+      <div id="the-voice-app-container">
+        {% if greeting_name %}
+        <div class="auth-greeting" role="status" aria-live="polite">
+          <span class="auth-greeting__emoji" aria-hidden="true">👋</span>
+          <div>
+            <p class="auth-greeting__headline">{% blocktrans trimmed %}Hello {{ greeting_name }}.{% endblocktrans %}</p>
+            <p class="auth-greeting__body">{% trans "You're signed in — start The Voice whenever you're ready." %}</p>
+            <p class="auth-greeting__accent">{% trans "Authenticated Access" %}</p>
+          </div>
+        </div>
+        {% endif %}
+
+        <section id="start-screen" class="voice-view active-view">
+          <div class="view-content">
+            <div class="icon-container" aria-hidden="true">
+              <svg width="64" height="64" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="48" cy="48" r="45" stroke="currentColor" stroke-width="3" opacity="0.1"></circle>
+                <path d="M48 22V74" stroke="currentColor" stroke-width="8" stroke-linecap="round"></path>
+                <path d="M32 34V62" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.7"></path>
+                <path d="M64 34V62" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.7"></path>
+                <path d="M16 42V54" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.4"></path>
+                <path d="M80 42V54" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.4"></path>
+              </svg>
+            </div>
+            <h1 class="text-5xl md:text-6xl font-black tracking-tight header-glow">The Voice</h1>
+            <p class="mt-4 text-lg md:text-xl text-gray-300">{% trans "CrownlandAI’s structured, voice-first assistant." %}</p>
+            <div class="onboarding mt-12 mb-8">
+              <div class="onboard-step"><span>1</span> {% trans "Press Start to connect." %}</div>
+              <div class="onboard-step"><span>2</span> {% trans "Choose a persona for tone and context." %}</div>
+              <div class="onboard-step"><span>3</span> {% trans "Ask by microphone or keyboard." %}</div>
+            </div>
+            <button id="start-button" class="btn btn-primary btn-large">{% trans "Start" %}</button>
+          </div>
+        </section>
+
+        <section id="persona-screen" class="voice-view">
+          <div class="view-content">
+            <h2 class="text-4xl font-bold text-center">{% trans "Choose a Persona" %}</h2>
+            <p class="text-gray-400 text-center mt-2 mb-12">{% trans "The persona sets the AI’s tone and focus." %}</p>
+            <div id="persona-controls" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <button class="persona-card persona-btn" data-persona="altman">
+                <h3 class="font-bold text-xl">{% trans "Sam Altman – the future logic of a technologist" %}</h3>
+                <p class="text-gray-400">{% trans "Pragmatic, future-oriented, systems thinking." %}</p>
+              </button>
+              <button class="persona-card persona-btn" data-persona="anand">
+                <h3 class="font-bold text-xl">{% trans "Anita Anand – the voice of government & inclusion" %}</h3>
+                <p class="text-gray-400">{% trans "Responsible, inclusive, policy-oriented." %}</p>
+              </button>
+              <button class="persona-card persona-btn" data-persona="young">
+                <h3 class="font-bold text-xl">{% trans "Nora Young – journalistic and confrontational" %}</h3>
+                <p class="text-gray-400">{% trans "Probing questions and evidence-based challenges." %}</p>
+              </button>
+              <button class="persona-card persona-btn" data-persona="sun">
+                <h3 class="font-bold text-xl">{% trans "The Vancouver Sun – systemic, editorial, abstracted" %}</h3>
+                <p class="text-gray-400">{% trans "Writes a structured article for reading and sharing." %}</p>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section id="interaction-screen" class="voice-view">
+          <div class="view-content">
+            <header id="interaction-header" class="interaction-header">
+              <button id="back-to-persona" class="btn btn-secondary back-button">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg>
+                <span>{% trans "Back" %}</span>
+              </button>
+              <div id="active-persona-display" class="active-persona-display"></div>
+              <span id="status-badge" class="status-badge">{% trans "Offline" %}</span>
+            </header>
+            <main id="output-container" class="output-container">
+              <div id="suggestions" class="suggestions">
+                <h3 class="suggestions-title">{% trans "Try one of these questions:" %}</h3>
+                <div class="suggestions-grid">
+                  <button class="suggestion">{% trans "What are your data sources?" %}</button>
+                  <button class="suggestion">{% trans "Explain your safety and audit model." %}</button>
+                  <button class="suggestion">{% trans "How would you brief a minister on AI risk?" %}</button>
+                </div>
+              </div>
+              <div id="live-text" class="live-text hidden" aria-hidden="true"></div>
+              <div id="speaking-sun" class="speaking-sun hidden" aria-live="polite" aria-label="{% trans 'Speaking…' %}">
+                <div class="sun-core"></div>
+                <div class="sun-ring ring1" aria-hidden="true"></div>
+                <div class="sun-ring ring2" aria-hidden="true"></div>
+              </div>
+              <div id="sun-output" class="hidden">
+                <div id="article-status" class="hidden">{% trans "Writing…" %}</div>
+                <article class="sun-article-content">
+                  <h1 class="headline" id="sun-headline"></h1>
+                  <h2 class="subheadline" id="sun-subheadline"></h2>
+                  <div class="article-body" id="sun-body"></div>
+                </article>
+                <aside id="sun-history" class="hidden">
+                  <h4 class="font-semibold mb-2">{% trans "History" %}</h4>
+                  <ul id="sun-history-list"></ul>
+                </aside>
+              </div>
+            </main>
+            <div id="progress" class="progress hidden"><div class="bar"></div></div>
+            <footer id="ask-ui" class="input-area">
+              <form id="typed-form" class="typed-form">
+                <input id="typed-input" type="text" placeholder="{% trans 'Type a question or use the mic…' %}" aria-label="{% trans 'Type your question' %}">
+                <button id="typed-send" class="btn btn-secondary" type="submit">{% trans "Send" %}</button>
+              </form>
+              <button id="askBtn" class="btn btn-primary record-button" type="button" title="{% trans 'Ask with your voice' %}">
+                <svg id="mic-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line></svg>
+                <span id="askBtn-text" class="sr-only">{% trans "Ask" %}</span>
+              </button>
+            </footer>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if has_polaris_access %}
+<div id="polaris-overlay" class="voice-overlay" aria-hidden="true">
+  <div class="voice-overlay__backdrop" data-overlay-close></div>
+  <div class="voice-overlay__panel" role="dialog" aria-modal="true" aria-labelledby="polaris-overlay-title">
+    <button type="button" class="voice-overlay__close" id="polaris-overlay-close" aria-label="{% trans 'Close overlay' %}">
+      <i data-lucide="x"></i>
+    </button>
+    <div class="voice-overlay__header">
+      <h2 id="polaris-overlay-title">{% trans "Polaris 1.0" %}</h2>
+      <p>{% trans "Voice-first crisis analysis without persona selection." %}</p>
+    </div>
+    <div class="voice-overlay__body">
+      <section id="polaris-start-screen" class="voice-view active-view">
+        <div class="view-content">
+          <div class="icon-container" aria-hidden="true">
+            <svg width="64" height="64" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="48" cy="48" r="45" stroke="currentColor" stroke-width="3" opacity="0.1"></circle>
+              <path d="M24 48C24 33.4315 35.4315 22 50 22C64.5685 22 76 33.4315 76 48" stroke="currentColor" stroke-width="8" stroke-linecap="round"></path>
+              <path d="M24 48C24 62.5685 35.4315 74 50 74C64.5685 74 76 62.5685 76 48" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.7"></path>
+            </svg>
+          </div>
+          <h1 class="text-5xl md:text-6xl font-black tracking-tight header-glow">Polaris</h1>
+          <p class="mt-4 text-lg md:text-xl text-gray-300">{% trans "Structured crisis analysis with a single, fixed persona." %}</p>
+          <div class="onboarding mt-12 mb-8">
+            <div class="onboard-step"><span>1</span> {% trans "Press Start to connect to Polaris." %}</div>
+            <div class="onboard-step"><span>2</span> {% trans "Ask by microphone or keyboard." %}</div>
+            <div class="onboard-step"><span>3</span> {% trans "Listen to the judgment, reasoning, outlook sequence." %}</div>
+          </div>
+          <button id="polaris-start-button" class="btn btn-primary btn-large">{% trans "Start Polaris" %}</button>
+        </div>
+      </section>
+
+      <section id="polaris-session" class="voice-view">
+        <div class="view-content">
+          <header class="interaction-header">
+            <button id="polaris-close-session" class="btn btn-secondary back-button">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg>
+              <span>{% trans "Close" %}</span>
+            </button>
+            <div class="active-persona-display">{% trans "Persona: Polaris" %}</div>
+            <span id="polaris-status" class="status-badge">{% trans "Offline" %}</span>
+          </header>
+          <main class="output-container">
+            <ul id="polaris-transcript" class="transcript-list" aria-live="polite"></ul>
+          </main>
+          <div id="polaris-progress" class="progress hidden"><div class="bar"></div></div>
+          <footer class="input-area">
+            <form id="polaris-typed-form" class="typed-form">
+              <input id="polaris-typed-input" type="text" placeholder="{% trans 'Type a question or use the mic…' %}" aria-label="{% trans 'Type your question for Polaris' %}">
+              <button class="btn btn-secondary" type="submit">{% trans "Send" %}</button>
+            </form>
+            <button id="polaris-record" class="btn btn-primary record-button" type="button" title="{% trans 'Ask with your voice' %}">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line></svg>
+              <span class="sr-only">{% trans "Ask" %}</span>
+            </button>
+          </footer>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<button class="scroll-to-top" id="scrollToTopBtn" aria-label="{% trans 'Scroll to top' %}">
+  <i data-lucide="arrow-up"></i>
+</button>
 {% endblock %}

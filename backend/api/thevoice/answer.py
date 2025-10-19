@@ -22,6 +22,7 @@ from backend.core.auth_django import get_user_id_from_request
 
 router = APIRouter()
 log = logging.getLogger("crownland.answer")
+BOT_NAME = "thevoice"
 
 
 # -------------------------
@@ -126,7 +127,7 @@ async def answer(request: Request):
     # Telemetry: persona selection & input guard summary
     try:
         log_session.log_event(
-            "thevoice",
+            BOT_NAME,
             sid,
             {
                 "type": "persona_selected",
@@ -143,7 +144,7 @@ async def answer(request: Request):
 
     try:
         log_session.log_event(
-            "thevoice",
+            BOT_NAME,
             sid,
             {
                 "type": "input_guard",
@@ -163,7 +164,7 @@ async def answer(request: Request):
     # Log user prompt (best-effort)
     try:
         log_session.log_user_prompt(
-            "thevoice",
+            BOT_NAME,
             sid,
             filtered,
             source="voice",
@@ -185,7 +186,7 @@ async def answer(request: Request):
         }
         try:
             log_session.log_event(
-                "thevoice",
+                BOT_NAME,
                 sid,
                 event_payload,
                 persona=persona,
@@ -206,7 +207,7 @@ async def answer(request: Request):
             }
             try:
                 log_session.log_bot_response(
-                    "thevoice",
+                    BOT_NAME,
                     sid,
                     {"format": "sun_article", "data": bot_payload["data"]},
                     source="voice",
@@ -229,7 +230,7 @@ async def answer(request: Request):
         }
         try:
             log_session.log_bot_response(
-                "thevoice",
+                BOT_NAME,
                 sid,
                 {"format": "text", "data": bot_payload["data"]},
                 source="voice",
@@ -244,7 +245,7 @@ async def answer(request: Request):
     # Grounding via persona-aware FAISS
     # RAG debug
     try:
-        log_session.log_event("thevoice", sid, {
+        log_session.log_event(BOT_NAME, sid, {
             "type": "rag_query",
             "persona": persona,
             "top_k": 6,
@@ -255,12 +256,12 @@ async def answer(request: Request):
     chunks = embeddings.select_chunks(filtered, persona, top_k=6)  # list[str]  
     if chunks:
         try:
-            log_session.log_event("thevoice", sid, {"type": "retrieved_chunks", "chunks": chunks})
+            log_session.log_event(BOT_NAME, sid, {"type": "retrieved_chunks", "chunks": chunks})
         except Exception:
             pass
         try:
             dbg = embeddings.debug_retrieve(filtered, persona, top_k=6)
-            log_session.log_event("thevoice", sid, {"type": "rag_debug", "persona": persona, "debug": dbg})
+            log_session.log_event(BOT_NAME, sid, {"type": "rag_debug", "persona": persona, "debug": dbg})
         except Exception:
             pass
 
@@ -272,6 +273,7 @@ async def answer(request: Request):
             grounding=chunks,
             session_id=sid,
             mode=io_mode,
+            bot=BOT_NAME,
         )  # -> str or dict
     except Exception as e:
         log.warning("generate_response failed: %s — echoing user text", e)
@@ -283,7 +285,7 @@ async def answer(request: Request):
         payload = {"format": resp_format, "data": data} if resp_format else answer_text
         try:
             log_session.log_bot_response(
-                "thevoice",
+                BOT_NAME,
                 sid,
                 payload,
                 source="voice",
@@ -303,7 +305,7 @@ async def answer(request: Request):
         }
         try:
             log_session.log_bot_response(
-                "thevoice",
+                BOT_NAME,
                 sid,
                 {"format": "text", "data": payload},
                 source="voice",
@@ -334,7 +336,7 @@ async def answer(request: Request):
                     pass
         # Best-effort: log bot response text for admin/analytics
         try:
-            log_session.log_bot_response("thevoice", sid, {"text": answer_text}, source="voice", persona=persona, django_user_id=user_id)
+            log_session.log_bot_response(BOT_NAME, sid, {"text": answer_text}, source="voice", persona=persona, django_user_id=user_id)
         except Exception:
             pass
         return StreamingResponse(_gen(), media_type="audio/mpeg",
@@ -352,7 +354,7 @@ async def answer(request: Request):
 
     # Log bot response (audio length via helper)
     try:
-        log_session.log_bot_response("thevoice", sid, audio, source="voice", persona=persona, django_user_id=user_id)
+        log_session.log_bot_response(BOT_NAME, sid, audio, source="voice", persona=persona, django_user_id=user_id)
     except Exception:
         pass
 

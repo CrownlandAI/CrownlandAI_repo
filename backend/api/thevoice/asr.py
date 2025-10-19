@@ -6,6 +6,7 @@ from scripts import log_session
 
 log = logging.getLogger("crownland.asr")
 router = APIRouter()
+BOT_NAME = "thevoice"
 
 try:
     if USE_ASR_STUB:
@@ -31,12 +32,11 @@ async def _maybe_transcribe(blob: bytes) -> str:
         except Exception:
             raise HTTPException(status_code=500, detail=f"ASR failed: {e}")
 
-@router.post("/asr")
-async def post_asr(request: Request):
+async def handle_asr(request: Request, *, bot_name: str = BOT_NAME, logger: logging.Logger = log) -> dict:
     ct = (request.headers.get("content-type") or "").lower()
     # Browser senden oft "audio/webm;codecs=opus"
     if "audio/webm" not in ct:
-        log.warning("ASR: unexpected Content-Type %r (proceeding anyway)", ct)
+        logger.warning("ASR: unexpected Content-Type %r (proceeding anyway)", ct)
     body = await request.body()
     if not body or len(body) < 2048:
         raise HTTPException(status_code=422, detail="Empty or too short audio")
@@ -44,7 +44,7 @@ async def post_asr(request: Request):
     # Telemetry: ASR result (best-effort)
     try:
         sid = log_session.extract_session_id(request)
-        log_session.log_event("thevoice", sid, {
+        log_session.log_event(bot_name, sid, {
             "type": "asr_result",
             "bytes": len(body) if isinstance(body, (bytes, bytearray)) else None,
             "text_preview": (text or "")[:240],
@@ -53,3 +53,8 @@ async def post_asr(request: Request):
     except Exception:
         pass
     return {"text": text}
+
+
+@router.post("/asr")
+async def post_asr(request: Request):
+    return await handle_asr(request, bot_name=BOT_NAME, logger=log)
