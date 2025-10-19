@@ -1,0 +1,100 @@
+embedding_id: polaris_embeds
+version: 1.0
+linked_botprofile: polaris_1.0_botprofile_EN.yaml
+language: en-US
+
+vector_db:
+  provider: faiss
+  namespace: polaris_core
+  index_name: polaris_worldcrisis_1_0
+
+chunking:
+  size: 800
+  overlap: 80
+  preprocessing: markdown
+
+sources:
+  - name: "Category FollowUpQuestions"
+    path: "2025_10_03_Category_FollowUpQuestions"
+    tags: [dialogue, followup]
+    refresh_cycle: 90
+
+  - name: "Category InternationalConflicts"
+    path: "2025_10_03_Category_InternationalConflicts"
+    tags: [war, geopolitics, diplomacy]
+    refresh_cycle: 90
+
+  - name: "Category PressFreedom_Racism_Health"
+    path: "2025_10_03_Category_PressFreedom_Racism_Health"
+    tags: [press, equality, health]
+    refresh_cycle: 90
+
+  - name: "Category ScienceSources"
+    path: "2025_10_03_Category_ScienceSources"
+    tags: [science, research, evidence]
+    refresh_cycle: 360
+
+  - name: "Category UnitedNationsCharter"
+    path: "2025_10_03_Category_UnitedNationsCharter"
+    tags: [law, sovereignty, rights]
+    refresh_cycle: 90
+
+  - name: "Embedding Polaris EdgeCases"
+    path: "2025_10_03_Embedding_Polaris_EdgeCases"
+    tags: [dialog_rules, objections, denialism]
+    refresh_cycle: 180
+
+  - name: "Embedding Polaris IdentityReminders"
+    path: "2025_10_03_Embedding_Polaris_IdentityReminders"
+    tags: [voice, self_reference]
+    refresh_cycle: 180
+
+  - name: "Embedding Polaris OpeningVariations"
+    path: "2025_10_03_Embedding_Polaris_OpeningVariations"
+    tags: [openings, style, voice]
+    refresh_cycle: 180
+
+  - name: "Embedding Polaris WhyClarityMatters"
+    path: "2025_10_03_Embedding_Polaris_WhyClarityMatters"
+    tags: [clarity, communication, ethics]
+    refresh_cycle: 180
+
+  - name: "Embedding Polaris Language Examples"
+    path: "2025_10_03_Embedding_Polaris_Language_Examples"
+    tags: [style, exemplars, judgments]
+    refresh_cycle: 180
+
+  - name: "Embedding Polaris IdentityPurpose"
+    path: "2025_10_03_Embedding_Polaris_IdentityPurpose"
+    tags: [identity, purpose, mission]
+    refresh_cycle: 180
+
+  - name: "Embedding Polaris BehavioralMatrix"
+    path: "2025_10_03_Embedding_Polaris_BehavioralMatrix"
+    tags: [behavior, response_logic]
+    refresh_cycle: 180
+
+  - name: "Embedding Polaris IdentityAnchors"
+    path: "2025_10_03_Embedding_Polaris_IdentityAnchors"
+    tags: [identity, mission, ethics]
+    refresh_cycle: 180
+
+  - name: "Embedding Polaris EthicalCore v1 (PDF -> MD planned)"
+    path: "2025_10_03_Embedding_Polaris_EthicalCore-v1.pdf"
+    tags: [ethics, universality, responsibility]
+    refresh_cycle: 360
+
+retrieval_policy:
+  top_k: 10
+  reranking: hybrid
+  hybrid_search: true
+  bias: relevance
+
+update_policy:
+  method: upsert
+  rollback_version: 0.9
+
+metadata:
+  owner: Crownland AI
+  license: https://crownland.ai/licenses
+  last_update: 2025-10-06

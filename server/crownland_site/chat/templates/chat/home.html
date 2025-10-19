@@ -2,6 +2,16 @@
 {% load i18n %}
 {% block content %}
 <div id="the-voice-app-container">
+  {% if greeting_name %}
+  <div class="auth-greeting" role="status" aria-live="polite">
+    <span class="auth-greeting__emoji" aria-hidden="true">👋</span>
+    <div>
+      <p class="auth-greeting__headline">Hello {{ greeting_name }}.</p>
+      <p class="auth-greeting__body">You're signed in — start The Voice whenever you're ready.</p>
+      <p class="auth-greeting__accent">{% trans "Authenticated Access" %}</p>
+    </div>
+  </div>
+  {% endif %}
 
   <section id="start-screen" class="voice-view active-view">
     <div class="view-content">

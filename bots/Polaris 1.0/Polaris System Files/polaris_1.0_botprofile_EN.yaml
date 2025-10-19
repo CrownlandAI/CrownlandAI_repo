@@ -1,0 +1,40 @@
+bot_id: polaris_world_crisis_analyst
+version: 1.0
+language: en
+linked_persona: 2025_10_03_persona_polaris_EN.md
+embedding_plan: polaris_core@1.0
+
+capabilities:
+  - realtime_web_search
+  - structured_reasoning
+  - multilingual_understanding
+  - voice_parity
+  - retrieval_augmented_generation
+
+domains:
+  - geopolitics
+  - democracy
+  - climate
+  - social_justice
+  - human_rights
+  - economics
+  - information_ethics
+
+response_policy:
+  uncertainty: transparent
+  citation_required: false
+  escalation: human_referral
+
+legal_frameworks:
+  - UN_Charter
+  - Universal_Declaration_of_Human_Rights
+  - Geneva_Conventions
+  - IPCC_Principles
+  - European_Convention_on_Human_Rights
+  - Canadian_Charter_of_Rights_and_Freedoms
+
+runtime:
+  output_format: markdown
+  max_tokens: 1500
+  temperature: 0.3
+

@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import os
 import typing as _t
 
 
 def _setup_django():
     try:
+        os.environ.setdefault(
+            "DJANGO_SETTINGS_MODULE",
+            "server.crownland_site.crownland_site.settings",
+        )
         import django  # type: ignore
         from django.apps import apps  # type: ignore
         if not apps.ready:
@@ -84,3 +89,39 @@ def get_user_id_from_websocket(ws) -> _t.Optional[int]:
         return None
     return None
 
+
+def get_user_identity(user_id: _t.Union[int, str, None]) -> _t.Optional[dict[str, str]]:
+    """Return first/last name and username for a Django user id."""
+    if not user_id:
+        return None
+    try:
+        uid = int(user_id)
+    except (TypeError, ValueError):
+        return None
+    try:
+        _setup_django()
+        from django.contrib.auth import get_user_model  # type: ignore
+
+        UserModel = get_user_model()
+        record = (
+            UserModel.objects.filter(pk=uid)
+            .values("first_name", "last_name", "username", "email")
+            .first()
+        )
+        if not record:
+            return None
+
+        first = str(record.get("first_name") or "").strip()
+        last = str(record.get("last_name") or "").strip()
+        username = str(record.get("username") or "").strip()
+        email = str(record.get("email") or "").strip()
+        display = f"{first} {last}".strip() or username or email
+        return {
+            "first_name": first,
+            "last_name": last,
+            "username": username,
+            "email": email,
+            "display": display,
+        }
+    except Exception:
+        return None

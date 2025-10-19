@@ -6,7 +6,22 @@ from django.contrib.auth.decorators import login_required
 
 @login_required(login_url="/accounts/login/")
 def home(request: HttpRequest):
-    return render(request, "chat/home.html")
+    user = request.user
+    full_name = ""
+    try:
+        full_name = user.get_full_name().strip()  # type: ignore[attr-defined]
+    except Exception:
+        full_name = ""
+    username = ""
+    try:
+        username = user.get_username()  # type: ignore[attr-defined]
+    except Exception:
+        username = getattr(user, "username", "")
+    display_name = full_name or str(username or "").strip()
+    context = {
+        "greeting_name": display_name,
+    }
+    return render(request, "chat/home.html", context)
 
 
 @require_http_methods(["POST"])

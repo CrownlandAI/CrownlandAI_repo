@@ -91,13 +91,21 @@ body::before {
 .btn-large { padding: 1rem 2.5rem; font-size: 1.125rem; }
 
 /* === MAIN VOICE APP CONTAINER === */
-#the-voice-app-container { min-height: 80vh; display: flex; flex-direction: column; justify-content: center; padding: 2rem 1rem; position: relative; overflow: hidden; }
-.voice-view { width: 100%; max-width: 56rem; margin: 0 auto; opacity: 0; transform: translateY(20px); transition: opacity 0.5s ease, transform 0.5s ease; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+#the-voice-app-container { min-height: 80vh; display: flex; flex-direction: column; justify-content: flex-start; padding: 6rem 1rem 2rem; position: relative; overflow: hidden; gap: 1.75rem; }
+.voice-view { width: 100%; max-width: 56rem; margin: 0 auto; opacity: 0; transform: translateY(20px); transition: opacity 0.5s ease, transform 0.5s ease; position: relative; pointer-events: none; }
 .voice-view.active-view { opacity: 1; pointer-events: auto; }
 .view-content { display: flex; flex-direction: column; align-items: center; }
+.auth-greeting { position: relative; display: flex; align-items: center; gap: 0.85rem; margin: 0 auto; padding: 0.9rem 1.25rem; border-radius: 0.9rem; background: linear-gradient(135deg, rgba(34, 211, 238, 0.2), rgba(59, 130, 246, 0.16)); border: 1px solid rgba(56, 189, 248, 0.35); box-shadow: 0 16px 32px rgba(14, 165, 233, 0.16); width: min(100%, 42rem); overflow: hidden; backdrop-filter: blur(4px); }
+.auth-greeting::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at top left, rgba(255, 255, 255, 0.28), transparent 55%); opacity: 0.7; pointer-events: none; }
+.auth-greeting::after { content: ""; position: absolute; inset: -60% 55% -60% -45%; background: linear-gradient(130deg, rgba(14, 165, 233, 0.55), transparent 55%); opacity: 0.35; transform: rotate(1deg); pointer-events: none; }
+.auth-greeting__emoji { font-size: 1.5rem; }
+.auth-greeting__headline { margin: 0; font-size: 1rem; font-weight: 600; color: var(--fg-bright); letter-spacing: 0.02em; text-transform: uppercase; }
+.auth-greeting__body { margin: 0.1rem 0 0; font-size: 0.85rem; color: rgba(239, 246, 255, 0.82); }
+.auth-greeting__accent { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(226, 232, 240, 0.6); margin-top: 0.35rem; }
+.auth-greeting__accent::before { content: ""; display: inline-block; width: 26px; height: 2px; background: linear-gradient(90deg, rgba(34, 211, 238, 0.6), rgba(125, 211, 252, 0)); border-radius: 999px; }
 
 /* === START SCREEN === */
-#start-screen .icon-container { color: var(--cyan); margin-bottom: 2rem; }
+#start-screen .icon-container { color: var(--cyan); margin: 0 auto 1.5rem; }
 .onboarding { display: grid; grid-template-columns: 1fr; gap: 0.75rem; max-width: 400px; text-align: left; }
 .onboard-step { display: flex; align-items: center; gap: 0.75rem; color: var(--fg-medium); }
 .onboard-step span { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 9999px; background: var(--cyan); color: var(--bg-dark); font-weight: 700; font-size: 1rem; }
@@ -347,18 +355,22 @@ body::before {
 }
 .contact-field input,
 .contact-field textarea {
-  background: rgba(5, 8, 14, 0.78);
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: linear-gradient(180deg, rgba(17, 24, 39, 0.92), rgba(11, 16, 27, 0.88));
+  border: 1px solid rgba(148, 163, 184, 0.35);
   border-radius: 0.9rem;
   padding: 1rem 1.15rem;
   font-size: 1rem;
   font-family: var(--font-sans);
   color: var(--fg-bright);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, transform 0.2s ease;
+  box-shadow:
+    inset 0 0 0 1px rgba(8, 13, 26, 0.55),
+    0 12px 25px rgba(2, 6, 23, 0.28);
 }
 .contact-field input::placeholder,
 .contact-field textarea::placeholder {
-  color: rgba(226, 232, 240, 0.42);
+  color: rgba(226, 232, 240, 0.68);
+  letter-spacing: 0.01em;
 }
 .contact-field textarea {
   resize: vertical;
@@ -368,8 +380,11 @@ body::before {
 .contact-field textarea:focus {
   outline: none;
   border-color: rgba(34, 211, 238, 0.75);
-  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.18);
-  background: rgba(5, 8, 14, 0.92);
+  box-shadow:
+    0 0 0 2px rgba(34, 211, 238, 0.18),
+    0 18px 32px rgba(15, 118, 204, 0.22);
+  background: linear-gradient(180deg, rgba(13, 23, 39, 0.98), rgba(10, 18, 32, 0.94));
+  transform: translateY(-1px);
 }
 .contact-actions {
   display: flex;
