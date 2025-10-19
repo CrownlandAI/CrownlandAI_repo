@@ -566,6 +566,8 @@ div.max-w-md.mx-auto.py-16 input[type="password"],
 div.max-w-md.mx-auto.py-16 input[type="email"],
 div.max-w-md.mx-auto.py-16 input:not([type]) {
   width: 100%;
+  box-sizing: border-box;
+  display: block;
   background: var(--bg-dark);
   color: var(--fg-bright);
   border: 1px solid var(--border-color);
@@ -587,5 +589,10 @@ div.max-w-md.mx-auto.py-16 input:focus {
 div.max-w-md.mx-auto.py-16 label { color: var(--fg-medium); font-weight: 600; }
 
 /* Button enhancement on login */
-div.max-w-md.mx-auto.py-16 .btn.btn-primary { width: 100%; border-radius: .625rem; }
+div.max-w-md.mx-auto.py-16 .btn.btn-primary {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: .625rem;
+  display: block;
+}
 div.max-w-md.mx-auto.py-16 .btn.btn-primary:focus { outline: none; box-shadow: 0 0 0 3px rgba(34,211,238,.25), 0 8px 24px rgba(34,211,238,.28); }
