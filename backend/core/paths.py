@@ -22,7 +22,45 @@ ROOT = Path(os.getenv("CROWN_ROOT", "/home/ubuntu/CrownlandAI_new"))
 # Zentrale Directories (ENV-Fallbacks)
 # ------------------------------------------------------------
 # Embeddings Directory (aus ENV oder Default ins Projekt-Data-Verzeichnis)
-EMBEDDINGS_DIR = Path(os.getenv("EMBEDDINGS_DIR", str(ROOT / "data/vectorstore/thevoice")))
+def _env_embeddings_dir() -> Path:
+    raw = os.getenv("EMBEDDINGS_DIR")
+    if raw:
+        return Path(raw)
+    return ROOT / "data" / "vectorstore" / "thevoice"
+
+def list_bot_names() -> list[str]:
+    """Return bot identifiers defined in system_map.yaml."""
+    bots = _map.get("bots") or {}
+    return list(bots.keys())
+
+def get_embeddings_dir(bot: str) -> Path:
+    """Resolve vectorstore directory for a given bot (env-aware)."""
+    try:
+        key, _ = _resolve_bot_config(bot)
+    except KeyError:
+        key = str(bot).strip().lower()
+    env_key = f"EMBEDDINGS_DIR_{key.upper().replace('-', '_')}"
+    raw = os.getenv(env_key)
+    if raw:
+        return Path(raw)
+
+    base = _env_embeddings_dir()
+    # If base already targets this bot, keep as-is
+    if base.name.lower() == key.lower():
+        return base
+    # If base points to another bot (e.g. thevoice), place sibling directory next to it
+    if base.parent and base.parent.name:
+        return base.parent / key
+    # Final fallback
+    return ROOT / "data" / "vectorstore" / key
+
+def get_embedding_index_path(bot: str) -> Path:
+    """Return the SSOT embedding_index for the requested bot."""
+    return get_bot_paths(bot).embeddings_index
+
+def get_embedding_plan_path(bot: str) -> Path:
+    """Return the embedding_plan path for the requested bot."""
+    return get_bot_paths(bot).embedding_plan
 
 # System-Map (SSOT)
 SYSTEM_MAP = ROOT / "env/system_map.yaml"
@@ -143,11 +181,12 @@ def load_core_paths() -> CorePaths:
 
 
 THEVOICE = get_bot_paths("thevoice")
+EMBEDDINGS_DIR = get_embeddings_dir("thevoice")
 CORE = load_core_paths()
 
 # Abgeleitete zentrale Pfade (bestehende Konstanten beibehalten)
-EMBEDDING_INDEX = THEVOICE.embeddings_index
-EMBEDDING_PLAN = THEVOICE.embedding_plan
+EMBEDDING_INDEX = get_embedding_index_path("thevoice")
+EMBEDDING_PLAN = get_embedding_plan_path("thevoice")
 
 # Backwards compatibility – für Altcode, der CORE_DIR importiert
 CORE_DIR = CORE.cab_dir  # Nur Alias, bitte nicht mehr verwenden

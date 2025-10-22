@@ -13,7 +13,8 @@ from .diag import router as diag_router
 from .replay_legacy import router as replay_legacy_router
 
 # optionaler Statusblick auf Embeddings
-from backend.core.embeddings import load_index as load_embedding_index, EMBEDDINGS_DIR
+from backend.core.embeddings import load_index as load_embedding_index
+from backend.core.paths import EMBEDDINGS_DIR
 
 router = APIRouter()
 

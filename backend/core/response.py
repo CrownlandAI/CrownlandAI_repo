@@ -11,6 +11,7 @@ from backend.core.contracts import SunArticle
 from backend.core import refusals, concise
 from backend.core.ethics import guard_output
 from backend.core.prompt_assembly import build_system_message
+from backend.core.openai_utils import resolve_chat_temperature
 from backend.core.paths import get_bot_paths
 
 
@@ -164,6 +165,16 @@ def _llm_build_sun_article(question: str, grounding: Optional[Any], *, session_i
             f"Question:\n{question}\n\nReturn JSON now."
         )
 
+        model_name = os.getenv("OPENAI_MODEL", "gpt-4o")
+        send_temp, effective_temp = resolve_chat_temperature(model_name, 0.4)
+        if send_temp is None and effective_temp != 0.4:
+            log.debug(
+                "[sun] temperature %.2f unsupported for model %s; using %.2f",
+                0.4,
+                model_name,
+                effective_temp,
+            )
+
         # Telemetry: log LLM call details (Sun article)
         try:
             from scripts import log_session as _ls
@@ -171,8 +182,8 @@ def _llm_build_sun_article(question: str, grounding: Optional[Any], *, session_i
                 _ls.log_event(bot_name, session_id, {
                     "type": "llm_call",
                     "stream": False,
-                    "model": os.getenv("OPENAI_MODEL", os.getenv("OPENAI_MODEL_GPT4O", "gpt-4o")),
-                    "temperature": 0.4,
+                    "model": model_name,
+                    "temperature": effective_temp,
                     "persona": "sun",
                     "system": sys_prompt,
                     "user_prompt_preview": (user_prompt[:2000] if isinstance(user_prompt, str) else str(user_prompt)),
@@ -182,15 +193,18 @@ def _llm_build_sun_article(question: str, grounding: Optional[Any], *, session_i
         except Exception:
             pass
 
-        resp = client.chat.completions.create(
-            model=os.getenv("OPENAI_MODEL", os.getenv("OPENAI_MODEL_GPT4O", "gpt-4o")),
-            temperature=0.4,
-            max_tokens=700,
-            messages=[
+        request_payload = {
+            "model": model_name,
+            "max_tokens": 700,
+            "messages": [
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-        )
+        }
+        if send_temp is not None:
+            request_payload["temperature"] = send_temp
+
+        resp = client.chat.completions.create(**request_payload)
         content = (resp.choices[0].message.content or "").strip()
         data = _extract_json_block(content)
         if not isinstance(data, dict):
@@ -297,17 +311,20 @@ def generate_response(
 
     # RAG‑Kontext sauber herstellen (mit Heuristik‑Gate + Filter gegen Generator‑Schablonen)
     context = ""
+    retrieved_chunks: List[str] = []
     try:
         if grounding:
             if isinstance(grounding, (list, tuple)):
                 context = build_context([str(x) for x in grounding if str(x).strip()])
             else:
                 context = str(grounding)
-        if not context and bot_name.lower() == "thevoice":
+        if not context:
             from backend.core import embeddings as _emb
-            chunks = _emb.select_chunks(q, p, top_k=6)
-            if chunks:
-                context = _emb.get_context(chunks)
+            if _emb.should_use_rag(q):
+                chunks = _emb.select_chunks(q, p, top_k=6, bot=bot_name)
+                if chunks:
+                    retrieved_chunks = chunks
+                    context = _emb.get_context(chunks)
     except Exception as e:
         log.warning("[response] context build failed: %s", e)
         context = ""
@@ -315,6 +332,13 @@ def generate_response(
     try:
         from scripts import log_session as _ls
         if session_id:
+            if retrieved_chunks:
+                _ls.log_event(bot_name, session_id, {
+                    "type": "retrieved_chunks",
+                    "persona": persona,
+                    "count": len(retrieved_chunks),
+                    "chunks": retrieved_chunks,
+                })
             _ls.log_event(bot_name, session_id, {
                 "type": "context_built",
                 "persona": persona,
@@ -335,6 +359,17 @@ def generate_response(
             else:
                 full_prompt = q
 
+            system_message = build_system_message(p, io_mode=mode, bot=bot_name)
+            model_name = os.getenv("OPENAI_MODEL", "gpt-4o")
+            send_temp, effective_temp = resolve_chat_temperature(model_name, temperature)
+            if send_temp is None and temperature is not None and effective_temp != temperature:
+                log.debug(
+                    "[response] temperature %.2f unsupported for model %s; using %.2f",
+                    temperature,
+                    model_name,
+                    effective_temp,
+                )
+
             # Telemetry: log LLM call
             try:
                 from scripts import log_session as _ls
@@ -342,10 +377,10 @@ def generate_response(
                     _ls.log_event(bot_name, session_id, {
                         "type": "llm_call",
                         "stream": False,
-                        "model": os.getenv("OPENAI_MODEL", "gpt-4o"),
-                        "temperature": temperature,
+                        "model": model_name,
+                        "temperature": effective_temp,
                         "persona": p,
-                        "system": build_system_message(p, io_mode=mode, bot=bot_name),
+                        "system": system_message,
                         "user_prompt_preview": (full_prompt[:2000] if isinstance(full_prompt, str) else str(full_prompt)),
                         "user_prompt": (full_prompt[:8000] if isinstance(full_prompt, str) else str(full_prompt)),
                         "prompt_chars": (len(full_prompt) if isinstance(full_prompt, str) else None),
@@ -353,15 +388,18 @@ def generate_response(
             except Exception:
                 pass
 
-            resp = client.chat.completions.create(
-                model=os.getenv("OPENAI_MODEL", "gpt-4o"),
-                temperature=temperature,
-                max_tokens=600,
-                messages=[
-                    {"role": "system", "content": build_system_message(p, io_mode=mode, bot=bot_name)},
+            request_payload = {
+                "model": model_name,
+                "max_tokens": 600,
+                "messages": [
+                    {"role": "system", "content": system_message},
                     {"role": "user", "content": full_prompt},
                 ],
-            )
+            }
+            if send_temp is not None:
+                request_payload["temperature"] = send_temp
+
+            resp = client.chat.completions.create(**request_payload)
             content = (resp.choices[0].message.content or "").strip()
             return _finalise_text(content)
         except Exception:

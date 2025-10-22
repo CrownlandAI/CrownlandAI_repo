@@ -1,6 +1,6 @@
-# CrownlandAI GPT-Interface – GPT-4o
+# CrownlandAI GPT-Interface – GPT-4o (configurable)
 # Location: agent/gpt_interface.py
-# Purpose: Unified, strict wrapper for GPT-4o calls with deterministic parsing.
+# Purpose: Unified, strict wrapper for OpenAI GPT calls with deterministic parsing.
 # Dependencies: openai==0.28.x, python>=3.9
 
 from __future__ import annotations
@@ -72,7 +72,7 @@ def build_messages(task_id: str, botname: str, runbook_text: str, task_context: 
         task_context=(task_context or "").strip(),
         runbook_text=(runbook_text or "—")
     )
-    model = os.getenv("OPENAI_MODEL_GPT4O", "gpt-4o")
+    model = os.getenv("OPENAI_MODEL", "gpt-4o")
     messages = [
         {"role": "system", "content": system_msg},
         {"role": "user", "content": user_msg},
@@ -110,7 +110,7 @@ def _chat_completion(model: str, messages: list, temperature: float = 0.2) -> Tu
     """
     # Debug-Log: zeigt, ob GPT wirklich aufgerufen werden kann
     print("[DEBUG GPT] openai:", "OK" if openai else "None",
-          "| KEY:", "gesetzt" if os.getenv("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY_GPT4O") else "fehlt",
+          "| KEY:", "gesetzt" if os.getenv("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY_GPT5") or os.getenv("OPENAI_API_KEY_GPT4O") else "fehlt",
           "| DRYRUN:", os.getenv("CROWNLAND_GPT_DRYRUN") or "–")
 
     if os.getenv("CROWNLAND_GPT_DRYRUN", "").lower() in ("1", "true", "yes"):
@@ -126,9 +126,13 @@ def _chat_completion(model: str, messages: list, temperature: float = 0.2) -> Tu
         return stub, {"finish_reason": "dry_run"}
     if openai is None:
         raise RuntimeError("openai SDK nicht verfügbar und Dry-Run nicht aktiviert.")
-    api_key = os.getenv("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY_GPT4O")
+    api_key = (
+        os.getenv("OPENAI_API_KEY")
+        or os.getenv("OPENAI_API_KEY_GPT5")
+        or os.getenv("OPENAI_API_KEY_GPT4O")
+    )
     if not api_key:
-        raise RuntimeError("OPENAI_API_KEY (oder OPENAI_API_KEY_GPT4O) ist nicht gesetzt.")
+        raise RuntimeError("OPENAI_API_KEY (oder OPENAI_API_KEY_GPT5/GPT4O) ist nicht gesetzt.")
     openai.api_key = api_key
 
     resp = openai.ChatCompletion.create(
@@ -147,9 +151,9 @@ def _chat_completion(model: str, messages: list, temperature: float = 0.2) -> Tu
     return content, meta
 
 
-def gpt_4o_task(task_id: str, botname: str, runbook_text: str, task_context: str = "", temperature: float = 0.2) -> GPTResult:
+def gpt_model_task(task_id: str, botname: str, runbook_text: str, task_context: str = "", temperature: float = 0.2) -> GPTResult:
     """
-    High-level entry: Build messages, invoke GPT-4o, parse into GPTResult.
+    High-level entry: Build messages, invoke the configured model, parse into GPTResult.
     """
     model, messages = build_messages(task_id, botname, runbook_text, task_context)
     content, meta = _chat_completion(model, messages, temperature=temperature)
@@ -183,8 +187,12 @@ def generate_response(task_id: str, botname: str, runbook_text: str, task_contex
     """
     Returns a dict with keys: ok, text, python_code, json_obj, raw, model, finish_reason, prompt_tokens, completion_tokens.
     """
-    res = gpt_4o_task(task_id=task_id, botname=botname, runbook_text=runbook_text, task_context=task_context)
+    res = gpt_model_task(task_id=task_id, botname=botname, runbook_text=runbook_text, task_context=task_context)
     d = asdict(res)
     # Backwards compatibility: rename json_obj -> data in plain dict
     d["data"] = d.pop("json_obj", None)
     return d
+
+# Backwards compatibility for legacy imports
+def gpt_4o_task(task_id: str, botname: str, runbook_text: str, task_context: str = "", temperature: float = 0.2) -> GPTResult:
+    return gpt_model_task(task_id=task_id, botname=botname, runbook_text=runbook_text, task_context=task_context, temperature=temperature)

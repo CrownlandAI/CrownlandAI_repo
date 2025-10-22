@@ -30,10 +30,10 @@ def check_model_consistency() -> dict:
         return result
 
     # ENV prüfen
-    configured = os.getenv("OPENAI_MODEL_GPT4O")
+    configured = os.getenv("OPENAI_MODEL")
     if not configured:
         result["status"] = "ERROR"
-        result["details"].append("❌ OPENAI_MODEL_GPT4O ist nicht gesetzt.")
+        result["details"].append("❌ OPENAI_MODEL ist nicht gesetzt.")
         return result
 
     if configured.strip() != expected.strip():

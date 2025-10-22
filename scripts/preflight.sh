@@ -1,22 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# --- Konstanten / Pfade ---
+if [[ $# -ne 1 ]]; then
+  echo "Usage: $0 <bot-name>" >&2
+  exit 64
+fi
+
 BOT="$1"
 PROJECT_ROOT="/home/ubuntu/CrownlandAI_new"
-BOTROOT="$PROJECT_ROOT/bots/$BOT"
-STATUS_FILE="$BOTROOT/.status"
-PIDFILE="/run/crownland/$BOT.pid"
-VECTORSTORE_DIR="$PROJECT_ROOT/data/vectorstore/$BOT"
+export TARGET_BOT="$BOT"
+PYTHON_BIN="$PROJECT_ROOT/venv/bin/python"
+if [[ ! -x "$PYTHON_BIN" ]]; then
+  echo "[WARN] venv python missing at $PYTHON_BIN, falling back to system python" >&2
+  PYTHON_BIN="$(command -v python3)"
+fi
 
-# Prompts / Index (SSOT, korrekt)
-PROMPT_SYS="$BOTROOT/prompts/${BOT}_1.0_systemprompt.md"
-PROMPT_PER="$BOTROOT/prompts/${BOT}_1.0_persona-profile.yaml"
-EMBEDDINGS_INDEX="$BOTROOT/prompts/embedding_index.yaml"
-HASH_FILE="$BOTROOT/prompts/hashes.yaml"
-VOICE_MAP="$BOTROOT/voice_map.yaml"
-
-# --- ENV laden ---
 cd "$PROJECT_ROOT"
 if [ -f config/.env ]; then
   set -a
@@ -24,11 +22,47 @@ if [ -f config/.env ]; then
   set +a
 fi
 
-PORT="${PORT:-8002}"
+set -a
+eval "$("$PYTHON_BIN" - <<'PY'
+import os, shlex
+from pathlib import Path
+from backend.core.paths import get_bot_paths, get_embeddings_dir
+
+bot = os.environ["TARGET_BOT"]
+bp = get_bot_paths(bot)
+vec_dir = get_embeddings_dir(bot)
+paths = {
+    "PROMPTS_DIR": bp.prompts_dir,
+    "SYSTEM_PROMPT": bp.systemprompt,
+    "PERSONA_PROFILE": bp.persona_profile,
+    "HASH_FILE": bp.hashes_file,
+    "VOICE_MAP": bp.voice_map,
+    "EMBEDDINGS_INDEX": bp.embeddings_index,
+    "EMBEDDING_PLAN": bp.embedding_plan,
+    "VECTORSTORE_DIR": vec_dir,
+    "STATUS_FILE": bp.prompts_dir.parent / ".status",
+}
+for key, value in paths.items():
+    if value is None:
+        continue
+    print(f"{key}={shlex.quote(str(value))}")
+PY
+)"
+set +a
+
+PIDFILE="/run/crownland/$BOT.pid"
+
+BOT_PORT_VAR="PORT_${BOT^^}"
+BOT_PORT_VALUE="${!BOT_PORT_VAR:-}"
+if [[ -n "$BOT_PORT_VALUE" ]]; then
+  PORT="$BOT_PORT_VALUE"
+else
+  PORT="${PORT:-8002}"
+fi
+export PORT
 
 echo "[PRE] Starting preflight for bot: $BOT"
 
-# --- Status-Gate ---
 if [[ ! -f "$STATUS_FILE" ]]; then
   echo "[FAIL] .status file not found – aborting."
   exit 1
@@ -38,15 +72,16 @@ if [[ "$(tr -d '\r\n' < "$STATUS_FILE")" != "ready" ]]; then
   exit 1
 fi
 
-# --- Port-Freigabe ---
-PID=$(lsof -ti TCP:$PORT || true)
-if [[ -n "$PID" ]]; then
-  echo "[AZM] 🛑 Port $PORT in use by PID $PID – terminating"
-  kill -9 "$PID" || true
+PIDS=$(lsof -ti TCP:$PORT || true)
+if [[ -n "$PIDS" ]]; then
+  echo "[AZM] 🛑 Port $PORT in use by PID(s): $PIDS – terminating"
+  while read -r pid; do
+    [[ -z "$pid" ]] && continue
+    kill -9 "$pid" 2>/dev/null || true
+  done <<< "$PIDS"
   sleep 1
 fi
 
-# --- Stale PID-Datei räumen ---
 if [[ -f "$PIDFILE" ]]; then
   OLD=$(cat "$PIDFILE" || true)
   if [[ -n "${OLD:-}" && ! -d "/proc/$OLD" ]]; then
@@ -55,46 +90,46 @@ if [[ -f "$PIDFILE" ]]; then
   fi
 fi
 
-# --- Pflichtdateien prüfen ---
 check_file() {
   if [[ ! -s "$1" ]]; then
     echo "[FAIL] Required file missing or empty: $1"
     exit 1
   fi
 }
-check_file "$PROMPT_SYS"
-check_file "$PROMPT_PER"
+
+check_file "$SYSTEM_PROMPT"
+check_file "$PERSONA_PROFILE"
 check_file "$EMBEDDINGS_INDEX"
 check_file "$VOICE_MAP"
 check_file "$HASH_FILE"
 
-# --- Hash-Gate ---
-python3 - <<'PY'
-import sys, yaml, hashlib
+"$PYTHON_BIN" - <<'PY'
+import os, sys, yaml, hashlib
 
-def shasum(p):
-    with open(p, 'rb') as f:
-        return hashlib.sha256(f.read()).hexdigest()
+hash_file = os.environ["HASH_FILE"]
+with open(hash_file, "r", encoding="utf-8") as fh:
+    hashes = yaml.safe_load(fh) or {}
 
-with open("bots/thevoice/prompts/hashes.yaml") as f:
-    h = yaml.safe_load(f) or {}
+required = {
+    "systemprompt_sha256": os.environ["SYSTEM_PROMPT"],
+    "persona_profile_sha256": os.environ["PERSONA_PROFILE"],
+    "voice_map_sha256": os.environ["VOICE_MAP"],
+    "embedding_index_sha256": os.environ["EMBEDDINGS_INDEX"],
+}
 
-pairs = [
-  ("bots/thevoice/prompts/thevoice_1.0_systemprompt.md",     "systemprompt_sha256"),
-  ("bots/thevoice/prompts/thevoice_1.0_persona-profile.yaml","persona_profile_sha256"),
-  ("bots/thevoice/voice_map.yaml",                            "voice_map_sha256"),
-  ("bots/thevoice/prompts/embedding_index.yaml",              "embedding_index_sha256"),
-]
-
-missing = [k for _, k in pairs if k not in h or not h[k]]
+missing = [key for key in required if key not in hashes or not hashes[key]]
 if missing:
     print(f"[preflight] MISSING HASH KEYS: {missing}", file=sys.stderr)
     sys.exit(13)
 
+def shasum(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
 bad = []
-for path, key in pairs:
+for key, path in required.items():
     got = shasum(path)
-    exp = h[key]
+    exp = hashes[key]
     if got != exp:
         bad.append((path, got, exp))
 
@@ -106,17 +141,21 @@ if bad:
 print("[preflight] hash check: OK")
 PY
 
-# --- FAISS-Vektorstore prüfen ---
+"$PYTHON_BIN" - <<'PY'
+import os, sys
+from backend.core import embeddings
+
+bot = os.environ["TARGET_BOT"]
+if not embeddings.ensure_store(bot):
+    print(f"[FAIL] Unable to ensure FAISS store for bot={bot}", file=sys.stderr)
+    sys.exit(16)
+print("[preflight] embeddings.ensure_store: OK")
+PY
+
 check_file "$VECTORSTORE_DIR/all/faiss.index"
 check_file "$VECTORSTORE_DIR/all/meta.json"
 
-# --- The Sun (V2T) prüfen ---
-#SUN_STORE="$VECTORSTORE_DIR/the sun"
-#check_file "$SUN_STORE/faiss.index"
-#check_file "$SUN_STORE/meta.json"
-# Sun nutzt den gemeinsamen 'all/'‑Store mit Persona‑Filter
-
-python3 - <<'PY'
+"$PYTHON_BIN" - <<'PY'
 import sys, json
 from pydantic import BaseModel, ValidationError
 
@@ -125,7 +164,7 @@ class SunArticle(BaseModel):
     subheadline: str
     body: str
 
-sample = {"headline":"Test","subheadline":"Check","body":"Content"}
+sample = {"headline": "Test", "subheadline": "Check", "body": "Content"}
 try:
     SunArticle(**sample)
     print("[preflight] SunArticle schema check: OK")
@@ -134,5 +173,5 @@ except ValidationError as e:
     sys.exit(14)
 PY
 
-echo "[PRE] ✅ All preflight checks passed for bot: $BOT (V2V + V2T composite)"
+echo "[PRE] ✅ All preflight checks passed for bot: $BOT"
 exit 0

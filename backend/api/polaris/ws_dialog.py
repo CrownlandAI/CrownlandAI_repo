@@ -6,16 +6,16 @@ import uuid
 import importlib
 import inspect
 import re
+import os
 from typing import Callable, Optional
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from backend.core.ethics import embedding_guard
 from backend.core.response import generate_response
-from backend.core.tts import generate_tts_audio_for_persona
-from backend.core.fallback import load_fallback
 from backend.core.memory import log_turn
 from backend.core import refusals
+from backend.api.voice_stream_handler import handle_voice_turn
 from scripts import log_session
 
 ws_router_dialog = APIRouter()
@@ -151,98 +151,26 @@ async def polaris_dialog(ws: WebSocket):
             ))
             continue
 
-        try:
-            text_response = generate_response(
-                filtered_text,
-                POLARIS_PERSONA,
-                grounding=None,
-                mode=IO_MODE,
-                session_id=sid,
-                bot=BOT_NAME,
-            )
-        except Exception as gen_err:
-            log.warning("[Polaris] generate_response failed (%s) – echo user text", gen_err)
-            text_response = filtered_text
+        await ws.send_json({"type": "interrupt"})
 
-        if isinstance(text_response, dict):
-            payload = _jsonable(text_response)
-            await ws.send_json(payload)
-            await _maybe_await(log_session.log_bot_response(
-                BOT_NAME,
-                sid,
-                payload,
-                source="ws",
-                user_id=user_id,
-                persona=POLARIS_PERSONA,
-                io_mode=IO_MODE,
-            ))
-            await _maybe_await(log_turn(
-                session_id=sid,
-                input_text=filtered_text,
-                persona=POLARIS_PERSONA,
-                fallback_used=False,
-                audio_bytes=None,
-                user_id=user_id,
-            ))
-            continue
+        use_streaming = os.getenv("ELEVEN_STREAMING", "true").strip().lower() in {"1", "true", "yes"}
+        enable_realtime = os.getenv("VOICE_REALTIME_STREAMING", "true").strip().lower() in {"1", "true", "yes", "auto"}
 
-        payload = {"type": "response_text", "persona": POLARIS_PERSONA, "text": text_response}
-        await ws.send_json(payload)
-        await _maybe_await(log_session.log_bot_response(
-            BOT_NAME,
-            sid,
-            {"format": "text", "data": payload},
-            source="ws",
-            user_id=user_id,
+        await handle_voice_turn(
+            ws,
+            bot_name=BOT_NAME,
             persona=POLARIS_PERSONA,
+            filtered_text=filtered_text,
+            grounding=None,
             io_mode=IO_MODE,
-        ))
-
-        audio_bytes = generate_tts_audio_for_persona(text_response, POLARIS_PERSONA)
-        used_fallback = False
-
-        if audio_bytes:
-            await ws.send_bytes(audio_bytes)
-        else:
-            await ws.send_json({
-                "type": "diagnostic",
-                "stage": "tts",
-                "level": "error",
-                "detail": "no_audio_from_tts",
-                "persona": POLARIS_PERSONA,
-            })
-            fallback_audio = load_fallback(POLARIS_PERSONA)
-            if fallback_audio:
-                used_fallback = True
-                audio_bytes = fallback_audio
-                await ws.send_bytes(fallback_audio)
-            else:
-                await ws.send_json({
-                    "type": "diagnostic",
-                    "stage": "tts",
-                    "level": "error",
-                    "detail": "no_fallback_audio",
-                    "persona": POLARIS_PERSONA,
-                })
-
-        await _maybe_await(log_session.log_event(
-            BOT_NAME,
-            sid,
-            {
-                "name": "bot_audio",
-                "content_type": "audio" if (audio_bytes and not used_fallback) else ("fallback" if audio_bytes else "missing"),
-                "bytes": len(audio_bytes) if audio_bytes else 0,
-            },
-            persona=POLARIS_PERSONA,
-            io_mode=IO_MODE,
-            source="ws",
-        ))
-
-        await _maybe_await(log_turn(
-            session_id=sid,
-            input_text=filtered_text,
-            persona=POLARIS_PERSONA,
-            fallback_used=used_fallback,
-            audio_bytes=audio_bytes if audio_bytes else None,
+            sid=sid,
             user_id=user_id,
-        ))
+            source="ws",
+            log_session=log_session,
+            log_turn=log_turn,
+            generate_response_fn=generate_response,
+            use_streaming=use_streaming,
+            enable_realtime=enable_realtime,
+            temperature=0.3,
+        )
+        continue

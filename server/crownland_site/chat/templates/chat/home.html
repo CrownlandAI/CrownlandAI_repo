@@ -5,6 +5,16 @@
   <section class="container section-hero fade-in" id="hero">
     <h1 class="hero-title">{% trans "The Architecture for Verifiable AI" %}</h1>
     <p class="hero-subtitle">{% trans "CrownlandAI provides the structural layer for AI systems to reason under civic rules, not adaptive trends. Deterministic, auditable, and ethically stable." %}</p>
+    {% if greeting_name %}
+      <div class="auth-greeting auth-greeting--page" id="page-auth-greeting" role="status" aria-live="polite">
+        <span class="auth-greeting__emoji" aria-hidden="true">👋</span>
+        <div>
+          <p class="auth-greeting__headline">{% blocktrans trimmed %}Hello {{ greeting_name }}.{% endblocktrans %}</p>
+          <p class="auth-greeting__body">{% trans "You're signed in — start The Voice whenever you're ready." %}</p>
+          <p class="auth-greeting__accent">{% trans "Authenticated Access" %}</p>
+        </div>
+      </div>
+    {% endif %}
     <div class="hero-actions">
       <button class="btn btn-primary btn-launch js-open-voice">{% trans "Launch The Voice" %}</button>
       <a href="#contact" class="btn btn-secondary">{% trans "Talk to Us" %}</a>
@@ -272,17 +282,6 @@
     </div>
     <div class="voice-overlay__body">
       <div id="the-voice-app-container">
-        {% if greeting_name %}
-        <div class="auth-greeting" role="status" aria-live="polite">
-          <span class="auth-greeting__emoji" aria-hidden="true">👋</span>
-          <div>
-            <p class="auth-greeting__headline">{% blocktrans trimmed %}Hello {{ greeting_name }}.{% endblocktrans %}</p>
-            <p class="auth-greeting__body">{% trans "You're signed in — start The Voice whenever you're ready." %}</p>
-            <p class="auth-greeting__accent">{% trans "Authenticated Access" %}</p>
-          </div>
-        </div>
-        {% endif %}
-
         <section id="start-screen" class="voice-view active-view">
           <div class="view-content">
             <div class="icon-container" aria-hidden="true">
@@ -295,6 +294,11 @@
                 <path d="M80 42V54" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.4"></path>
               </svg>
             </div>
+            <div id="greeting-visual" class="speaking-sun hidden" aria-hidden="true">
+              <div class="sun-core"></div>
+              <div class="sun-ring ring1" aria-hidden="true"></div>
+              <div class="sun-ring ring2" aria-hidden="true"></div>
+            </div>
             <h1 class="text-5xl md:text-6xl font-black tracking-tight header-glow">The Voice</h1>
             <p class="mt-4 text-lg md:text-xl text-gray-300">{% trans "CrownlandAI’s structured, voice-first assistant." %}</p>
             <div class="onboarding mt-12 mb-8">
@@ -302,7 +306,7 @@
               <div class="onboard-step"><span>2</span> {% trans "Choose a persona for tone and context." %}</div>
               <div class="onboard-step"><span>3</span> {% trans "Ask by microphone or keyboard." %}</div>
             </div>
-            <button id="start-button" class="btn btn-primary btn-large">{% trans "Start" %}</button>
+            <button id="start-button" class="btn btn-primary btn-large" data-label-idle="{% trans "Start" %}" data-label-busy="{% trans "Connecting…" %}">{% trans "Start" %}</button>
           </div>
         </section>
 
@@ -339,7 +343,7 @@
                 <span>{% trans "Back" %}</span>
               </button>
               <div id="active-persona-display" class="active-persona-display"></div>
-              <span id="status-badge" class="status-badge">{% trans "Offline" %}</span>
+              <span id="status-badge" class="status-badge" role="status" aria-live="polite">{% trans "Offline" %}</span>
             </header>
             <main id="output-container" class="output-container">
               <div id="suggestions" class="suggestions">

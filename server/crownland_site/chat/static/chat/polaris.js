@@ -5,6 +5,21 @@
   const WS_DIALOG = `${WS_ORIGIN}/api/polaris/ws/dialog`;
   const ASR_ENDPOINT = '/api/polaris/asr';
   const DEFAULT_AUDIO_MIME = 'audio/mpeg';
+  const STREAM_CODEC_MIME_MAP = {
+    mp3: 'audio/mpeg',
+    mp3_44100_32: 'audio/mpeg',
+    mp3_44100_64: 'audio/mpeg',
+    mp3_44100_96: 'audio/mpeg',
+    mp3_44100_128: 'audio/mpeg',
+    mp3_48000_192: 'audio/mpeg',
+    mp3_48000_256: 'audio/mpeg',
+    pcm: 'audio/wav',
+    pcm_16000: 'audio/wav',
+    pcm_22050: 'audio/wav',
+    pcm_44100: 'audio/wav',
+    wav: 'audio/wav',
+  };
+  const HAS_MEDIA_SOURCE = typeof window !== 'undefined' && typeof window.MediaSource !== 'undefined';
 
   const STATUS_LABELS = {
     offline: 'Offline',
@@ -28,7 +43,17 @@
   let mediaStream = null;
   let audioChunks = [];
   let currentAudio = null;
+  let streamActive = false;
+  let streamCodec = DEFAULT_AUDIO_MIME;
+  let streamMode = 'buffer';
+  let streamChunks = [];
+  let streamMediaSource = null;
+  let streamSourceBuffer = null;
+  let streamObjectUrl = null;
+  let streamQueue = [];
   let lastSent = { norm: '', at: 0 };
+  let streamTextBuffer = '';
+  let streamEnded = false;
 
   document.addEventListener('DOMContentLoaded', init);
 
@@ -159,11 +184,31 @@
           if ((msg.level || '').toLowerCase() === 'error') setStatus('error');
           setLoading(false);
           break;
+        case 'text_stream_start':
+          streamTextBuffer = '';
+          setLoading(true);
+          break;
+        case 'text_stream_delta':
+          if (msg.delta) streamTextBuffer += msg.delta;
+          break;
+        case 'text_stream_end':
+          setLoading(false);
+          break;
+        case 'audio_stream_start':
+          streamCodec = msg.codec || DEFAULT_AUDIO_MIME;
+          beginStreamPlayback(streamCodec);
+          setStatus('playing');
+          setLoading(false);
+          break;
+        case 'audio_stream_end':
+          finalizeStreamPlayback();
+          break;
         case 'bot_response':
           handleBotPayload(msg);
           break;
         case 'response_text':
           handleBotPayload({ format: 'text', data: msg });
+          streamTextBuffer = '';
           break;
         default:
           console.debug('[Polaris] WS message', msg);
@@ -171,11 +216,17 @@
       return;
     }
     // Binary data -> audio bytes
-    setStatus('playing');
-    setLoading(false);
     const bufPromise = event.data instanceof Blob ? event.data.arrayBuffer() : Promise.resolve(event.data);
     bufPromise.then(buffer => {
-      polarisPlayBytes(buffer, DEFAULT_AUDIO_MIME);
+      if (streamActive) {
+        if (streamMode === 'mse') {
+          enqueueStreamChunk(buffer);
+        } else {
+          streamChunks.push(buffer);
+        }
+      } else {
+        playBytes(buffer, DEFAULT_AUDIO_MIME);
+      }
     }).catch(err => console.warn('[Polaris] audio buffer failed', err));
   }
 
@@ -480,35 +531,199 @@
     setTimeout(tick, step);
   }
 
-  function stopAudioPlayback(){
-    if (!currentAudio) return;
-    try {
-      currentAudio.audio.pause();
-      currentAudio.audio.currentTime = 0;
-    } catch (_) {}
-    if (currentAudio.url){
-      URL.revokeObjectURL(currentAudio.url);
-    }
-    currentAudio = null;
+  function resolveMime(codec){
+    if (!codec) return DEFAULT_AUDIO_MIME;
+    const key = String(codec).trim().toLowerCase();
+    if (STREAM_CODEC_MIME_MAP[key]) return STREAM_CODEC_MIME_MAP[key];
+    if (key.includes('/')) return key;
+    if (key.startsWith('mp3')) return 'audio/mpeg';
+    if (key.startsWith('pcm') || key.startsWith('wav')) return 'audio/wav';
+    return DEFAULT_AUDIO_MIME;
   }
 
-  function polarisPlayBytes(buffer, mime){
+  function attachAudioEvents(audio, objectUrl){
+    currentAudio = { audio, url: objectUrl };
+    const cleanupUrl = () => {
+      if (!objectUrl) return;
+      try { URL.revokeObjectURL(objectUrl); } catch (_) {}
+    };
+    audio.addEventListener('playing', () => setStatus('playing'));
+    audio.addEventListener('ended', () => {
+      cleanupUrl();
+      setStatus('ready');
+    });
+    audio.addEventListener('pause', () => {});
+    audio.addEventListener('error', (err) => {
+      console.warn('[Polaris] audio error', err);
+      cleanupUrl();
+      setStatus('error');
+    });
+  }
+
+  function teardownStreamingState(){
+    try {
+      if (streamSourceBuffer) {
+        streamSourceBuffer.removeEventListener('updateend', flushStreamQueue);
+      }
+    } catch (_) {}
+    streamSourceBuffer = null;
+    try {
+      if (streamMediaSource && streamMediaSource.readyState === 'open') {
+        streamMediaSource.endOfStream();
+      }
+    } catch (_) {}
+    streamMediaSource = null;
+    if (streamObjectUrl) {
+      try { URL.revokeObjectURL(streamObjectUrl); } catch (_) {}
+    }
+    streamObjectUrl = null;
+    streamQueue = [];
+    streamChunks = [];
+    streamMode = 'buffer';
+    streamActive = false;
+    streamEnded = false;
+  }
+
+  function beginStreamPlayback(codec){
+    stopAudioPlayback();
+    streamActive = true;
+    streamCodec = resolveMime(codec || DEFAULT_AUDIO_MIME);
+    streamMode = 'buffer';
+    streamChunks = [];
+    streamQueue = [];
+    streamEnded = false;
+
+    if (!HAS_MEDIA_SOURCE || !window.MediaSource || typeof window.MediaSource.isTypeSupported !== 'function' || !window.MediaSource.isTypeSupported(streamCodec)){
+      streamMode = 'buffer';
+      return;
+    }
+
+    streamMode = 'mse';
+    streamMediaSource = new MediaSource();
+    streamObjectUrl = URL.createObjectURL(streamMediaSource);
+
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = streamObjectUrl;
+    attachAudioEvents(audio, streamObjectUrl);
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function'){
+      playPromise.catch(err => console.warn('[Polaris] autoplay rejected', err));
+    }
+
+    const onSourceOpen = () => {
+      if (!streamMediaSource) return;
+      streamMediaSource.removeEventListener('sourceopen', onSourceOpen);
+      try {
+        streamSourceBuffer = streamMediaSource.addSourceBuffer(streamCodec);
+        streamSourceBuffer.mode = 'sequence';
+        streamSourceBuffer.addEventListener('updateend', flushStreamQueue);
+        flushStreamQueue();
+      } catch (err){
+        console.warn('[Polaris] SourceBuffer init failed, reverting to buffered mode', err);
+        teardownStreamingState();
+        streamMode = 'buffer';
+      }
+    };
+
+    streamMediaSource.addEventListener('sourceopen', onSourceOpen);
+  }
+
+  function enqueueStreamChunk(buffer){
+    if (streamMode !== 'mse'){
+      streamChunks.push(buffer);
+      return;
+    }
+    try {
+      const chunk = buffer instanceof ArrayBuffer ? buffer.slice(0) : buffer;
+      streamQueue.push(chunk);
+      flushStreamQueue();
+    } catch (err){
+      console.warn('[Polaris] enqueueStreamChunk failed', err);
+    }
+  }
+
+  function flushStreamQueue(){
+    if (streamMode !== 'mse' || !streamSourceBuffer || !streamMediaSource) return;
+    if (streamSourceBuffer.updating) return;
+
+    if (streamQueue.length){
+      const chunk = streamQueue.shift();
+      try {
+        streamSourceBuffer.appendBuffer(chunk);
+      } catch (err){
+        console.warn('[Polaris] appendBuffer failed, reverting to buffered playback', err);
+        streamChunks.push(chunk);
+        teardownStreamingState();
+        streamMode = 'buffer';
+      }
+      return;
+    }
+
+    if (streamEnded && streamMediaSource.readyState === 'open'){
+      try {
+        streamMediaSource.endOfStream();
+      } catch (err){
+        console.warn('[Polaris] endOfStream failed', err);
+      } finally {
+        streamEnded = false;
+      }
+    }
+  }
+
+  function finalizeStreamPlayback(){
+    if (!streamActive) return;
+    if (streamMode === 'mse'){
+      streamEnded = true;
+      flushStreamQueue();
+    } else if (streamChunks.length){
+      playBytes(mergeArrayBuffers(streamChunks), streamCodec);
+      streamChunks = [];
+    }
+    streamActive = false;
+  }
+
+  function playBytes(buffer, mime){
     try {
       stopAudioPlayback();
-      const blob = new Blob([buffer], { type: mime || DEFAULT_AUDIO_MIME });
+      const blob = new Blob([buffer], { type: resolveMime(mime || DEFAULT_AUDIO_MIME) });
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
-      audio.addEventListener('ended', () => setStatus('ready'));
-      audio.addEventListener('error', () => setStatus('error'));
-      audio.play().catch(err => {
-        console.error('[Polaris] audio play failed', err);
-        setStatus('error');
-      });
-      currentAudio = { audio, url };
+      attachAudioEvents(audio, url);
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === 'function'){
+        playPromise.catch(err => {
+          console.error('[Polaris] audio play failed', err);
+          setStatus('error');
+        });
+      }
     } catch (err){
       console.error('[Polaris] playBytes error', err);
       setStatus('error');
+    } finally {
+      setLoading(false);
     }
+  }
+
+  function stopAudioPlayback(){
+    if (currentAudio && currentAudio.audio){
+      try { currentAudio.audio.pause(); } catch (_) {}
+      try { currentAudio.audio.src = ''; } catch (_) {}
+    }
+    currentAudio = null;
+    teardownStreamingState();
+  }
+
+  function mergeArrayBuffers(buffers){
+    const total = buffers.reduce((acc, buf) => acc + buf.byteLength, 0);
+    const out = new Uint8Array(total);
+    let offset = 0;
+    buffers.forEach(buf => {
+      out.set(new Uint8Array(buf), offset);
+      offset += buf.byteLength;
+    });
+    return out.buffer;
   }
 
   function safeParse(data){

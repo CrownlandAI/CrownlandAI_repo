@@ -35,13 +35,13 @@
 
 ### M2 – Backend-Initialisierung
 
-Das verwendete Modell MUSS `gpt-4o` (OpenAI Realtime-Modell) sein.
+Das verwendete Modell MUSS dem Wert aus `runbook/model_target.yaml` entsprechen (Standard: `gpt-4o`).
 
-Der Agent vergleicht `OPENAI_MODEL_GPT4O` aus der ENV mit dem Zielmodell in `model_target.yaml`.
+Der Agent vergleicht `OPENAI_MODEL` aus der ENV mit dem Zielmodell in `model_target.yaml`.
 
-Beide Einträge müssen exakt den String `gpt-4o` enthalten.
+Beide Einträge müssen exakt denselben String enthalten.
 
-Abweichung (z. B. `gpt4`, `gpt-realtime`, `alias-*`) führt zu:  
+Abweichung (z. B. `gpt4`, `gpt-4`, `alias-*`) führt zu:  
 → **HOLD – model mismatch**
 
 Bei GPT-Ausfall (Timeout, Fehler, Leerantwort):

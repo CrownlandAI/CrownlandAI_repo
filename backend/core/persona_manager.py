@@ -1,11 +1,11 @@
 import os
 from pathlib import Path
-from typing import Tuple, List, Final
+from typing import Tuple, List, Final, Dict
 import yaml
 
 # Neue Pfadquelle: SSOT über system_map (siehe backend.core.paths)
 # BOT_EMB entfällt in der neuen Architektur.
-from backend.core.paths import ROOT, EMBEDDING_INDEX
+from backend.core.paths import ROOT, EMBEDDING_INDEX, get_bot_paths, list_bot_names
 
 # -----------------------------------------------------------------------------
 # Neue API (ohne Bot-Argument), SSOT-konform
@@ -144,26 +144,48 @@ from pathlib import Path
 from typing import Optional
 import yaml
 
-ROOT = Path("/home/ubuntu/CrownlandAI_new")
-VOICE_MAP = ROOT / "bots/thevoice/voice_map.yaml"
+VOICE_MAP_CACHE: Dict[str, dict] = {}
 
-_CANON = {"sam altman":"altman","altman":"altman","sam":"altman",
-          "anita anand":"anand","anand":"anand",
-          "nora young":"young","young":"young","nora":"young",
-          "the vancouver sun":"sun","vancouver sun":"sun","sun":"sun",
-          "polaris":"polaris",
-          "world crisis analyst":"polaris"}
+_CANON = {
+    "sam altman": "altman",
+    "altman": "altman",
+    "sam": "altman",
+    "anita anand": "anand",
+    "anand": "anand",
+    "nora young": "young",
+    "young": "young",
+    "nora": "young",
+    "the vancouver sun": "sun",
+    "vancouver sun": "sun",
+    "sun": "sun",
+    "polaris": "polaris",
+    "world crisis analyst": "polaris",
+}
 
-try:
-    _VOICE_SPEC = yaml.safe_load(VOICE_MAP.read_text(encoding="utf-8")) or {}
-except Exception:
-    _VOICE_SPEC = {}
+
+def _load_voice_map(bot: str) -> dict:
+    key = str(bot).strip().lower()
+    if key in VOICE_MAP_CACHE:
+        return VOICE_MAP_CACHE[key]
+    try:
+        path = get_bot_paths(bot).voice_map
+    except Exception:
+        VOICE_MAP_CACHE[key] = {}
+        return {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except Exception:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    VOICE_MAP_CACHE[key] = data
+    return data
 
 def _canon(key: str) -> str:
     k = (key or "").strip().lower()
     return _CANON.get(k, k)
 
-def resolve_voice_id(persona: str) -> Optional[str]:
+def resolve_voice_id(persona: str, *, bot: str | None = None) -> Optional[str]:
     """
     Liefert die Voice-ID aus voice_map.yaml.
     Unterstützt zwei gängige Strukturen:
@@ -173,16 +195,31 @@ def resolve_voice_id(persona: str) -> Optional[str]:
     p = _canon(persona)
     if p == "sun":  # Text-Only
         return None
-    spec = _VOICE_SPEC or {}
-    node = None
-    if isinstance(spec.get("personas"), dict):
-        node = spec["personas"].get(p)
+    candidates: List[str] = []
+    if bot:
+        candidates.append(str(bot).strip().lower())
     else:
-        node = spec.get(p)
-    if isinstance(node, dict):
-        return node.get("voice_id") or node.get("id") or node.get("voiceId")
-    if isinstance(node, str):
-        return node
+        # Prioritise The Voice for legacy personas, then include all configured bots
+        candidates.append("thevoice")
+        for name in list_bot_names():
+            key = str(name).strip().lower()
+            if key not in candidates:
+                candidates.append(key)
+    for candidate in candidates:
+        spec = _load_voice_map(candidate) or {}
+        node = None
+        if isinstance(spec.get("personas"), dict):
+            node = spec["personas"].get(p)
+        else:
+            node = spec.get(p)
+        if isinstance(node, dict):
+            vid = node.get("voice_id") or node.get("id") or node.get("voiceId")
+            if vid:
+                return str(vid)
+        elif isinstance(node, str):
+            val = node.strip()
+            if val:
+                return val
     return None
 
 def set_active_persona(session_id: str, persona: str) -> PersonaInfo:

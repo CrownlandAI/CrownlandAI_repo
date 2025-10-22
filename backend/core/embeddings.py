@@ -5,15 +5,43 @@ import os
 import json
 import logging
 from pathlib import Path
-from typing import List, Tuple, Final, Optional, Dict, Any
+from typing import List, Tuple, Final, Optional, Dict, Any, Iterable
 
 import numpy as np
 
-from backend.core.paths import ROOT, EMBEDDING_INDEX, EMBEDDINGS_DIR, EMBEDDING_PLAN
+try:
+    from backend.core.chunking.md_chunker import chunk_markdown
+except Exception:
+    def chunk_markdown(text: str) -> List[str]:
+        """Fallback chunker when tiktoken is unavailable."""
+        chunks: List[str] = []
+        block: List[str] = []
+        total = 0
+        for para in (text or "").split("\n\n"):
+            para = para.strip()
+            if not para:
+                continue
+            if total + len(para) > 1600 and block:
+                chunks.append("\n\n".join(block))
+                block = []
+                total = 0
+            block.append(para)
+            total += len(para)
+        if block:
+            chunks.append("\n\n".join(block))
+        return chunks if chunks else [text]
+from backend.core.paths import (
+    ROOT,
+    get_embeddings_dir,
+    get_embedding_index_path,
+    get_embedding_plan_path,
+    get_bot_paths,
+)
 from backend.core.vectorstore.faiss_store import FaissStore
 
 log = logging.getLogger("crownland.embeddings")
 CROWN_DEBUG: Final[bool] = True
+_STORE_CACHE: Dict[str, FaissStore] = {}
 
 # Heuristic gates and filters for RAG
 _SMALL_TALK_PATTERNS: Final[List[str]] = [
@@ -129,14 +157,14 @@ def _hash_embed(text: str, dim: Optional[int] = None) -> np.ndarray:
     return arr / n if n > 0 else arr
 
 
-def _infer_store_dim() -> Optional[int]:
+def _infer_store_dim(bot: str) -> Optional[int]:
     """
-    Versucht, die Ziel-Dimension aus dem vorhandenen FAISS-Index zu lesen.
+    Versucht, die Ziel-Dimension aus dem vorhandenen FAISS-Index des Bots zu lesen.
     Gibt None zurück, wenn nicht möglich.
     """
     try:
-        # Nur der 'all'-Store ist für die Query-Dim relevant
-        idx_path = EMBEDDINGS_DIR / "all" / "faiss.index"
+        base = get_embeddings_dir(bot)
+        idx_path = base / "all" / "faiss.index"
         if not idx_path.is_file():
             return None
         import faiss  # type: ignore
@@ -149,7 +177,7 @@ def _infer_store_dim() -> Optional[int]:
 # -----------------------------
 # Embedding API
 # -----------------------------
-def embed_query(text: str) -> np.ndarray:
+def embed_query(text: str, *, bot: str = "thevoice") -> np.ndarray:
     """
     Holt Embedding für den exakten Text.
     - Nutzt OpenAI, wenn OPENAI_API_KEY gesetzt ist.
@@ -158,9 +186,9 @@ def embed_query(text: str) -> np.ndarray:
     """
     clean = " ".join((text or "").split())
     clean = _normalize_query_text(clean)
+    bot_key = (bot or "thevoice").strip().lower()
     if not clean:
-        # Leere Anfrage -> Nullvektor in Ziel-Dim
-        dim = _infer_store_dim() or _model_dim(os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-large"))
+        dim = _infer_store_dim(bot_key) or _model_dim(os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-large"))
         return np.zeros(dim, dtype=np.float32)
 
     # Optional override: disable remote embeddings even if OPENAI_API_KEY is present
@@ -185,7 +213,7 @@ def embed_query(text: str) -> np.ndarray:
             else:
                 raise TypeError(f"Unexpected embedding payload type: {type(data)}")
             # Sicherheit: Falls Dim-Mismatch mit Store vorliegt, auf Ziel-Dim abbilden
-            target_dim = _infer_store_dim()
+            target_dim = _infer_store_dim(bot_key)
             if target_dim and int(vec.shape[0]) != int(target_dim):
                 log.warning(
                     f"[embed_query] Embedding-Dim {vec.shape[0]} != Store-Dim {target_dim} (model={model}); "
@@ -200,19 +228,19 @@ def embed_query(text: str) -> np.ndarray:
                 log.exception(f"[embed_query] OpenAI-Fehler, nutze Fallback: {e}")
 
     # Offline-Fallback in korrekter Dim
-    target_dim = _infer_store_dim() or _model_dim(model)
+    target_dim = _infer_store_dim(bot_key) or _model_dim(model)
     return _hash_embed(clean, dim=target_dim)
 
 
 # -----------------------------
 # Index & Retrieval
 # -----------------------------
-def load_index() -> Dict[str, Any]:
+def load_index(bot: str = "thevoice") -> Dict[str, Any]:
     """
     Lädt den Embedding-Index (SSOT) aus EMBEDDING_INDEX und liefert ihn als Dict.
     Wirft FileNotFoundError/ValueError bei Problemen.
     """
-    idx_path: Path = EMBEDDING_INDEX
+    idx_path: Path = get_embedding_index_path(bot)
     if not idx_path.is_file() or idx_path.stat().st_size == 0:
         raise FileNotFoundError(f"Embedding index fehlt oder ist leer: {idx_path}")
     import yaml  # lazy
@@ -220,28 +248,150 @@ def load_index() -> Dict[str, Any]:
         return yaml.safe_load(fh)
 
 
-def _get_store_persona_dir(persona: str | None) -> Path:
+def _get_store_persona_dir(bot: str, persona: str | None) -> Path:
     """
-    Ermittelt das Store-Verzeichnis. Für Query wird immer 'all' verwendet.
+    Ermittelt das Store-Verzeichnis. Für Query wird aktuell immer 'all' verwendet.
     (Dokument-Embeddings sind persona-spezifisch, Queries nicht.)
     """
-    return EMBEDDINGS_DIR / "all"
+    base = get_embeddings_dir(bot)
+    return base / "all"
 
 
-def _select_store() -> FaissStore:
-    store_dir = _get_store_persona_dir("all")
+def _resolve_embedding_source_dir(bot: str) -> Optional[Path]:
+    """Best-effort detection of raw embedding documents for the given bot."""
+    bot_key = get_bot_paths(bot).name
+    candidates: List[Path] = []
+    candidates.append(ROOT / "data" / "embeddings" / bot_key)
+    prompts_dir = get_bot_paths(bot).prompts_dir
+    candidates.append(prompts_dir / "embeddings")
+    candidates.append(prompts_dir / f"{bot_key} embeddings")
+    candidates.append(prompts_dir / f"{bot_key.title()} Embeddings")
+    base = prompts_dir.parent
+    candidates.append(base / "embeddings")
+    candidates.append(base / f"{bot_key} embeddings")
+    # Title-case variant (e.g. "Polaris Embeddings")
+    candidates.append(base / f"{bot_key.title()} Embeddings")
+    # Fallback: any sibling directory ending with "Embeddings"
+    for sibling in base.iterdir():
+        if sibling.is_dir() and "embedding" in sibling.name.lower():
+            candidates.append(sibling)
+    for path in candidates:
+        if path.exists() and path.is_dir():
+            return path
+    return None
+
+
+def _iter_embedding_files(base: Path) -> Iterable[Path]:
+    for ext in (".md", ".markdown", ".txt"):
+        for path in sorted(base.rglob(f"*{ext}")):
+            if path.is_file():
+                yield path
+
+
+def _infer_category_from_filename(path: Path) -> str:
+    stem = path.stem
+    markers = ["_Category_", "_Embedding_"]
+    for marker in markers:
+        if marker in stem:
+            suffix = stem.split(marker, 1)[1]
+            break
+    else:
+        suffix = stem
+    clean = suffix.replace("__", "_").replace("_", " ").replace("-", " ").strip()
+    return clean.lower() or "general"
+
+
+def _build_store_from_sources(bot: str, store_dir: Path) -> bool:
+    """
+    Fallback: baut einen FAISS-Store aus den Markdown-Quellen unter /bots,
+    falls kein persistenter Index vorhanden ist.
+    """
+    source_dir = _resolve_embedding_source_dir(bot)
+    if not source_dir:
+        log.warning("[embeddings] No embedding source directory found for bot=%s", bot)
+        return False
+
+    persona = bot.strip().lower()
+    items = []
+    files = list(_iter_embedding_files(source_dir))
+    if not files:
+        log.warning("[embeddings] No embedding files discovered for bot=%s in %s", bot, source_dir)
+        return False
+
+    for doc in files:
+        try:
+            text = doc.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            try:
+                text = doc.read_text(encoding="latin-1")
+            except Exception:
+                log.warning("[embeddings] Unable to read %s", doc)
+                continue
+        except Exception:
+            log.warning("[embeddings] Failed to read %s", doc)
+            continue
+
+        if not text.strip():
+            continue
+
+        chunks = chunk_markdown(text)
+        category = _infer_category_from_filename(doc)
+        for idx, chunk in enumerate(chunks):
+            normalized = chunk.strip()
+            if not normalized:
+                continue
+            vec = embed_query(normalized, bot=bot)
+            try:
+                rel_path = str(doc.relative_to(ROOT))
+            except ValueError:
+                rel_path = str(doc)
+            items.append({
+                "text": normalized,
+                "embedding": vec.astype(np.float32).tolist(),
+                "metadata": {
+                    "bot": persona,
+                    "persona": persona,
+                    "category": category,
+                    "file": str(doc.name),
+                    "source": rel_path,
+                    "chunk_index": idx,
+                },
+            })
+
+    if not items:
+        log.warning("[embeddings] No chunks produced for bot=%s (source=%s)", bot, source_dir)
+        return False
+
+    store_dir.mkdir(parents=True, exist_ok=True)
+    store = FaissStore(store_dir)
+    store.add(items)
+    store.save()
+    log.info("[embeddings] Built ad-hoc FAISS store for bot=%s with %d chunks", bot, len(items))
+    return True
+
+
+def _ensure_store(bot: str) -> FaissStore:
+    key = (bot or "thevoice").strip().lower()
+    existing = _STORE_CACHE.get(key)
+    if existing:
+        return existing
+    store_dir = _get_store_persona_dir(key, "all")
     store = FaissStore(store_dir)
     if not store.load():
-        raise RuntimeError(f"FAISS store missing or invalid at: {store_dir}")
+        if not _build_store_from_sources(key, store_dir):
+            raise RuntimeError(f"FAISS store missing or invalid at: {store_dir}")
+        # reload after build
+        if not store.load():
+            raise RuntimeError(f"Failed to load FAISS store after build at: {store_dir}")
+    _STORE_CACHE[key] = store
     return store
 
 
 def _allowed_categories_from_env() -> Optional[List[str]]:
     raw = os.getenv("RAG_ALLOWED_CATEGORIES", "")
     if not raw.strip():
-        # Default to conservative, factual sets
-        return ["core", "qa", "ethics", "architecture", "governance"]
-    out = []
+        return None
+    out: List[str] = []
     for part in raw.split(","):
         p = part.strip().lower()
         if p:
@@ -272,31 +422,37 @@ def _env_int(name: str, default: int) -> int:
 # -----------------------------
 # Embedding Plan (YAML) – SSOT
 # -----------------------------
-_PLAN_CACHE: Optional[Dict[str, Any]] = None
+_PLAN_CACHE: Dict[str, Optional[Dict[str, Any]]] = {}
 
 
-def _load_embedding_plan() -> Optional[Dict[str, Any]]:
-    global _PLAN_CACHE
-    if _PLAN_CACHE is not None:
-        return _PLAN_CACHE
+def _load_embedding_plan(bot: str) -> Optional[Dict[str, Any]]:
+    key = (bot or "thevoice").strip().casefold()
+    if key in _PLAN_CACHE:
+        return _PLAN_CACHE[key]
     try:
         import yaml
-        with open(EMBEDDING_PLAN, "r", encoding="utf-8") as fh:
+        plan_path = get_embedding_plan_path(bot)
+        if not plan_path.is_file():
+            _PLAN_CACHE[key] = None
+            return None
+        with open(plan_path, "r", encoding="utf-8") as fh:
             data = yaml.safe_load(fh) or {}
         if not isinstance(data, dict):
+            _PLAN_CACHE[key] = None
             return None
-        _PLAN_CACHE = data
+        _PLAN_CACHE[key] = data
         return data
     except Exception:
+        _PLAN_CACHE[key] = None
         return None
 
 
-def _persona_category_priorities(persona: str) -> Dict[str, Any]:
+def _persona_category_priorities(persona: str, bot: str) -> Dict[str, Any]:
     """Return persona-specific category priority lists from embedding plan.
     Fallback to env categories if plan missing.
     Shape: {"primary": [...], "secondary": [...], "optional": [...], "disallowed": [...], "all_allowed": set([...])}
     """
-    plan = _load_embedding_plan()
+    plan = _load_embedding_plan(bot)
     pkey = (persona or "all").strip().casefold()
     if plan and isinstance(plan.get("persona_priority_matrix"), dict):
         m = plan["persona_priority_matrix"].get(pkey) or plan["persona_priority_matrix"].get("all")
@@ -331,6 +487,31 @@ def _persona_category_priorities(persona: str) -> Dict[str, Any]:
                 "all_allowed": all_allowed,
             }
     # Fallback: env categories as allowed
+    def _store_categories(bot_key: str) -> List[str]:
+        try:
+            store = _ensure_store(bot_key)
+            cats: set[str] = set()
+            for meta in getattr(store, "_metadata", []) or []:
+                try:
+                    raw = str((meta or {}).get("category") or "").strip().casefold()
+                except Exception:
+                    raw = ""
+                if raw:
+                    cats.add(raw)
+            return sorted(cats)
+        except Exception:
+            return []
+
+    inferred = _store_categories(bot)
+    if inferred:
+        return {
+            "primary": [],
+            "secondary": [],
+            "optional": [],
+            "disallowed": [],
+            "all_allowed": set(inferred),
+        }
+
     cats = _allowed_categories_from_env() or []
     return {
         "primary": [],
@@ -364,7 +545,7 @@ def _overlap_ok(q: str, t: str, min_overlap: int) -> bool:
     return len(qtok & ttok) >= min_overlap
 
 
-def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
+def select_chunks(query: str, persona: str, top_k: int = 6, *, bot: str = "thevoice") -> List[str]:
     """
     Persona-aware FAISS retrieval with:
     - Category whitelist (env RAG_ALLOWED_CATEGORIES)
@@ -374,9 +555,10 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
     - Generator-noise filter via filter_chunks()
     """
     try:
+        bot_key = (bot or "thevoice").strip().casefold()
         q_norm = _normalize_query_text(query)
-        q_vec = embed_query(q_norm)
-        store = _select_store()
+        q_vec = embed_query(q_norm, bot=bot_key)
+        store = _ensure_store(bot_key)
         persona_norm = (persona or "all").strip().casefold()
 
         requested_top_k = top_k if isinstance(top_k, int) and top_k > 0 else 6
@@ -398,7 +580,7 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
             min_overlap = global_overlap
 
         # Persona synonyms
-        synonyms = {"all"}
+        synonyms = {"all", bot_key}
         if persona_norm in {"sun", "the sun", "vancouver sun", "the vancouver sun"}:
             synonyms.update({"sun", "the sun", "vancouver sun", "the vancouver sun"})
         elif persona_norm in {"altman", "sam", "sam altman"}:
@@ -407,11 +589,13 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
             synonyms.update({"anand", "anita", "anita anand"})
         elif persona_norm in {"young", "nora", "nora young"}:
             synonyms.update({"young", "nora", "nora young"})
+        elif persona_norm in {"polaris", "world crisis analyst"}:
+            synonyms.update({"polaris", "world crisis analyst"})
         else:
             synonyms.add(persona_norm)
 
         # Resolve category priorities from plan (SSOT)
-        prio = _persona_category_priorities(persona_norm)
+        prio = _persona_category_priorities(persona_norm, bot_key)
         allow_cats = sorted(prio["all_allowed"]) if prio.get("all_allowed") else None
         flt = {"persona": list(synonyms)}
         if allow_cats:
@@ -494,17 +678,18 @@ def select_chunks(query: str, persona: str, top_k: int = 6) -> List[str]:
         return []
 
 
-def store_info() -> Dict[str, Any]:
+def store_info(bot: str = "thevoice") -> Dict[str, Any]:
     """Gibt Basisinformationen zum aktiven Store zurück (Dim/Count/Pfad)."""
-    store = _select_store()
+    bot_key = (bot or "thevoice").strip().casefold()
+    store = _ensure_store(bot_key)
     return {
-        "path": str(_get_store_persona_dir("all")),
+        "path": str(_get_store_persona_dir(bot_key, "all")),
         "dim": int(store.dim or (store.index.d if store.index is not None else 0)),
         "count": int(store.count),
     }
 
 
-def debug_retrieve(query: str, persona: str, top_k: int = 6) -> Dict[str, Any]:
+def debug_retrieve(query: str, persona: str, top_k: int = 6, *, bot: str = "thevoice") -> Dict[str, Any]:
     """
     Führt eine Debug‑Suche aus und liefert Diagnose:
     - store_dim, query_dim
@@ -512,13 +697,14 @@ def debug_retrieve(query: str, persona: str, top_k: int = 6) -> Dict[str, Any]:
     - Trefferanzahl gefiltert/unfiltered
     - eine Vorschau der Top‑Treffer (gekürzt)
     """
-    q_vec = embed_query(query)
+    bot_key = (bot or "thevoice").strip().casefold()
+    q_vec = embed_query(query, bot=bot_key)
     q_dim = int(q_vec.shape[0]) if hasattr(q_vec, "shape") else None
-    store = _select_store()
+    store = _ensure_store(bot_key)
     s_dim = int(store.dim or (store.index.d if store.index else 0))
 
     persona_norm = (persona or "all").strip().casefold()
-    syn = {"all"}
+    syn = {"all", bot_key}
     if persona_norm in {"sun", "the sun", "vancouver sun", "the vancouver sun"}:
         syn.update({"sun", "the sun", "vancouver sun", "the vancouver sun"})
     elif persona_norm in {"altman", "sam", "sam altman"}:
@@ -527,6 +713,8 @@ def debug_retrieve(query: str, persona: str, top_k: int = 6) -> Dict[str, Any]:
         syn.update({"anand", "anita", "anita anand"})
     elif persona_norm in {"young", "nora", "nora young"}:
         syn.update({"young", "nora", "nora young"})
+    elif persona_norm in {"polaris", "world crisis analyst"}:
+        syn.update({"polaris", "world crisis analyst"})
     else:
         syn.add(persona_norm)
 
@@ -557,8 +745,8 @@ def debug_retrieve(query: str, persona: str, top_k: int = 6) -> Dict[str, Any]:
         return out
 
     # Include plan-based category allowances
-    prio = _persona_category_priorities(persona_norm)
-    info = store_info()
+    prio = _persona_category_priorities(persona_norm, bot_key)
+    info = store_info(bot=bot_key)
     info.update({
         "query_dim": q_dim,
         "persona": persona_norm,
@@ -589,6 +777,17 @@ def get_context(chunks: List[str], max_chars: int = 8000) -> str:
     return "\n\n".join(out)
 
 
+def ensure_store(bot: str = "thevoice") -> bool:
+    """Stellt sicher, dass für den Bot ein FAISS-Store geladen oder gebaut ist."""
+    try:
+        _ensure_store((bot or "thevoice").strip().casefold())
+        return True
+    except Exception as exc:
+        if CROWN_DEBUG:
+            log.exception("[ensure_store] failed for bot=%s", bot)
+        return False
+
+
 # -----------------------------
 # Legacy-Kompatibilität
 # -----------------------------
@@ -607,7 +806,7 @@ def load_index_legacy(bot: str) -> Tuple[bool, str, str]:
 
 def read_index(bot: str):
     try:
-        return load_index()
+        return load_index(bot)
     except Exception:
         ok, idx, _ = load_index_legacy(bot)
         if not ok:
@@ -621,11 +820,11 @@ def read_index(bot: str):
 # Smoke-Test
 # -----------------------------
 def run_embeddings_smoke() -> str:
-    v = embed_query("Kurztest für Embeddings – Crownland AI.")
+    v = embed_query("Kurztest für Embeddings – Crownland AI.", bot="thevoice")
     assert isinstance(v, np.ndarray) and v.ndim == 1 and v.size > 0
     # Retrieval (falls Store vorhanden)
     try:
-        chunks = select_chunks("Was ist Crownland AI?", "altman", 3)
+        chunks = select_chunks("Was ist Crownland AI?", "altman", 3, bot="thevoice")
         assert isinstance(chunks, list)
     except Exception:
         pass

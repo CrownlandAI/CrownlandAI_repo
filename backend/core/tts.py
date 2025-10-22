@@ -2,14 +2,18 @@
 # ElevenLabs TTS – Streaming (HTTP chunked) + Non-Streaming Fallback
 from __future__ import annotations
 
-import os
+import asyncio
+import base64
 import json
 import logging
-from typing import AsyncGenerator, Optional, Dict
-import asyncio
+import os
 import threading
+from typing import AsyncGenerator, AsyncIterator, Dict, Iterable, Optional
+from urllib.parse import urlencode, urlparse
 
 import httpx
+import websockets
+from websockets.exceptions import ConnectionClosed, ConnectionClosedError
 
 log = logging.getLogger("crownland.tts")
 
@@ -35,6 +39,19 @@ DEF_SPEAKER_BOOST    = os.getenv("ELEVEN_SPEAKER_BOOST", "true").strip().lower()
 
 # Optional: prefer official SDK for streaming
 ELEVEN_USE_SDK = os.getenv("ELEVEN_USE_SDK", "").strip().lower() in {"1","true","yes","on"}
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+STREAM_MAX_CHARS = max(16, _env_int("ELEVEN_STREAM_CHUNK_CHARS", _env_int("TTS_TEXT_CHUNK_CHARS", 60)))
+STREAM_MIN_CHARS = max(8, min(STREAM_MAX_CHARS - 4, _env_int("ELEVEN_STREAM_MIN_CHARS", 32)))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -210,6 +227,211 @@ async def astream_tts_for_persona(text: str, persona: Optional[str]) -> AsyncGen
         except Exception as e:
             log.exception("astream_tts_for_persona failed: %s", e)
             return
+
+
+_MIN_CHUNK_MS = 50
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ElevenLabs Realtime WebSocket Streaming
+# ─────────────────────────────────────────────────────────────────────────────
+def _normalize_chunk_schedule(values: Iterable[int], *, origin: str = "config") -> tuple[int, ...]:
+    original = tuple(values)
+    if not original:
+        adjusted = (_MIN_CHUNK_MS,)
+        log.warning("ElevenLabs chunk schedule from %s yielded no values; using %s ms floor", origin, adjusted)
+        return adjusted
+
+    adjusted: list[int] = []
+    clamped = False
+    for item in original:
+        candidate = item if item >= _MIN_CHUNK_MS else _MIN_CHUNK_MS
+        if candidate != item:
+            clamped = True
+        adjusted.append(candidate)
+
+    result = tuple(adjusted)
+    if clamped:
+        log.warning(
+            "Adjusted ElevenLabs chunk schedule (%s) to respect %s ms minimum: %s → %s",
+            origin,
+            _MIN_CHUNK_MS,
+            original,
+            result,
+        )
+    return result
+
+
+def _load_chunk_schedule(default: tuple[int, ...]) -> tuple[int, ...]:
+    raw = os.getenv("ELEVEN_CHUNK_SCHEDULE")
+    if not raw:
+        return _normalize_chunk_schedule(default, origin="default")
+    try:
+        values = [int(x.strip()) for x in raw.split(",") if x.strip()]
+        result = tuple(v for v in values if v > 0)
+        if result:
+            return _normalize_chunk_schedule(result, origin="ELEVEN_CHUNK_SCHEDULE")
+    except ValueError:
+        log.warning("Invalid ELEVEN_CHUNK_SCHEDULE=%r (expected comma-separated ints)", raw)
+    return _normalize_chunk_schedule(default, origin="default")
+
+
+_DEFAULT_CHUNK_SCHEDULE: tuple[int, ...] = _load_chunk_schedule((80, 160, 240, 320))
+
+
+def _build_ws_url(voice_id: str) -> str:
+    base = ELEVEN_API_BASE.rstrip("/")
+    parsed = urlparse(base if "://" in base else f"https://{base}")
+    scheme = "wss" if parsed.scheme == "https" else "ws"
+    netloc = parsed.netloc or parsed.path
+    prefix = parsed.path.rstrip("/")
+    path = f"{prefix}/v1/text-to-speech/{voice_id}/stream-input"
+    query = urlencode(
+        {
+            "model_id": ELEVEN_MODEL,
+            "output_format": ELEVEN_OUTPUT_FORMAT,
+        }
+    )
+    return f"{scheme}://{netloc}{path}?{query}"
+
+
+async def _async_text_chunker(source: AsyncIterator[str]) -> AsyncIterator[str]:
+    """Aggregate streamed text into speech-friendly chunks.
+
+    ElevenLabs expects chunks with word boundaries; we buffer until we hit a
+    separator or a configurable size threshold, then emit with a trailing space.
+    """
+    hard_delimiters = (".", "!", "?", ":", ";", "\n")
+    buffer = ""
+    async for fragment in source:
+        if not fragment:
+            continue
+        buffer += fragment
+        while buffer:
+            flush_index: Optional[int] = None
+
+            if len(buffer) >= STREAM_MAX_CHARS:
+                flush_index = buffer.rfind(" ", 0, STREAM_MAX_CHARS)
+                if flush_index == -1 or flush_index < STREAM_MIN_CHARS:
+                    flush_index = STREAM_MAX_CHARS
+            else:
+                last_hard = -1
+                for delimiter in hard_delimiters:
+                    pos = buffer.rfind(delimiter)
+                    if pos > last_hard:
+                        last_hard = pos
+                if last_hard != -1 and len(buffer) - last_hard >= 1:
+                    flush_index = last_hard + 1
+                elif len(buffer) >= STREAM_MIN_CHARS:
+                    last_space = buffer.rfind(" ")
+                    if last_space != -1:
+                        flush_index = last_space + 1
+
+            if flush_index is None or flush_index <= 0:
+                break
+
+            chunk = buffer[:flush_index]
+            buffer = buffer[flush_index:]
+            trimmed = chunk.strip()
+            if not trimmed:
+                continue
+            yield trimmed if trimmed.endswith(" ") else f"{trimmed} "
+    if buffer:
+        trimmed = buffer.strip()
+        if trimmed:
+            yield trimmed if trimmed.endswith(" ") else f"{trimmed} "
+
+
+async def realtime_tts_stream_for_persona(
+    text_stream: AsyncIterator[str],
+    persona: Optional[str],
+    *,
+    chunk_length_schedule: Iterable[int] | None = None,
+) -> AsyncGenerator[bytes, None]:
+    """Bridge an async stream of text fragments into ElevenLabs realtime audio."""
+    if not ELEVEN_API_KEY:
+        log.error("ELEVENLABS_API_KEY is missing")
+        return
+
+    voice_id = _voice_id_for_persona(persona)
+    if not voice_id:
+        log.error("No ElevenLabs voice configured for persona=%r (ELEVEN_VOICE_* or ELEVEN_VOICE)", persona)
+        return
+
+    url = _build_ws_url(voice_id)
+    headers = {
+        "xi-api-key": ELEVEN_API_KEY,
+        "accept": "application/json",
+    }
+
+    schedule = (
+        _normalize_chunk_schedule(tuple(int(x) for x in chunk_length_schedule), origin="function")
+        if chunk_length_schedule
+        else _DEFAULT_CHUNK_SCHEDULE
+    )
+    voice_settings = _voice_settings_for_persona(persona)
+
+    async def sender(ws):
+        try:
+            # Warm-up to trigger generator immediately
+            warmup = {
+                "text": " ",
+                "try_trigger_generation": True,
+                "voice_settings": voice_settings,
+                "generation_config": {"chunk_length_schedule": list(schedule)},
+            }
+            await ws.send(json.dumps(warmup))
+            async for chunk in _async_text_chunker(text_stream):
+                payload = {"text": chunk, "try_trigger_generation": True}
+                await ws.send(json.dumps(payload))
+        except ConnectionClosedError as exc:
+            log.warning("Realtime TTS sender connection closed: %s", exc)
+        except Exception:
+            log.exception("Realtime TTS sender failed")
+            raise
+        finally:
+            try:
+                await ws.send(json.dumps({"text": ""}))
+            except Exception:
+                # Socket might already be closed; that's fine.
+                pass
+
+    try:
+        async with websockets.connect(
+            url,
+            extra_headers=headers,
+            ping_interval=20,
+            ping_timeout=20,
+            max_size=None,
+        ) as ws:
+            sender_task = asyncio.create_task(sender(ws))
+            try:
+                async for raw in ws:
+                    try:
+                        data = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+                    audio = data.get("audio")
+                    if audio:
+                        try:
+                            yield base64.b64decode(audio)
+                        except Exception:
+                            log.warning("Failed to decode ElevenLabs realtime chunk (len=%s)", len(audio))
+                    if data.get("isFinal") or data.get("event") == "completion":
+                        break
+            except ConnectionClosed as exc:
+                if exc.code not in (1000, 1001):
+                    log.warning("Realtime TTS connection closed unexpectedly: %s", exc)
+            finally:
+                if not sender_task.done():
+                    sender_task.cancel()
+                    try:
+                        await sender_task
+                    except asyncio.CancelledError:
+                        pass
+    except Exception as exc:
+        log.exception("realtime_tts_stream_for_persona failed")
+        raise
 
 
 # ─────────────────────────────────────────────────────────────────────────────

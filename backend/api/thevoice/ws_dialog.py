@@ -19,10 +19,9 @@ from backend.core.persona_manager import persona_manager
 from backend.core import state as session_state
 from backend.core import embeddings, refusals
 from backend.core.response import generate_sun_article, generate_response
-from backend.core.fallback import load_fallback
 from backend.core.memory import log_turn
 from backend.core.ethics import embedding_guard
-from backend.core.tts import generate_tts_audio_for_persona
+from backend.api.voice_stream_handler import handle_voice_turn
 from scripts import log_session
 
 ws_router_dialog = APIRouter()
@@ -272,34 +271,49 @@ async def thevoice_dialog(ws: WebSocket):
                 await ws.send_json({"type": "diagnostic", "stage": "sun", "level": "error", "detail": "article_failed"})
                 continue
 
-        # Non-Sun: NLG → Text erzeugen
-        try:
-            text_response = generate_response(
-                filtered_text,
-                persona,
-                grounding=chunks,
-                mode=io_mode,
-                session_id=ws.state.sid,
-                bot=BOT_NAME,
-            )
-        except Exception as gen_err:
-            log.warning("[NLG] failing (%s) -> echo", gen_err)
-            text_response = filtered_text
+        text_only_override = _session_text_only(ws.state.sid)
+        use_streaming = os.getenv("ELEVEN_STREAMING", "true").strip().lower() in {"1", "true", "yes"}
+        enable_realtime = os.getenv("VOICE_REALTIME_STREAMING", "true").strip().lower() in {"1", "true", "yes", "auto"}
 
-        if isinstance(text_response, dict):
-            await ws.send_json(text_response)
-            resp_format = text_response.get("format")
-            data = text_response.get("data")
-            payload = {"format": resp_format, "data": data} if resp_format else text_response
-            await _maybe_await(log_session.log_bot_response(
-                BOT_NAME,
-                ws.state.sid,
-                payload,
-                source="ws",
-                user_id=user_id,
-                persona=persona,
-                io_mode=io_mode,
-            ))
+        if text_only_override:
+            try:
+                text_response = generate_response(
+                    filtered_text,
+                    persona,
+                    grounding=chunks,
+                    mode=io_mode,
+                    session_id=ws.state.sid,
+                    bot=BOT_NAME,
+                )
+            except Exception as gen_err:
+                log.warning("[NLG] failing (%s) -> echo", gen_err)
+                text_response = filtered_text
+
+            if isinstance(text_response, dict):
+                await ws.send_json(text_response)
+                payload = {"format": text_response.get("format"), "data": text_response.get("data")}
+                await _maybe_await(log_session.log_bot_response(
+                    BOT_NAME,
+                    ws.state.sid,
+                    text_response if text_response.get("format") else payload,
+                    source="ws",
+                    user_id=user_id,
+                    persona=persona,
+                    io_mode=io_mode,
+                ))
+            else:
+                payload = {"type": "response_text", "persona": persona, "text": text_response}
+                await ws.send_json(payload)
+                await _maybe_await(log_session.log_bot_response(
+                    BOT_NAME,
+                    ws.state.sid,
+                    {"format": "text", "data": payload},
+                    source="ws",
+                    user_id=user_id,
+                    persona=persona,
+                    io_mode=io_mode,
+                ))
+
             await _maybe_await(log_turn(
                 session_id=sid,
                 input_text=filtered_text,
@@ -310,63 +324,24 @@ async def thevoice_dialog(ws: WebSocket):
             ))
             continue
 
-        # Immer Text-Payload (auch wenn später Audio kommt)
-        payload = {"type": "response_text", "persona": persona, "text": text_response}
-
-        # TEXT-ONLY zur Laufzeit prüfen: Text senden + loggen, KEIN TTS
-        if _session_text_only(ws.state.sid):
-            await ws.send_json(payload)
-            await _maybe_await(log_turn(
-                session_id=sid, input_text=filtered_text, persona=persona,
-                fallback_used=False, audio_bytes=None
-            ))
-            await _maybe_await(log_session.log_bot_response(
-                BOT_NAME, ws.state.sid, {"format": "text", "data": payload}, source="ws", user_id=user_id, persona=persona, io_mode=io_mode
-            ))
-            continue
-
-        # Voice-Modus: Text zuerst loggen (voll), dann Audio
-        await _maybe_await(log_session.log_bot_response(
-            BOT_NAME, ws.state.sid, {"format": "text", "data": payload}, source="ws", user_id=user_id, persona=persona, io_mode=io_mode
-        ))
-
-        audio = generate_tts_audio_for_persona(text_response, persona)
-        used_fallback = False
-
-        if audio:
-            await ws.send_bytes(audio)
-        else:
-            await ws.send_json({
-                "type": "diagnostic",
-                "stage": "tts",
-                "level": "error",
-                "detail": "no_audio_from_tts",
-                "persona": persona
-            })
-            fb = load_fallback(persona)
-            if fb:
-                used_fallback = True
-                await ws.send_bytes(fb)
-            else:
-                await ws.send_json({
-                    "type": "diagnostic",
-                    "stage": "tts",
-                    "level": "error",
-                    "detail": "no_fallback_audio",
-                    "persona": persona
-                })
-
-        # Abschluss-Logging des Turns
-        await _maybe_await(log_session.log_event(BOT_NAME, ws.state.sid, {
-            "name": "bot_audio",
-            "content_type": "audio" if audio else "fallback",
-            "bytes": len(audio) if audio else 0
-        }, persona=persona, io_mode=io_mode, source="ws"))
-
-        await _maybe_await(log_turn(
-            session_id=sid, input_text=filtered_text, persona=persona,
-            fallback_used=used_fallback, audio_bytes=audio if audio else None
-        ))
+        await handle_voice_turn(
+            ws,
+            bot_name=BOT_NAME,
+            persona=persona,
+            filtered_text=filtered_text,
+            grounding=chunks,
+            io_mode=io_mode,
+            sid=ws.state.sid,
+            user_id=user_id,
+            source="ws",
+            log_session=log_session,
+            log_turn=log_turn,
+            generate_response_fn=generate_response,
+            use_streaming=use_streaming,
+            enable_realtime=enable_realtime,
+            temperature=0.3,
+        )
+        continue
 
 
 def run_ws_smoke() -> str:

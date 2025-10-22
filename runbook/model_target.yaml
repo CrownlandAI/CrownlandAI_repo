@@ -1,5 +1,5 @@
 expected_model: gpt-4o
 version_label: ChatGPT Realtime
 comment: >
-  Dieses Modell ist als OpenAI-Realtime-Modell für alle Text-Interaktionen zu verwenden.
-  Abweichungen sind nicht zulässig. Einträge wie "gpt4", "gpt-4-0613", "gpt-realtime" sind nicht gültig.
+  Dieses Modell ist das aktuelle Standard-LLM für alle Text-Interaktionen.
+  Falls ein neues Modell verwendet werden soll, passe expected_model und die ENV-Variable OPENAI_MODEL konsistent an.

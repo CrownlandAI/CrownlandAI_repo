@@ -265,24 +265,62 @@ async def answer(request: Request):
         except Exception:
             pass
 
-    # NLG (Core)
-    try:
-        answer_text = generate_response(
-            filtered,
-            persona,
-            grounding=chunks,
-            session_id=sid,
-            mode=io_mode,
-            bot=BOT_NAME,
-        )  # -> str or dict
-    except Exception as e:
-        log.warning("generate_response failed: %s — echoing user text", e)
-        answer_text = filtered
+    persona_key = (persona or "").strip().lower()
+    io_mode_value = str(io_mode or "").strip().lower()
 
-    if isinstance(answer_text, dict):
-        resp_format = answer_text.get("format") if isinstance(answer_text, dict) else None
-        data = answer_text.get("data") if isinstance(answer_text, dict) else None
-        payload = {"format": resp_format, "data": data} if resp_format else answer_text
+    if _IS_PROBE(filtered):
+        event_payload = {
+            "type": "anti_probe",
+            "persona": persona,
+            "io_mode": io_mode,
+            "source": "V5-anti_probe_detection",
+            "preview": filtered[:240],
+        }
+        try:
+            log_session.log_event(
+                BOT_NAME,
+                sid,
+                event_payload,
+                persona=persona,
+                io_mode=io_mode,
+                source="voice",
+            )
+        except Exception:
+            pass
+
+        is_sun = persona_key in {"vancouver sun", "the vancouver sun", "sun"}
+        wants_text = io_mode_value.startswith("text")
+
+        if is_sun and wants_text:
+            article = refusals.sun_refusal_article(filtered)
+            payload = {
+                "type": "bot_response",
+                "format": "sun_article",
+                "data": article.model_dump(),
+            }
+            try:
+                log_session.log_bot_response(
+                    BOT_NAME,
+                    sid,
+                    payload,
+                    source="voice",
+                    persona=persona,
+                    django_user_id=user_id,
+                    io_mode=io_mode,
+                )
+            except Exception:
+                pass
+            return payload
+
+        refusal_text = refusals.friendly_refusal_text(persona)
+        payload = {
+            "type": "bot_response",
+            "format": "text",
+            "data": {
+                "persona": persona,
+                "text": refusal_text,
+            },
+        }
         try:
             log_session.log_bot_response(
                 BOT_NAME,
@@ -295,9 +333,40 @@ async def answer(request: Request):
             )
         except Exception:
             pass
-        return answer_text
+        return payload
 
-    if str(io_mode).strip().lower().startswith("text"):
+    if io_mode_value.startswith("text"):
+        try:
+            answer_text = generate_response(
+                filtered,
+                persona,
+                grounding=chunks,
+                session_id=sid,
+                mode=io_mode,
+                bot=BOT_NAME,
+            )
+        except Exception as e:
+            log.warning("generate_response failed: %s — echoing user text", e)
+            answer_text = filtered
+
+        if isinstance(answer_text, dict):
+            resp_format = answer_text.get("format") if isinstance(answer_text, dict) else None
+            data = answer_text.get("data") if isinstance(answer_text, dict) else None
+            payload = {"format": resp_format, "data": data} if resp_format else answer_text
+            try:
+                log_session.log_bot_response(
+                    BOT_NAME,
+                    sid,
+                    payload,
+                    source="voice",
+                    persona=persona,
+                    django_user_id=user_id,
+                    io_mode=io_mode,
+                )
+            except Exception:
+                pass
+            return answer_text
+
         payload = {
             "type": "response_text",
             "persona": persona,
@@ -317,11 +386,187 @@ async def answer(request: Request):
             pass
         return payload
 
+    def _resolve_answer_text():
+        try:
+            return generate_response(
+                filtered,
+                persona,
+                grounding=chunks,
+                session_id=sid,
+                mode=io_mode,
+                bot=BOT_NAME,
+            )
+        except Exception as e:
+            log.warning("generate_response failed: %s — echoing user text", e)
+            return filtered
+
+    answer_text = None
+
     # TTS (Streaming bevorzugt)
     from backend.core.tts import astream_tts_for_persona, generate_tts_audio_for_persona
-    use_streaming = os.getenv("ELEVEN_STREAMING", "true").strip().lower() in {"1","true","yes"}
+    use_streaming = os.getenv("ELEVEN_STREAMING", "true").strip().lower() in {"1", "true", "yes"}
+    enable_realtime = os.getenv("VOICE_REALTIME_STREAMING", "true").strip().lower() in {"1", "true", "yes", "auto"}
 
-    if use_streaming:
+    if use_streaming and enable_realtime:
+        from backend.core.voice_stream import VoiceStreamCallbacks, VoiceStreamPipeline, VoiceStreamError
+
+        voice_state = {
+            "text": "",
+            "audio_bytes": 0,
+            "audio_started": False,
+            "failed": False,
+        }
+
+        async def _cb_text_end(text: str):
+            voice_state["text"] = text or ""
+
+        async def _cb_audio_start(_: str):
+            voice_state["audio_started"] = True
+
+        async def _cb_audio_end(total: int):
+            voice_state["audio_bytes"] = int(total or 0)
+
+        async def _cb_error(exc: Exception):
+            log.warning("Voice streaming error: %s", exc)
+            voice_state["failed"] = True
+
+        callbacks = VoiceStreamCallbacks(
+            on_text_end=_cb_text_end,
+            on_audio_start=_cb_audio_start,
+            on_audio_end=_cb_audio_end,
+            on_error=_cb_error,
+        )
+
+        pipeline = VoiceStreamPipeline(
+            filtered,
+            persona,
+            grounding=chunks,
+            mode=io_mode,
+            session_id=sid,
+            bot=BOT_NAME,
+            source="voice",
+            user_id=user_id,
+            temperature=0.3,
+            callbacks=callbacks,
+        )
+
+        async def _voice_stream():
+            try:
+                async for chunk in pipeline.stream_audio():
+                    yield chunk
+            except VoiceStreamError:
+                voice_state["failed"] = True
+                if voice_state["audio_started"]:
+                    try:
+                        log_session.log_event(
+                            BOT_NAME,
+                            sid,
+                            {
+                                "name": "bot_audio",
+                                "content_type": "audio",
+                                "bytes": voice_state["audio_bytes"],
+                                "realtime_error": True,
+                            },
+                            persona=persona,
+                            io_mode=io_mode,
+                            source="voice",
+                        )
+                    except Exception:
+                        pass
+                    return
+
+                fallback_text = generate_response(
+                    filtered,
+                    persona,
+                    grounding=chunks,
+                    session_id=sid,
+                    mode=io_mode,
+                    bot=BOT_NAME,
+                )
+                if isinstance(fallback_text, dict):
+                    fallback_text = fallback_text.get("text") or fallback_text.get("data", {}).get("text") or ""
+                fallback_text = str(fallback_text or "")
+
+                if fallback_text:
+                    try:
+                        log_session.log_bot_response(
+                            BOT_NAME,
+                            sid,
+                            {"text": fallback_text},
+                            source="voice",
+                            persona=persona,
+                            django_user_id=user_id,
+                            io_mode=io_mode,
+                        )
+                    except Exception:
+                        pass
+
+                audio_blob = generate_tts_audio_for_persona(fallback_text, persona)
+                if not audio_blob:
+                    fb = load_fallback(persona)
+                    if not fb:
+                        raise HTTPException(status_code=503, detail="TTS and fallback unavailable")
+                    audio_blob = fb
+
+                voice_state["audio_bytes"] = len(audio_blob or b"")
+
+                try:
+                    log_session.log_event(
+                        BOT_NAME,
+                        sid,
+                        {
+                            "name": "bot_audio",
+                            "content_type": "audio",
+                            "bytes": len(audio_blob),
+                            "realtime_fallback": True,
+                        },
+                        persona=persona,
+                        io_mode=io_mode,
+                        source="voice",
+                    )
+                except Exception:
+                    pass
+                yield audio_blob
+            else:
+                text_payload = voice_state["text"] or pipeline.final_text
+                if text_payload:
+                    try:
+                        log_session.log_bot_response(
+                            BOT_NAME,
+                            sid,
+                            {"text": text_payload},
+                            source="voice",
+                            persona=persona,
+                            django_user_id=user_id,
+                            io_mode=io_mode,
+                        )
+                    except Exception:
+                        pass
+                try:
+                    log_session.log_event(
+                        BOT_NAME,
+                        sid,
+                        {
+                            "name": "bot_audio",
+                            "content_type": "audio",
+                            "bytes": voice_state["audio_bytes"],
+                            "realtime": True,
+                        },
+                        persona=persona,
+                        io_mode=io_mode,
+                        source="voice",
+                    )
+                except Exception:
+                    pass
+
+        return StreamingResponse(
+            _voice_stream(),
+            media_type="audio/mpeg",
+            headers={"Content-Disposition": "inline; filename=output.mp3"},
+        )
+    elif use_streaming:
+        if answer_text is None:
+            answer_text = _resolve_answer_text()
         async def _gen():
             got = False
             try:
@@ -331,18 +576,29 @@ async def answer(request: Request):
                         yield chunk
             finally:
                 if not got:
-                    # Wenn gar nichts kam, liefern wir nichts; der Client bekommt 0 Bytes.
-                    # (Optional: hier ließe sich auch noch fallback-bytes nachschieben.)
-                    pass
-        # Best-effort: log bot response text for admin/analytics
+                    return
         try:
-            log_session.log_bot_response(BOT_NAME, sid, {"text": answer_text}, source="voice", persona=persona, django_user_id=user_id)
+            log_session.log_bot_response(
+                BOT_NAME,
+                sid,
+                {"text": answer_text},
+                source="voice",
+                persona=persona,
+                django_user_id=user_id,
+                io_mode=io_mode,
+            )
         except Exception:
             pass
-        return StreamingResponse(_gen(), media_type="audio/mpeg",
-                                 headers={"Content-Disposition": "inline; filename=output.mp3"})
+        return StreamingResponse(
+            _gen(),
+            media_type="audio/mpeg",
+            headers={"Content-Disposition": "inline; filename=output.mp3"},
+        )
 
     # Fallback: non-streaming
+    if answer_text is None:
+        answer_text = _resolve_answer_text()
+
     audio = generate_tts_audio_for_persona(answer_text, persona)
     if not audio:
         fb = load_fallback(persona)

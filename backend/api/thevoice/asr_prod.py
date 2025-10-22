@@ -7,7 +7,7 @@ import logging
 import shutil
 import tempfile
 import subprocess
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from faster_whisper import WhisperModel
 
@@ -26,12 +26,57 @@ ASR_DUMP_DIR = os.getenv("ASR_DUMP_DIR")                        # z.B. "/tmp/asr
 ASR_LANGUAGE = os.getenv("ASR_LANGUAGE", "en").strip() or None  # Setze auf "en" um Language Detection zu überspringen
 ASR_BEAM_SIZE = int(os.getenv("ASR_BEAM_SIZE", "1"))            # 1 = schnell, 5 = genauer
 ASR_BEST_OF = int(os.getenv("ASR_BEST_OF", "1"))                # nur relevant beim Sampling
-ASR_TEMPERATURE = float(os.getenv("ASR_TEMPERATURE", "0.0"))    # Einzelwert verhindert Temperature-Ladder
-ASR_CRT = float(os.getenv("ASR_COMPRESSION_RATIO_THRESHOLD", "3.2"))  # höher -> weniger Retries
+DEFAULT_TEMPERATURE_SCHEDULE: Tuple[float, ...] = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
+
+
+def _parse_temperature_schedule(default: Tuple[float, ...]) -> Tuple[float, ...]:
+    raw = os.getenv("ASR_TEMPERATURE_SCHEDULE") or os.getenv("ASR_TEMPERATURES")
+    if raw:
+        parts = raw.replace(";", ",").split(",")
+        schedule: List[float] = []
+        for part in parts:
+            token = part.strip()
+            if not token:
+                continue
+            try:
+                schedule.append(float(token))
+            except ValueError:
+                log.warning("Ignoring invalid ASR temperature entry %r", token)
+        if schedule:
+            return tuple(schedule)
+        log.warning("ASR temperature schedule contained no valid values; using default ladder")
+
+    single = os.getenv("ASR_TEMPERATURE")
+    if single:
+        try:
+            return (float(single),)
+        except ValueError:
+            log.warning("Invalid ASR_TEMPERATURE %r; using default ladder", single)
+    return default
+
+
+def _float_env(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        log.warning("Invalid %s=%r; using default %.3f", name, raw, default)
+        return default
+
+
+ASR_TEMPERATURE_SCHEDULE = _parse_temperature_schedule(DEFAULT_TEMPERATURE_SCHEDULE)
+ASR_CRT = _float_env("ASR_COMPRESSION_RATIO_THRESHOLD", 3.2)  # höher -> weniger Retries
 ASR_NO_SPEECH = float(os.getenv("ASR_NO_SPEECH_THRESHOLD", "0.6"))
 ASR_CONDITION_ON_PREV = os.getenv("ASR_CONDITION_ON_PREV", "false").strip().lower() in {"1","true","yes"}
 ASR_VAD = os.getenv("ASR_VAD", "true").strip().lower() in {"1","true","yes"}
 ASR_VAD_MIN_SIL_MS = int(os.getenv("ASR_VAD_MIN_SIL_MS", "300"))
+ASR_REPETITION_PENALTY = _float_env("ASR_REPETITION_PENALTY", 1.0)
+ASR_NO_REPEAT_NGRAM_SIZE = int(os.getenv("ASR_NO_REPEAT_NGRAM_SIZE", "0") or "0")
+if ASR_NO_REPEAT_NGRAM_SIZE < 0:
+    ASR_NO_REPEAT_NGRAM_SIZE = 0
+ASR_PROMPT_RESET = _float_env("ASR_PROMPT_RESET_ON_TEMPERATURE", 0.5)
 
 _MODEL: Optional[WhisperModel] = None
 
@@ -123,10 +168,13 @@ def _transcribe_wav_sync(wav_path: str) -> Tuple[str, float]:
         best_of=ASR_BEST_OF,
         vad_filter=ASR_VAD,
         vad_parameters={"min_silence_duration_ms": ASR_VAD_MIN_SIL_MS},
-        temperature=ASR_TEMPERATURE,
+        temperature=ASR_TEMPERATURE_SCHEDULE,
         compression_ratio_threshold=ASR_CRT,
         no_speech_threshold=ASR_NO_SPEECH,
         condition_on_previous_text=ASR_CONDITION_ON_PREV,
+        repetition_penalty=ASR_REPETITION_PENALTY,
+        no_repeat_ngram_size=ASR_NO_REPEAT_NGRAM_SIZE,
+        prompt_reset_on_temperature=ASR_PROMPT_RESET,
         task="transcribe",
     )
     text = "".join(seg.text for seg in segments).strip()

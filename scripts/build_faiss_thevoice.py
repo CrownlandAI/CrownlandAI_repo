@@ -21,6 +21,17 @@ EMBEDDING_MODEL = "text-embedding-3-large"
 VECTOR_PATH = Path("data/vectorstore/thevoice")
 LEGACY_ITEMS_PATH = VECTOR_PATH / "all" / "items.json"
 
+
+def _resolve_encoding() -> tiktoken.Encoding:
+    model_name = os.getenv("OPENAI_MODEL", "gpt-4o")
+    try:
+        return tiktoken.encoding_for_model(model_name)
+    except Exception:
+        return tiktoken.get_encoding("cl100k_base")
+
+
+TOKEN_ENCODING = _resolve_encoding()
+
 def load_index():
     with open(INDEX_FILE, encoding="utf-8") as f:
         return yaml.safe_load(f)["embeddings"]
@@ -30,11 +41,10 @@ def get_embedding(text: str) -> list[float]:
     return resp.data[0].embedding
 
 def truncate(text, max_tokens=800):
-    enc = tiktoken.encoding_for_model("gpt-4")
-    tokens = enc.encode(text)
+    tokens = TOKEN_ENCODING.encode(text)
     if len(tokens) <= max_tokens:
         return text
-    return enc.decode(tokens[:max_tokens])
+    return TOKEN_ENCODING.decode(tokens[:max_tokens])
 
 def normalize_persona(raw_val: str | None) -> str:
     if not raw_val:

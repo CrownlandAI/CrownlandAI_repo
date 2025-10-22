@@ -17,9 +17,32 @@
   let currentAudio = null;
 
   const DEFAULT_AUDIO_MIME = 'audio/mpeg';
+  const STREAM_CODEC_MIME_MAP = {
+    mp3: 'audio/mpeg',
+    mp3_44100_32: 'audio/mpeg',
+    mp3_44100_64: 'audio/mpeg',
+    mp3_44100_96: 'audio/mpeg',
+    mp3_44100_128: 'audio/mpeg',
+    mp3_48000_192: 'audio/mpeg',
+    mp3_48000_256: 'audio/mpeg',
+    pcm: 'audio/wav',
+    pcm_16000: 'audio/wav',
+    pcm_22050: 'audio/wav',
+    pcm_44100: 'audio/wav',
+    wav: 'audio/wav',
+  };
+  const HAS_MEDIA_SOURCE = typeof window !== 'undefined' && typeof window.MediaSource !== 'undefined';
+
   let streamActive = false;
   let streamCodec  = DEFAULT_AUDIO_MIME;
   let streamChunks = [];
+  let streamMode   = 'buffer'; // 'buffer' | 'mse'
+  let streamMediaSource = null;
+  let streamSourceBuffer = null;
+  let streamObjectUrl = null;
+  let streamQueue = [];
+  let streamEnded = false;
+  let isSpeaking = false;
 
   // Simple dedup for rapid identical sends
   let _lastSent = { norm: '', t: 0 };
@@ -34,9 +57,16 @@
   let sunHistory = [];
 
   const TYPED_TEXT = 'CrownlandAI does not build assistants. We build AI structures capable of bearing responsibility.';
-  let voiceOverlay, overlayCloseBtn, overlayDismissEls, openOverlayButtons;
+  let voiceOverlay, voiceOverlayPanel, overlayCloseBtn, overlayDismissEls, openOverlayButtons;
   let scrollTopBtn, navContainerEl, mobileMenuToggleBtn, mainNavEl;
+  let authGreetingEl, greetingSunEl, startIconEl;
+  let lastOverlayTrigger = null;
+  let focusTrapCleanup = null;
   let typedTimer = null;
+  let pendingGreetingAudio = false;
+  let greetingTimeout = null;
+  let startBtnLabelIdle = '';
+  let startBtnLabelBusy = '';
 
   document.addEventListener('DOMContentLoaded', initUI);
 
@@ -51,6 +81,11 @@
 
     // Map interactive elements
     startBtn          = $('#start-button');
+    if (startBtn) {
+      startBtnLabelIdle = (startBtn.dataset.labelIdle || startBtn.textContent || '').trim();
+      startBtnLabelBusy = (startBtn.dataset.labelBusy || startBtnLabelIdle || 'Connecting…').trim();
+    }
+    startIconEl       = $('#start-screen .icon-container');
     personaControls   = $('#persona-controls');
     backToPersonaBtn  = $('#back-to-persona');
     activePersonaDisplay = $('#active-persona-display');
@@ -75,10 +110,13 @@
     liveTextEl        = $('#live-text');
     speakingSunEl     = $('#speaking-sun');
 
-    voiceOverlay          = $('#voice-overlay');
-    overlayCloseBtn       = $('#voice-overlay-close');
-    overlayDismissEls     = voiceOverlay ? $all('[data-overlay-close]', voiceOverlay) : [];
-    openOverlayButtons    = $all('.js-open-voice');
+    authGreetingEl        = $('.auth-greeting');
+    greetingSunEl         = $('#greeting-visual');
+    voiceOverlay           = $('#voice-overlay');
+    voiceOverlayPanel      = voiceOverlay ? $('.voice-overlay__panel', voiceOverlay) : null;
+    overlayCloseBtn        = $('#voice-overlay-close');
+    overlayDismissEls      = voiceOverlay ? $all('[data-overlay-close]', voiceOverlay) : [];
+    openOverlayButtons     = $all('.js-open-voice');
     scrollTopBtn          = $('#scrollToTopBtn');
     navContainerEl        = $('#nav-container');
     mobileMenuToggleBtn   = $('#mobile-menu-toggle');
@@ -105,32 +143,7 @@
 
     if (personaControls){
       personaControls.querySelectorAll('.persona-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const p = (btn.dataset.persona || '').toLowerCase();
-          personaControls.querySelectorAll('.persona-btn').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-          if (askBtn) askBtn.disabled = true;
-          showInteractionScreen();
-          updateActivePersonaDisplay(p);
-
-          await waitForSid();
-          try {
-            const data = await setPersona(p);
-            currentPersona = p;
-            if (askBtn) askBtn.disabled = false;
-            if (typedInput) {
-              try { typedInput.disabled = false; } catch {}
-            }
-            const isSun = p === 'sun';
-            if (sunOutput) sunOutput.classList.toggle('hidden', !isSun);
-            if (suggestionsBox) suggestionsBox.classList.toggle('hidden', isSun);
-            if (liveTextEl) liveTextEl.classList.add('hidden');
-            if (isSun) stopAudioPlayback();
-          } catch (e) {
-            console.warn('[Persona] ACK failed', e);
-            showPersonaScreen();
-          }
-        });
+        btn.addEventListener('click', () => handlePersonaSelection(btn));
       });
     }
 
@@ -140,6 +153,7 @@
     initVisibilityObservers();
     initTypedTerminal();
     initScrollToTop();
+    initAuthGreetingBanner();
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
       try { window.lucide.createIcons(); } catch (err) { console.warn('[UI] lucide render failed', err); }
     }
@@ -150,14 +164,225 @@
     [startScreen, personaScreen, interactionScreen].forEach(view => { if (view) view.classList.remove('active-view'); });
     if (viewToShow) viewToShow.classList.add('active-view');
   }
-  function showPersonaScreen() { stopAudioPlayback(); showView(personaScreen); }
+  function showPersonaScreen() {
+    stopAudioPlayback();
+    setSuggestionsVisible(true);
+    showView(personaScreen);
+  }
   function showInteractionScreen() { showView(interactionScreen); }
   const PERSONA_LABELS = { altman: 'Technologist', anand: 'Government', young: 'Journalist', sun: 'Editorial' };
   function updateActivePersonaDisplay(persona) {
     if (!activePersonaDisplay) return;
     const key = (persona||'').toLowerCase();
-    const label = PERSONA_LABELS[key] || (key.charAt(0).toUpperCase() + key.slice(1));
+    let label = PERSONA_LABELS[key];
+    if (!label && key) label = key.charAt(0).toUpperCase() + key.slice(1);
+    if (!label) label = '—';
     activePersonaDisplay.textContent = `Persona: ${label}`;
+  }
+
+  function setSuggestionsVisible(on){
+    if (!suggestionsBox) return;
+    const shouldShow = !!on && currentPersona !== 'sun';
+    suggestionsBox.classList.toggle('hidden', !shouldShow);
+  }
+
+  function resetOverlayState(){
+    currentPersona = null;
+    setSuggestionsVisible(true);
+    stopAudioPlayback();
+    setSpeaking(false);
+    setLoading(false);
+    updateActivePersonaDisplay('');
+    sunHistory = [];
+    if (sunHistoryList) {
+      sunHistoryList.innerHTML = '';
+      const parent = sunHistoryList.parentElement;
+      if (parent) parent.classList.add('hidden');
+    }
+    if (sunOutput) sunOutput.classList.add('hidden');
+    if (liveTextEl) {
+      liveTextEl.textContent = '';
+      liveTextEl.classList.add('hidden');
+    }
+    if (articleStatus) {
+      articleStatus.textContent = '';
+      articleStatus.classList.add('hidden');
+    }
+    if (typedInput) {
+      typedInput.value = '';
+      try { typedInput.disabled = true; } catch {}
+    }
+    if (askBtn) askBtn.disabled = true;
+    if (personaControls){
+      personaControls.querySelectorAll('.persona-btn').forEach(btn => {
+        btn.classList.remove('active');
+        btn.removeAttribute('aria-busy');
+        btn.disabled = false;
+      });
+    }
+    setStatus('offline');
+    pendingGreetingAudio = false;
+    if (greetingTimeout) { clearTimeout(greetingTimeout); greetingTimeout = null; }
+    showGreetingAnimation(false);
+    if (startBtn) {
+      startBtn.disabled = false;
+      startBtn.classList.remove('is-busy');
+      startBtn.removeAttribute('aria-busy');
+      if (startBtnLabelIdle) startBtn.textContent = startBtnLabelIdle;
+    }
+    showView(startScreen);
+  }
+
+  function prepareSunView(){
+    if (!sunOutput || !articleStatus) return;
+    articleStatus.textContent = 'Connecting…';
+    articleStatus.classList.remove('hidden');
+    if (sunHeadline) sunHeadline.textContent = '';
+    if (sunSubheadline) sunSubheadline.textContent = '';
+    if (sunBody) sunBody.innerHTML = '<p class="sun-placeholder">The structured article will appear here once the response is ready.</p>';
+    sunOutput.classList.remove('hidden');
+  }
+
+  function showGreetingAnimation(on){
+    if (!greetingSunEl) return;
+    greetingSunEl.classList.toggle('hidden', !on);
+    if (startIconEl) startIconEl.classList.toggle('hidden', on);
+    if (!on) {
+      try { greetingSunEl.style.setProperty('--speak', '0'); } catch {}
+    }
+  }
+
+  function completeGreetingSequence(force=false){
+    if (!pendingGreetingAudio && !force) return;
+    pendingGreetingAudio = false;
+    if (greetingTimeout) { clearTimeout(greetingTimeout); greetingTimeout = null; }
+    if (!voiceOverlay || !voiceOverlay.classList.contains('active')) {
+      if (startBtn) {
+        startBtn.disabled = false;
+        startBtn.classList.remove('is-busy');
+        startBtn.setAttribute('aria-busy', 'false');
+        if (startBtnLabelIdle) startBtn.textContent = startBtnLabelIdle;
+      }
+      return;
+    }
+    showGreetingAnimation(false);
+    if (startBtn) {
+      startBtn.classList.remove('is-busy');
+      startBtn.setAttribute('aria-busy', 'false');
+      if (startBtnLabelIdle) startBtn.textContent = startBtnLabelIdle;
+    }
+    showPersonaScreen();
+    setStatus('offline');
+    if (personaControls){
+      const firstPersona = personaControls.querySelector('.persona-btn');
+      if (firstPersona && typeof firstPersona.focus === 'function') {
+        try { firstPersona.focus({ preventScroll: true }); } catch {}
+      }
+    }
+  }
+
+  function initAuthGreetingBanner(){
+    if (!authGreetingEl) return;
+    requestAnimationFrame(() => authGreetingEl.classList.add('auth-greeting--visible'));
+    setTimeout(() => {
+      authGreetingEl.classList.add('auth-greeting--dismissed');
+      setTimeout(() => {
+        if (authGreetingEl && authGreetingEl.parentElement) {
+          authGreetingEl.parentElement.removeChild(authGreetingEl);
+        }
+      }, 350);
+    }, 3000);
+  }
+
+  async function handlePersonaSelection(btn){
+    if (!btn) return;
+    const persona = (btn.dataset.persona || '').toLowerCase();
+    if (!persona) return;
+
+    if (askBtn) askBtn.disabled = true;
+    if (typedInput) {
+      try { typedInput.disabled = true; } catch {}
+    }
+
+    if (personaControls){
+      personaControls.querySelectorAll('.persona-btn').forEach((el) => {
+        el.classList.remove('active');
+        el.setAttribute('aria-disabled', 'true');
+        el.disabled = true;
+      });
+    }
+    btn.classList.add('active');
+    btn.setAttribute('aria-busy', 'true');
+
+    let hadError = false;
+    setLoading(true);
+    setStatus('processing', 'Connecting…');
+    stopAudioPlayback();
+    setSpeaking(false);
+    setSuggestionsVisible(false);
+    updateActivePersonaDisplay(persona);
+    showInteractionScreen();
+    if (liveTextEl) {
+      liveTextEl.textContent = 'Connecting to the persona…';
+      liveTextEl.classList.remove('hidden');
+    }
+
+    try {
+      await waitForSid();
+      await setPersona(persona);
+      currentPersona = persona;
+      sunHistory = [];
+      if (sunHistoryList) {
+        sunHistoryList.innerHTML = '';
+        const parent = sunHistoryList.parentElement;
+        if (parent) parent.classList.add('hidden');
+      }
+      if (liveTextEl) {
+        liveTextEl.textContent = '';
+        liveTextEl.classList.add('hidden');
+      }
+      if (persona === 'sun') {
+        prepareSunView();
+      } else {
+        if (sunOutput) sunOutput.classList.add('hidden');
+        if (articleStatus) {
+          articleStatus.textContent = '';
+          articleStatus.classList.add('hidden');
+        }
+        setSuggestionsVisible(true);
+      }
+      if (askBtn) askBtn.disabled = false;
+      if (typedInput) {
+        try { typedInput.disabled = false; } catch {}
+      }
+      setStatus('ready');
+    } catch (err) {
+      console.warn('[Persona] ACK failed', err);
+      btn.classList.remove('active');
+      hadError = true;
+      setStatus('error');
+      showPersonaScreen();
+      updateActivePersonaDisplay('');
+      if (liveTextEl) {
+        liveTextEl.textContent = '';
+        liveTextEl.classList.add('hidden');
+      }
+    } finally {
+      setLoading(false, { skipStatus: hadError });
+      if (hadError) {
+        setTimeout(() => {
+          if (!voiceOverlay || !voiceOverlay.classList.contains('active')) return;
+          if (!recording && !isSpeaking) setStatus('offline');
+        }, 1300);
+      }
+      if (personaControls){
+        personaControls.querySelectorAll('.persona-btn').forEach((el) => {
+          el.removeAttribute('aria-disabled');
+          el.removeAttribute('aria-busy');
+          el.disabled = false;
+        });
+      }
+    }
   }
 
   // WS: Dialog
@@ -188,7 +413,12 @@
       if (msg?.type === 'text_stream_start'){ if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); } setLoading(true); return; }
       if (msg?.type === 'text_stream_delta'){ /* intentionally hidden: no text UI */ return; }
       if (msg?.type === 'text_stream_end'){ setLoading(false); return; }
-      if (msg?.type === 'sun_progress') { showArticleStatus(true); setLoading(true); return; }
+      if (msg?.type === 'sun_progress') {
+        if (articleStatus) articleStatus.textContent = msg.message || 'Writing…';
+        showArticleStatus(true);
+        setLoading(true);
+        return;
+      }
       if (msg?.type === 'sun_article' || (msg && msg.headline && msg.body)){
         setLoading(false);
         if (sunOutput && sunHeadline && sunSubheadline && sunBody){
@@ -207,17 +437,24 @@
       if (msg?.type === 'audio_stream_start'){
         if (liveTextEl){ liveTextEl.classList.add('hidden'); }
         setLoading(false); // stop progress when speaking starts
+        streamCodec = (msg.codec && typeof msg.codec === 'string') ? msg.codec : DEFAULT_AUDIO_MIME;
+        beginStreamPlayback(streamCodec);
         setSpeaking(true);
-        streamCodec  = (msg.codec && typeof msg.codec === 'string') ? msg.codec : DEFAULT_AUDIO_MIME;
-        streamActive = true; streamChunks = []; return;
+        return;
       }
       if (msg?.type === 'audio_stream_end'){
         try {
-          if (streamActive && streamChunks.length){
+          if (streamMode === 'mse') {
+            finalizeStreamPlayback();
+          } else if (streamActive && streamChunks.length){
             const merged = mergeArrayBuffers(streamChunks);
             playBytes(merged, streamCodec);
           }
-        } finally { streamActive = false; streamChunks = []; streamCodec = DEFAULT_AUDIO_MIME; }
+        } finally {
+          streamActive = false;
+          streamChunks = [];
+          streamCodec = DEFAULT_AUDIO_MIME;
+        }
         return;
       }
       if (msg?.type === 'diagnostic'){ console.warn('[WS diag]', msg); return; }
@@ -226,7 +463,15 @@
     // Binary frames → audio (streaming or classic)
     (async () => {
       const buffer = ev.data instanceof Blob ? await ev.data.arrayBuffer() : ev.data;
-      if (streamActive) { streamChunks.push(buffer); } else { playBytes(buffer, streamCodec); }
+      if (streamActive) {
+        if (streamMode === 'mse') {
+          enqueueStreamChunk(buffer);
+        } else {
+          streamChunks.push(buffer);
+        }
+      } else {
+        playBytes(buffer, streamCodec);
+      }
     })();
   }
 
@@ -244,10 +489,20 @@
 
   // Start/Preload
   function onStartClicked(){
-    // First, transition UI
-    showView(personaScreen);
+    if (pendingGreetingAudio) return;
+    pendingGreetingAudio = true;
+    showView(startScreen);
+    showGreetingAnimation(true);
+    setStatus('processing', startBtnLabelBusy || 'Connecting…');
+    if (startBtn) {
+      startBtn.disabled = true;
+      startBtn.classList.add('is-busy');
+      startBtn.setAttribute('aria-busy', 'true');
+      if (startBtnLabelBusy) startBtn.textContent = startBtnLabelBusy;
+    }
+    if (greetingTimeout) clearTimeout(greetingTimeout);
+    greetingTimeout = setTimeout(() => completeGreetingSequence(true), 30000);
 
-    // Then, connect and play audio
     const preloadWS = new WebSocket(WS_PRELOAD);
     const preloadChunks = [];
     preloadWS.binaryType = 'arraybuffer';
@@ -259,9 +514,17 @@
       else if (e.data instanceof Blob) e.data.arrayBuffer().then((buf)=> preloadChunks.push(buf));
     };
     preloadWS.onclose = () => {
-      if (preloadChunks.length) playBytes(mergeArrayBuffers(preloadChunks), DEFAULT_AUDIO_MIME);
+      if (preloadChunks.length) {
+        playBytes(mergeArrayBuffers(preloadChunks), DEFAULT_AUDIO_MIME);
+      } else {
+        console.warn('[Start] No greeting audio received, continuing to persona selection.');
+        completeGreetingSequence(true);
+      }
     };
-    preloadWS.onerror = (e) => console.warn('[WS] preload error', e);
+    preloadWS.onerror = (e) => {
+      console.warn('[WS] preload error', e);
+      completeGreetingSequence(true);
+    };
   }
 
   // Ask: Mic → ASR → WS
@@ -325,7 +588,7 @@
     if (!text || !SID || !currentPersona) return;
 
     // Hide suggestions on first interaction
-    if (suggestionsBox) suggestionsBox.classList.add('hidden');
+    setSuggestionsVisible(false);
 
     // Deduplicate identical utterances within 3s window
     const norm = String(text).trim().toLowerCase();
@@ -355,32 +618,211 @@
   let analyserData = null;
   let vizRAF = null;
 
+  function resolveMime(codec){
+    if (!codec) return DEFAULT_AUDIO_MIME;
+    const key = String(codec).trim().toLowerCase();
+    if (STREAM_CODEC_MIME_MAP[key]) return STREAM_CODEC_MIME_MAP[key];
+    if (key.includes('/')) return key;
+    if (key.startsWith('mp3')) return 'audio/mpeg';
+    if (key.startsWith('pcm') || key.startsWith('wav')) return 'audio/wav';
+    return DEFAULT_AUDIO_MIME;
+  }
+
+  function attachAudioEvents(audio, objectUrl){
+    if (!audio) return;
+    currentAudio = audio;
+    const cleanupUrl = () => {
+      if (!objectUrl) return;
+      try { URL.revokeObjectURL(objectUrl); } catch {}
+    };
+    audio.addEventListener('playing', () => {
+      setSpeaking(true);
+      startSunAnalyzer(audio);
+      if (pendingGreetingAudio && greetingTimeout) {
+        clearTimeout(greetingTimeout);
+        greetingTimeout = null;
+      }
+    });
+    audio.addEventListener('ended', () => {
+      setSpeaking(false);
+      stopSunAnalyzer();
+      cleanupUrl();
+      if (!currentPersona && pendingGreetingAudio) completeGreetingSequence();
+    });
+    audio.addEventListener('pause', () => {
+      setSpeaking(false);
+      stopSunAnalyzer();
+      if (!currentPersona && pendingGreetingAudio) completeGreetingSequence(true);
+    });
+    audio.addEventListener('error', () => {
+      setSpeaking(false);
+      stopSunAnalyzer();
+      cleanupUrl();
+      if (!currentPersona && pendingGreetingAudio) completeGreetingSequence(true);
+    });
+  }
+
+  function teardownStreamingState(){
+    try {
+      if (streamSourceBuffer) {
+        streamSourceBuffer.removeEventListener('updateend', flushStreamQueue);
+      }
+    } catch {}
+    streamSourceBuffer = null;
+    try {
+      if (streamMediaSource && streamMediaSource.readyState === 'open') {
+        streamMediaSource.endOfStream();
+      }
+    } catch {}
+    streamMediaSource = null;
+    if (streamObjectUrl){
+      try { URL.revokeObjectURL(streamObjectUrl); } catch {}
+    }
+    streamObjectUrl = null;
+    streamQueue = [];
+    streamEnded = false;
+    streamMode = 'buffer';
+  }
+
+  function beginStreamPlayback(codec){
+    stopAudioPlayback();
+    streamActive = true;
+    streamChunks = [];
+    streamQueue = [];
+    streamEnded = false;
+
+    const mime = resolveMime(codec);
+    if (!HAS_MEDIA_SOURCE || !window.MediaSource || typeof window.MediaSource.isTypeSupported !== 'function' || !window.MediaSource.isTypeSupported(mime)){
+      streamMode = 'buffer';
+      return;
+    }
+
+    streamMode = 'mse';
+    streamMediaSource = new MediaSource();
+    streamObjectUrl = URL.createObjectURL(streamMediaSource);
+
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = streamObjectUrl;
+    attachAudioEvents(audio, streamObjectUrl);
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.catch((err) => console.warn('[AUDIO] autoplay rejected:', err));
+    }
+
+    const handleSourceOpen = () => {
+      if (!streamMediaSource) return;
+      streamMediaSource.removeEventListener('sourceopen', handleSourceOpen);
+      try {
+        streamSourceBuffer = streamMediaSource.addSourceBuffer(mime);
+        streamSourceBuffer.mode = 'sequence';
+        streamSourceBuffer.addEventListener('updateend', flushStreamQueue);
+        flushStreamQueue();
+      } catch (e) {
+        console.warn('[AUDIO] Failed to initialise MediaSource buffer:', e);
+        teardownStreamingState();
+        streamMode = 'buffer';
+      }
+    };
+
+    streamMediaSource.addEventListener('sourceopen', handleSourceOpen);
+  }
+
+  function enqueueStreamChunk(buffer){
+    if (streamMode !== 'mse'){
+      streamChunks.push(buffer);
+      return;
+    }
+    try {
+      const chunk = buffer instanceof ArrayBuffer ? buffer.slice(0) : buffer;
+      streamQueue.push(chunk);
+      flushStreamQueue();
+    } catch (err) {
+      console.warn('[AUDIO] Failed to enqueue stream chunk:', err);
+    }
+  }
+
+  function flushStreamQueue(){
+    if (streamMode !== 'mse' || !streamSourceBuffer || !streamMediaSource) return;
+    if (streamSourceBuffer.updating) return;
+
+    if (streamQueue.length){
+      const chunk = streamQueue.shift();
+      try {
+        streamSourceBuffer.appendBuffer(chunk);
+      } catch (err) {
+        console.warn('[AUDIO] appendBuffer failed:', err);
+        // revert to buffered playback for the remainder
+        streamChunks.push(chunk);
+        streamMode = 'buffer';
+        teardownStreamingState();
+      }
+      return;
+    }
+
+    if (streamEnded && streamMediaSource.readyState === 'open') {
+      try {
+        streamMediaSource.endOfStream();
+      } catch (e) {
+        console.warn('[AUDIO] endOfStream failed:', e);
+      } finally {
+        streamEnded = false;
+      }
+    }
+  }
+
+  function finalizeStreamPlayback(){
+    if (streamMode === 'mse'){
+      streamEnded = true;
+      flushStreamQueue();
+    }
+  }
+
   function playBytes(buffer, mime){
     try {
       stopAudioPlayback();
-      const blob = new Blob([buffer], { type: mime || DEFAULT_AUDIO_MIME });
+      const blob = new Blob([buffer], { type: resolveMime(mime || DEFAULT_AUDIO_MIME) });
       const url  = URL.createObjectURL(blob);
       const audio = new Audio(url);
-      currentAudio = audio;
-      // speaking indicator tied to real playback state
-      audio.addEventListener('playing', () => { setSpeaking(true); startSunAnalyzer(audio); });
-      audio.addEventListener('ended',   () => { setSpeaking(false); stopSunAnalyzer(); });
-      audio.addEventListener('pause',   () => { setSpeaking(false); stopSunAnalyzer(); });
-      audio.addEventListener('error',   () => { setSpeaking(false); stopSunAnalyzer(); });
+      attachAudioEvents(audio, url);
       const p = audio.play();
       if (p && typeof p.then === 'function') {
-        p.then(() => setLoading(false)).catch(() => setLoading(false)).finally(() => { try { URL.revokeObjectURL(url); } catch {} });
+        p.then(() => {
+          setLoading(false);
+        }).catch((err) => {
+          console.warn('[AUDIO] play rejected:', err);
+          setLoading(false);
+          if (pendingGreetingAudio) completeGreetingSequence(true);
+        });
       } else {
         setLoading(false);
-        try { URL.revokeObjectURL(url); } catch {}
       }
-    } catch (e) { console.error('[AUDIO] play failed:', e); }
+    } catch (e) {
+      console.error('[AUDIO] play failed:', e);
+      if (pendingGreetingAudio) completeGreetingSequence(true);
+    }
   }
-  function stopAudioPlayback(){ try{ if (currentAudio){ try { currentAudio.pause(); } catch {} try { currentAudio.src = ''; } catch {} currentAudio = null; } setSpeaking(false); stopSunAnalyzer(); }catch(e){ console.warn('[UI] Audio stop failed:', e); } }
+  function stopAudioPlayback(){
+    try{
+      if (currentAudio){
+        try { currentAudio.pause(); } catch {}
+        try { currentAudio.src = ''; } catch {}
+      }
+      currentAudio = null;
+      teardownStreamingState();
+      streamActive = false;
+      streamChunks = [];
+      setSpeaking(false);
+      stopSunAnalyzer();
+    }catch(e){
+      console.warn('[UI] Audio stop failed:', e);
+    }
+  }
 
   function startSunAnalyzer(audio){
     try {
-      if (!speakingSunEl) return;
+      if (!speakingSunEl && !greetingSunEl) return;
       if (!(window.AudioContext || window.webkitAudioContext)) return;
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       // resume context on user gesture if needed
@@ -408,7 +850,9 @@
           // map to 0..1 with gentle curve
           let level = Math.max(0, (rms - 0.015) / 0.20);
           if (level > 1) level = 1;
-          if (speakingSunEl) speakingSunEl.style.setProperty('--speak', level.toFixed(3));
+          const levelValue = level.toFixed(3);
+          if (speakingSunEl) speakingSunEl.style.setProperty('--speak', levelValue);
+          if (greetingSunEl) greetingSunEl.style.setProperty('--speak', levelValue);
         } finally {
           vizRAF = requestAnimationFrame(tick);
         }
@@ -425,6 +869,7 @@
       if (vizRAF) cancelAnimationFrame(vizRAF);
       vizRAF = null;
       if (speakingSunEl) speakingSunEl.style.setProperty('--speak', '0');
+      if (greetingSunEl) greetingSunEl.style.setProperty('--speak', '0');
       // let GC clean nodes; closing audioCtx could break future playbacks, so keep it.
       try { if (mediaElSource) mediaElSource.disconnect(); } catch {}
       try { if (analyser) analyser.disconnect(); } catch {}
@@ -490,28 +935,66 @@
   function safeParse(s){ try { return s ? JSON.parse(s) : null; } catch { return null; } }
 
   // UI State Helpers
-  function setStatus(state){
+  function setStatus(state, labelOverride){
     if (!statusBadge) return;
-    statusBadge.classList.remove('ready','listening');
-    if (state === 'ready') { statusBadge.textContent = 'Ready'; statusBadge.classList.add('ready'); }
-    else if (state === 'listening') { statusBadge.textContent = 'Listening…'; statusBadge.classList.add('listening'); }
-    else { statusBadge.textContent = 'Offline'; }
+    statusBadge.classList.remove('ready','listening','processing','playing','error');
+    switch (state) {
+      case 'ready':
+        statusBadge.textContent = 'Ready';
+        statusBadge.classList.add('ready');
+        break;
+      case 'listening':
+        statusBadge.textContent = 'Listening…';
+        statusBadge.classList.add('listening');
+        break;
+      case 'processing':
+        statusBadge.textContent = labelOverride || 'Processing…';
+        statusBadge.classList.add('processing');
+        break;
+      case 'playing':
+        statusBadge.textContent = 'Speaking…';
+        statusBadge.classList.add('playing');
+        break;
+      case 'error':
+        statusBadge.textContent = 'Error';
+        statusBadge.classList.add('error');
+        break;
+      case 'offline':
+      default:
+        statusBadge.textContent = 'Offline';
+        break;
+    }
   }
-  function setLoading(on){
+  function setLoading(on, opts = {}){
     if (!progressEl) return;
     progressEl.classList.toggle('hidden', !on);
     if (on) {
-      if (!recording && statusBadge) statusBadge.textContent = 'Processing…';
-    } else if (!recording) {
-      setStatus('ready');
+      setStatus('processing');
+    } else if (!opts.skipStatus && !recording && !isSpeaking) {
+      setStatus(currentPersona ? 'ready' : 'offline');
     }
   }
 
   function setSpeaking(on){
+    isSpeaking = !!on;
     try {
-      if (speakingSunEl) speakingSunEl.classList.toggle('hidden', !on);
-      if (!on && speakingSunEl) speakingSunEl.style.setProperty('--speak', '0');
+      if (speakingSunEl) {
+        const showInteractionViz = on && !!currentPersona;
+        speakingSunEl.classList.toggle('hidden', !showInteractionViz);
+        if (!showInteractionViz) speakingSunEl.style.setProperty('--speak', '0');
+      }
+      if (greetingSunEl) {
+        const showGreetingViz = on && (!currentPersona || pendingGreetingAudio);
+        greetingSunEl.classList.toggle('hidden', !showGreetingViz);
+        if (!showGreetingViz) greetingSunEl.style.setProperty('--speak', '0');
+      }
     } catch {}
+    if (on) {
+      setStatus('playing');
+    } else if (!recording) {
+      const isLoading = progressEl && !progressEl.classList.contains('hidden');
+      if (!isLoading) setStatus(currentPersona ? 'ready' : 'offline');
+    }
   }
 
   // Landing helpers
@@ -521,6 +1004,7 @@
       openOverlayButtons.forEach((btn) => {
         btn.addEventListener('click', (evt) => {
           evt.preventDefault();
+          lastOverlayTrigger = evt.currentTarget;
           openOverlay();
         });
       });
@@ -538,12 +1022,18 @@
 
   function openOverlay(){
     if (!voiceOverlay) return;
+    if (!lastOverlayTrigger || lastOverlayTrigger === document.body) {
+      lastOverlayTrigger = document.activeElement;
+    }
+    resetOverlayState();
     voiceOverlay.classList.add('active');
     voiceOverlay.setAttribute('aria-hidden', 'false');
     document.body.classList.add('overlay-open');
     openDialogWS();
-    if (overlayCloseBtn) {
-      try { overlayCloseBtn.focus({ preventScroll: true }); } catch {}
+    if (focusTrapCleanup) { focusTrapCleanup(); }
+    focusTrapCleanup = activateFocusTrap(voiceOverlayPanel || voiceOverlay, startBtn || overlayCloseBtn);
+    if (startBtn) {
+      try { startBtn.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {}
     }
   }
 
@@ -552,6 +1042,48 @@
     voiceOverlay.classList.remove('active');
     voiceOverlay.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('overlay-open');
+    if (focusTrapCleanup) {
+      focusTrapCleanup();
+      focusTrapCleanup = null;
+    }
+    resetOverlayState();
+    if (lastOverlayTrigger && typeof lastOverlayTrigger.focus === 'function') {
+      try { lastOverlayTrigger.focus({ preventScroll: true }); } catch {}
+    }
+    lastOverlayTrigger = null;
+  }
+
+  function activateFocusTrap(container, initialFocusEl){
+    if (!container) return () => {};
+    const selectors = [
+      'a[href]',
+      'button:not([disabled])',
+      'textarea:not([disabled])',
+      'input:not([disabled])',
+      'select:not([disabled])',
+      '[tabindex]:not([tabindex="-1"])'
+    ].join(',');
+    const focusables = $all(selectors, container).filter((el) => {
+      const style = window.getComputedStyle(el);
+      return style.visibility !== 'hidden' && style.display !== 'none';
+    });
+    if (!focusables.length) return () => {};
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    let targetFocus = initialFocusEl && container.contains(initialFocusEl) ? initialFocusEl : first;
+    const handleKeyDown = (evt) => {
+      if (evt.key !== 'Tab') return;
+      if (evt.shiftKey && document.activeElement === first) {
+        evt.preventDefault();
+        last.focus();
+      } else if (!evt.shiftKey && document.activeElement === last) {
+        evt.preventDefault();
+        first.focus();
+      }
+    };
+    container.addEventListener('keydown', handleKeyDown);
+    try { targetFocus.focus({ preventScroll: true }); } catch {}
+    return () => container.removeEventListener('keydown', handleKeyDown);
   }
 
   function initNavigation(){
