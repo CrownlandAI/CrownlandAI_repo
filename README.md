@@ -46,7 +46,7 @@ The `root_asgi.PathPrefixer` wrapper keeps FastAPI routes working under the moun
 ### Core Backend Services (where to start in the code)
 - **Session & persona state** – `backend/core/persona_manager.py` persists persona choices per session and resolves voice IDs from each bot’s `voice_map.yaml` (The Voice, Polaris, etc.).
 - **Input guards & ethics** – `backend/core/ethics.py` performs embedding guards, anti-probe detection (including PLIM-managed Austrix rules), and routes refusals in `backend/core/refusals.py`.
-- **Retrieval** – `backend/core/embeddings.py` decides when to retrieve context, loads FAISS indices via `backend/core/vectorstore/faiss_store.py`, and respects persona routing defined in each bot’s embedding plan (e.g. `bots/thevoice/prompts/thevoice_2.0_embedding_plan.yaml`, `bots/Polaris 1.0/Polaris System Files/polaris_1.0_embedding_plan_EN.yaml`).
+- **Retrieval** – `backend/core/embeddings.py` decides when to retrieve context, loads FAISS indices via `backend/core/vectorstore/faiss_store.py`, and respects persona routing defined in each bot’s embedding plan (e.g. `bots/thevoice/prompts/thevoice_2.0_embedding_plan.yaml`, `bots/Polaris 1.0/Polaris System Files/polaris_1.0_embedding_plan_EN.yaml`). Markdown chunking now defaults to ~1,200 tokens with a 150-token overlap (`backend/core/chunking/md_chunker.py`); tweak `CHUNK_MAX_TOKENS` / `CHUNK_OVERLAP_TOKENS` in `config/.env` if a persona needs different granularity.
 - **Response generation** – `backend/core/response.py` assembles prompts using system overlays, persona instructions, and RAG context, then calls OpenAI ChatCompletions (or deterministic fallbacks).
 - **Audio generation** – `backend/core/tts.py` streams ElevenLabs audio with persona-aware voice settings and falls back to `backend/core/fallback.py`.
 - **Transport** – `backend/api/thevoice/ws_dialog.py` handles interactive conversations; `answer.py` and `ws_stream.py` keep legacy REST/stream flows alive; `asr.py` bridges speech-to-text; `persona_handler.py` records persona selections; `ws_preload.py` delivers intro clips.
@@ -161,6 +161,11 @@ The `scripts/preflight.sh` gate re-applies these SSOT paths from env, verifies h
 - **Voice & fallback handling** – Persona resolution in `backend/core/persona_manager.py` maps each session to voice IDs defined in `bots/thevoice/voice_map.yaml`. Audio goes through `backend/core/tts.generate_tts_audio_for_persona()`; if synthesis fails the fallback policy in `bots/thevoice/prompts/thevoice_2.0_fallback_behavior.yaml` forces playback of the persona-specific MP3 under `data/fallbacks/thevoice/`.
 - **Logging & observability** – Every turn is recorded through `scripts/log_session.py` (user prompt, bot payload, TTS/fallback diagnostics), allowing post-hoc verification that RAG chunks, anti-Austrix events, and persona switches ran under the expected guardrails.
 - **Polaris parity** – The Polaris endpoint (`/api/polaris/ws/dialog`) reuses the same guard, retrieval, and logging stack. Its assets live in `bots/Polaris 1.0/Polaris System Files/`, and `scripts/preflight.sh polaris` validates hashes and materialises `data/vectorstore/polaris/` before the service boots.
+
+### October 2025 Dialogue Updates
+- Retrieval ranking now explicitly down-weights self-descriptive persona/identity chunks (`backend/core/embeddings.select_chunks`). Topic-specific material is preferred unless no other hit satisfies the query.
+- The WebSocket orchestrator keeps a short rolling memory of the recent turns (`backend/api/thevoice/ws_dialog.py`). Follow-up prompts that rely on pronouns or “what were we talking about?” resolve from this buffer without re-querying RAG, preventing derailments caused by typos.
+- Voice streaming supports precomputed textual replies (`backend/api/voice_stream_handler.py`) so reminder answers broadcast coherently across both text-only and voice personas.
 
 ### Polaris Overlay & Behaviour
 - Access is gated by the *Polaris Access* Django group; authorised users see the Polaris panel in `home.html` and interact with `server/crownland_site/chat/static/chat/polaris.js`.

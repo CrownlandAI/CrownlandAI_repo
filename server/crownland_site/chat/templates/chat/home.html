@@ -294,11 +294,7 @@
                 <path d="M80 42V54" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity="0.4"></path>
               </svg>
             </div>
-            <div id="greeting-visual" class="speaking-sun hidden" aria-hidden="true">
-              <div class="sun-core"></div>
-              <div class="sun-ring ring1" aria-hidden="true"></div>
-              <div class="sun-ring ring2" aria-hidden="true"></div>
-            </div>
+            {% include 'chat/components/sun_visualizer.html' with element_id='greeting-visual' extra_classes='hidden' aria_hidden='true' %}
             <h1 class="text-5xl md:text-6xl font-black tracking-tight header-glow">The Voice</h1>
             <p class="mt-4 text-lg md:text-xl text-gray-300">{% trans "CrownlandAI’s structured, voice-first assistant." %}</p>
             <div class="onboarding mt-12 mb-8">
@@ -355,11 +351,8 @@
                 </div>
               </div>
               <div id="live-text" class="live-text hidden" aria-hidden="true"></div>
-              <div id="speaking-sun" class="speaking-sun hidden" aria-live="polite" aria-label="{% trans 'Speaking…' %}">
-                <div class="sun-core"></div>
-                <div class="sun-ring ring1" aria-hidden="true"></div>
-                <div class="sun-ring ring2" aria-hidden="true"></div>
-              </div>
+              {% translate 'Speaking…' as speaking_label %}
+              {% include 'chat/components/sun_visualizer.html' with element_id='speaking-sun' extra_classes='hidden' aria_live='polite' aria_label=speaking_label %}
               <div id="sun-output" class="hidden">
                 <div id="article-status" class="hidden">{% trans "Writing…" %}</div>
                 <article class="sun-article-content">

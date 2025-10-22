@@ -1076,9 +1076,9 @@ body::before {
 
 .auth-greeting--page {
   position: fixed;
-  top: 90px;
-  right: max(calc((100vw - var(--container-width)) / 2 + 0.75rem), 0.75rem);
-  width: min(280px, 92vw);
+  top: 88px;
+  right: 1rem; /* pin fully to the viewport edge so it never overlaps hero */
+  width: min(260px, 90vw);
   margin: 0;
   justify-content: center;
   opacity: 0;
@@ -1351,69 +1351,6 @@ body::before {
   line-height: 1.65;
   color: var(--fg-medium);
 }
-
-/* --- Speaking Visualizer — Sun Style --- */
-.speaking-sun {
-  --speak: 0;
-  position: relative;
-  width: clamp(180px, 24vw, 280px);
-  aspect-ratio: 1;
-  margin: 2.5rem auto 1rem;
-  display: grid;
-  place-items: center;
-  filter: drop-shadow(0 0 24px rgba(0, 191, 255, .35));
-}
-.speaking-sun .sun-core {
-  position: relative;
-  width: 58%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(0,205,255,.95), rgba(0,120,255,.55) 60%, rgba(0,205,255,.18) 100%);
-  box-shadow:
-    0 0 calc(18px + 40px * var(--speak)) rgba(0, 180, 255, .55),
-    inset 0 0 calc(8px + 18px * var(--speak)) rgba(0, 255, 255, .7);
-  animation: sun-rotate 16s linear infinite;
-}
-.speaking-sun .sun-core::before,
-.speaking-sun .sun-core::after {
-  content: '';
-  position: absolute;
-  inset: -8%;
-  border-radius: 50%;
-  background:
-    conic-gradient(from 0deg,
-      rgba(0,255,255,0) 0 55deg,
-      rgba(56,205,255,.45) 70deg,
-      rgba(0,255,255,0) 110deg,
-      rgba(0,255,255,0) 180deg,
-      rgba(56,205,255,.35) 205deg,
-      rgba(0,255,255,0) 250deg,
-      rgba(0,255,255,0) 360deg);
-  mix-blend-mode: screen;
-  filter: blur(2px);
-  opacity: calc(.15 + .45 * var(--speak));
-}
-.speaking-sun .sun-core::before { animation: corona 9s linear infinite; }
-.speaking-sun .sun-core::after  { animation: corona 6s linear infinite reverse; opacity: calc(.10 + .40 * var(--speak)); }
-
-.speaking-sun .sun-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2px solid rgba(0, 195, 255, .22);
-  transform: scale(calc(1 + var(--speak) * .22));
-  opacity: calc(.35 + .40 * var(--speak));
-  animation: sun-pulse 1.9s ease-out infinite;
-}
-.speaking-sun .sun-ring.ring2 { border-color: rgba(0, 225, 255, .18); animation-delay: .95s; }
-
-@keyframes sun-pulse {
-  0%   { transform: scale(1); opacity: .28; }
-  50%  { transform: scale(calc(1.10 + var(--speak) * .28)); opacity: calc(.35 + .35 * var(--speak)); }
-  100% { transform: scale(1); opacity: .22; }
-}
-@keyframes sun-rotate { 0% { transform: rotate(0deg) } 100% { transform: rotate(360deg) } }
-@keyframes corona { to { transform: rotate(360deg) } }
 
 /* --- Scroll to top --- */
 .scroll-to-top {

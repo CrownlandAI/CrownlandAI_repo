@@ -622,6 +622,17 @@ def select_chunks(query: str, persona: str, top_k: int = 6, *, bot: str = "thevo
         except Exception:
             best = None
         # Reorder by persona category priority (primary -> secondary -> optional)
+        identity_like = {
+            "identity",
+            "identity anchors",
+            "identity & purpose",
+            "persona",
+            "persona profile",
+            "persona-profile",
+            "profile",
+            "about",
+        }
+
         def cat_weight(meta: Dict[str, Any]) -> int:
             c = str((meta or {}).get("category") or "").strip().casefold()
             if c in (prio.get("primary") or []):
@@ -630,6 +641,11 @@ def select_chunks(query: str, persona: str, top_k: int = 6, *, bot: str = "thevo
                 return 1
             if c in (prio.get("optional") or []):
                 return 2
+            # identity/persona material should rank last even if uncategorised
+            if c in identity_like or "identity" in c or "persona" in c:
+                return 5
+            if not c:
+                return 4
             return 3
 
         # Apply hard filters and soft ranking

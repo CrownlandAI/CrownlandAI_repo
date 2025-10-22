@@ -1,0 +1,22 @@
+{% comment %}
+  Reusable markup for the animated “speaking sun” visualizer.
+  Expected context variables:
+    - element_id: optional id attribute value (defaults to 'speaking-sun')
+    - extra_classes: optional extra class names appended to the root element
+    - aria_live: optional aria-live value
+    - aria_label: optional aria-label value
+    - aria_hidden: optional aria-hidden value (typically 'true' or 'false')
+{% endcomment %}
+{% with element_id=element_id|default:'speaking-sun' aria_live_val=aria_live|default_if_none:'' aria_label_val=aria_label|default_if_none:'' aria_hidden_val=aria_hidden|default_if_none:'' %}
+<div
+  id="{{ element_id }}"
+  class="speaking-sun{% if extra_classes %} {{ extra_classes }}{% endif %}"
+  {% if aria_live_val != '' %}aria-live="{{ aria_live_val }}"{% endif %}
+  {% if aria_label_val != '' %}aria-label="{{ aria_label_val }}"{% endif %}
+  {% if aria_hidden_val != '' %}aria-hidden="{{ aria_hidden_val }}"{% endif %}
+>
+  <div class="sun-core"></div>
+  <div class="sun-ring ring1" aria-hidden="true"></div>
+  <div class="sun-ring ring2" aria-hidden="true"></div>
+</div>
+{% endwith %}

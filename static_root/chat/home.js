@@ -56,6 +56,11 @@
   let liveTextEl, speakingSunEl;
   let sunHistory = [];
 
+  // Reusable “speaking sun” visualizer instances
+  let speakingSunViz = null;
+  let greetingSunViz = null;
+  let sunVizDriver = null;
+
   const TYPED_TEXT = 'CrownlandAI does not build assistants. We build AI structures capable of bearing responsibility.';
   let voiceOverlay, voiceOverlayPanel, overlayCloseBtn, overlayDismissEls, openOverlayButtons;
   let scrollTopBtn, navContainerEl, mobileMenuToggleBtn, mainNavEl;
@@ -112,6 +117,8 @@
 
     authGreetingEl        = $('.auth-greeting');
     greetingSunEl         = $('#greeting-visual');
+
+    ensureSunVisualizers();
     voiceOverlay           = $('#voice-overlay');
     voiceOverlayPanel      = voiceOverlay ? $('.voice-overlay__panel', voiceOverlay) : null;
     overlayCloseBtn        = $('#voice-overlay-close');
@@ -157,6 +164,20 @@
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
       try { window.lucide.createIcons(); } catch (err) { console.warn('[UI] lucide render failed', err); }
     }
+  }
+
+  function ensureSunVisualizers(){
+    const SunViz = window.CrownlandSun || null;
+    if (!SunViz || typeof SunViz.SunVisualizer !== 'function') return null;
+    if (!speakingSunViz && speakingSunEl) speakingSunViz = new SunViz.SunVisualizer(speakingSunEl);
+    if (!greetingSunViz && greetingSunEl) greetingSunViz = new SunViz.SunVisualizer(greetingSunEl);
+    if (!sunVizDriver && typeof SunViz.SunVisualizerAudioDriver === 'function') {
+      const visualizers = [speakingSunViz, greetingSunViz].filter(Boolean);
+      if (visualizers.length) {
+        sunVizDriver = new SunViz.SunVisualizerAudioDriver({ visualizers });
+      }
+    }
+    return sunVizDriver;
   }
 
   // --- View Management ---
@@ -244,12 +265,19 @@
   }
 
   function showGreetingAnimation(on){
-    if (!greetingSunEl) return;
-    greetingSunEl.classList.toggle('hidden', !on);
-    if (startIconEl) startIconEl.classList.toggle('hidden', on);
-    if (!on) {
-      try { greetingSunEl.style.setProperty('--speak', '0'); } catch {}
+    ensureSunVisualizers();
+    const hasSun = !!greetingSunViz || !!greetingSunEl;
+    if (!hasSun) return;
+    const show = !!on;
+    if (greetingSunViz) {
+      greetingSunViz.setVisible(show);
+    } else if (greetingSunEl) {
+      greetingSunEl.classList.toggle('hidden', !show);
+      if (!show) {
+        try { greetingSunEl.style.setProperty('--speak', '0'); } catch {}
+      }
     }
+    if (startIconEl) startIconEl.classList.toggle('hidden', show);
   }
 
   function completeGreetingSequence(force=false){
@@ -611,12 +639,6 @@
   }
 
   // Audio playback helpers
-  // audio analysis state for sun visualizer
-  let audioCtx = null;
-  let analyser = null;
-  let mediaElSource = null;
-  let analyserData = null;
-  let vizRAF = null;
 
   function resolveMime(codec){
     if (!codec) return DEFAULT_AUDIO_MIME;
@@ -822,43 +844,12 @@
 
   function startSunAnalyzer(audio){
     try {
-      if (!speakingSunEl && !greetingSunEl) return;
-      if (!(window.AudioContext || window.webkitAudioContext)) return;
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      // resume context on user gesture if needed
-      if (typeof audioCtx.resume === 'function') audioCtx.resume().catch(()=>{});
-
-      mediaElSource = audioCtx.createMediaElementSource(audio);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.7;
-      mediaElSource.connect(analyser);
-      analyser.connect(audioCtx.destination);
-      analyserData = new Uint8Array(analyser.fftSize);
-
-      // drive CSS var --speak with RMS
-      const tick = () => {
-        try {
-          if (!analyser) return;
-          analyser.getByteTimeDomainData(analyserData);
-          let sum = 0;
-          for (let i = 0; i < analyserData.length; i++){
-            const v = (analyserData[i] - 128) / 128;
-            sum += v*v;
-          }
-          const rms = Math.sqrt(sum / analyserData.length);
-          // map to 0..1 with gentle curve
-          let level = Math.max(0, (rms - 0.015) / 0.20);
-          if (level > 1) level = 1;
-          const levelValue = level.toFixed(3);
-          if (speakingSunEl) speakingSunEl.style.setProperty('--speak', levelValue);
-          if (greetingSunEl) greetingSunEl.style.setProperty('--speak', levelValue);
-        } finally {
-          vizRAF = requestAnimationFrame(tick);
-        }
-      };
-      if (vizRAF) cancelAnimationFrame(vizRAF);
-      vizRAF = requestAnimationFrame(tick);
+      const driver = ensureSunVisualizers();
+      if (!driver || !audio) return;
+      const maybePromise = driver.start(audio);
+      if (maybePromise && typeof maybePromise.catch === 'function') {
+        maybePromise.catch(err => console.warn('[SUN] analyzer start failed', err));
+      }
     } catch (e) {
       console.warn('[SUN] analyzer init failed', e);
     }
@@ -866,16 +857,16 @@
 
   function stopSunAnalyzer(){
     try {
-      if (vizRAF) cancelAnimationFrame(vizRAF);
-      vizRAF = null;
-      if (speakingSunEl) speakingSunEl.style.setProperty('--speak', '0');
-      if (greetingSunEl) greetingSunEl.style.setProperty('--speak', '0');
-      // let GC clean nodes; closing audioCtx could break future playbacks, so keep it.
-      try { if (mediaElSource) mediaElSource.disconnect(); } catch {}
-      try { if (analyser) analyser.disconnect(); } catch {}
-      mediaElSource = null;
-      analyser = null; analyserData = null;
-    } catch {}
+      const driver = sunVizDriver || ensureSunVisualizers();
+      if (driver && typeof driver.stop === 'function') {
+        driver.stop();
+      } else {
+        if (speakingSunEl) speakingSunEl.style.setProperty('--speak', '0');
+        if (greetingSunEl) greetingSunEl.style.setProperty('--speak', '0');
+      }
+    } catch (e) {
+      console.warn('[SUN] analyzer teardown failed', e);
+    }
   }
 
   // Silence detector
@@ -978,15 +969,23 @@
   function setSpeaking(on){
     isSpeaking = !!on;
     try {
-      if (speakingSunEl) {
-        const showInteractionViz = on && !!currentPersona;
+      ensureSunVisualizers();
+      const showInteractionViz = isSpeaking && !!currentPersona;
+      const showGreetingViz = isSpeaking && (!currentPersona || pendingGreetingAudio);
+      if (speakingSunViz) {
+        speakingSunViz.setVisible(showInteractionViz);
+      } else if (speakingSunEl) {
         speakingSunEl.classList.toggle('hidden', !showInteractionViz);
         if (!showInteractionViz) speakingSunEl.style.setProperty('--speak', '0');
       }
-      if (greetingSunEl) {
-        const showGreetingViz = on && (!currentPersona || pendingGreetingAudio);
+      if (greetingSunViz) {
+        greetingSunViz.setVisible(showGreetingViz);
+      } else if (greetingSunEl) {
         greetingSunEl.classList.toggle('hidden', !showGreetingViz);
         if (!showGreetingViz) greetingSunEl.style.setProperty('--speak', '0');
+      }
+      if (!isSpeaking && sunVizDriver && typeof sunVizDriver.setLevel === 'function') {
+        sunVizDriver.setLevel(0);
       }
     } catch {}
     if (on) {

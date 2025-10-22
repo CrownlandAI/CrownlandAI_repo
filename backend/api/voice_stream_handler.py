@@ -24,7 +24,8 @@ async def handle_voice_turn(
     use_streaming: bool,
     enable_realtime: bool,
     temperature: float = 0.3,
-) -> None:
+    precomputed_text: Optional[str] = None,
+) -> Optional[str]:
     """
     Shared realtime voice handling for persona WebSockets.
 
@@ -37,7 +38,7 @@ async def handle_voice_turn(
             return await value
         return value
 
-    if use_streaming and enable_realtime:
+    if precomputed_text is None and use_streaming and enable_realtime:
         voice_state = {
             "text": "",
             "audio_bytes": 0,
@@ -141,7 +142,7 @@ async def handle_voice_turn(
                         user_id=user_id,
                     )
                 )
-                return
+                return voice_state.get("text") or ""
             # fall through to legacy path below if realtime failed before streaming audio
         else:
             await _maybe_await(
@@ -154,21 +155,24 @@ async def handle_voice_turn(
                     user_id=user_id,
                 )
             )
-            return
+            return voice_state.get("text") or ""
 
     # Legacy / fallback path
-    try:
-        text_response = generate_response_fn(
-            filtered_text,
-            persona,
-            grounding=grounding,
-            mode=io_mode,
-            session_id=sid,
-            bot=bot_name,
-        )
-    except Exception as gen_err:
-        # Mirror historical behaviour: echo the user input on failure.
-        text_response = filtered_text
+    if precomputed_text is not None:
+        text_response = precomputed_text
+    else:
+        try:
+            text_response = generate_response_fn(
+                filtered_text,
+                persona,
+                grounding=grounding,
+                mode=io_mode,
+                session_id=sid,
+                bot=bot_name,
+            )
+        except Exception:
+            # Mirror historical behaviour: echo the user input on failure.
+            text_response = filtered_text
 
     if isinstance(text_response, dict):
         await ws.send_json(text_response)
@@ -194,7 +198,7 @@ async def handle_voice_turn(
                 user_id=user_id,
             )
         )
-        return
+        return None
 
     payload = {"type": "response_text", "persona": persona, "text": text_response}
     await ws.send_json(payload)
@@ -265,3 +269,4 @@ async def handle_voice_turn(
             user_id=user_id,
         )
     )
+    return text_response
