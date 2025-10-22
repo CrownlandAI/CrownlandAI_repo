@@ -12,7 +12,8 @@ import importlib
 import os
 import inspect
 from collections import deque
-from typing import Callable, Optional, List, Deque
+from dataclasses import dataclass
+from typing import Callable, Optional, List, Deque, Dict
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -80,7 +81,7 @@ def _load_is_probe() -> Callable[[str], bool]:
 
 _IS_PROBE = _load_is_probe()
 
-_SESSION_MEMORIES: Dict[str, "SessionMemory"] = {}
+SESSION_MEMORIES: Dict[str, "SessionMemory"] = {}
 
 
 def _shorten(text: str, limit: int = 160) -> str:
@@ -182,41 +183,6 @@ def _jsonable(obj):
         return {"type": "unserializable", "repr": repr(obj), "class": obj.__class__.__name__}
 
 
-def _extract_topic_terms(text: str) -> List[str]:
-    """Lightweight keyword extractor for follow-up retrieval hints."""
-    if not text:
-        return []
-    seen: List[str] = []
-    for token in _TOKEN_SPLIT.split(text.lower()):
-        if not token or len(token) < 3:
-            continue
-        if token in _STOP_WORDS:
-            continue
-        if token in _FOLLOWUP_PRONOUNS:
-            continue
-        if token in seen:
-            continue
-        seen.append(token)
-        if len(seen) >= _MAX_HINT_TERMS:
-            break
-    return seen
-
-
-def _has_substantive_terms(terms: List[str]) -> bool:
-    """True if the term list carries content beyond generic follow-up words."""
-    for term in terms:
-        if term not in _GENERIC_FOLLOWUP_TOKENS:
-            return True
-    return False
-
-
-def _should_carry_context(current: str, previous_question: Optional[str], previous_terms: List[str]) -> bool:
-    """Decide whether the previous turn should seed retrieval for the current query."""
-    if not previous_question or not previous_terms:
-        return False
-    q = (current or "").strip()
-    if not q:
-        return False
 _META_WHO_REGEX = re.compile(r"\bwho\s+is\s+(he|she|they|it|this|that|them|him|her)\b", re.IGNORECASE)
 _META_TOPIC_REGEX = re.compile(
     r"\bwhat\s+(?:were|was|are)\s+(?:we|i)\s+talking\s+about\b|\bwhat\s+did\s+we\s+(?:talk|discuss)\b|"
@@ -291,8 +257,7 @@ async def thevoice_dialog(ws: WebSocket):
 
             filtered_text = embedding_guard(user_input)
             if not isinstance(filtered_text, str) or not filtered_text.strip():
-                safe_text = (user_input or "").strip().replace("", " ").replace("
-", " ")
+                safe_text = (user_input or "").strip().replace("\r", " ").replace("\n", " ")
                 filtered_text = safe_text[:500]
 
             try:
@@ -443,9 +408,7 @@ async def thevoice_dialog(ws: WebSocket):
                 context_block = embeddings.get_context(chunks)
                 summary = memory.summary_text()
                 if summary and context_block:
-                    full_context = f"{summary}
-
-{context_block}"
+                    full_context = f"{summary}\\n\\n{context_block}"
                 elif summary:
                     full_context = summary
                 else:

@@ -164,7 +164,7 @@ The `scripts/preflight.sh` gate re-applies these SSOT paths from env, verifies h
 
 ### October 2025 Dialogue Updates
 - Retrieval ranking now explicitly down-weights self-descriptive persona/identity chunks (`backend/core/embeddings.select_chunks`). Topic-specific material is preferred unless no other hit satisfies the query.
-- The WebSocket orchestrator keeps a short rolling memory of the recent turns (`backend/api/thevoice/ws_dialog.py`). Follow-up prompts that rely on pronouns or “what were we talking about?” resolve from this buffer without re-querying RAG, preventing derailments caused by typos.
+- The WebSocket orchestrator maintains rolling summaries plus the last few turns (`backend/api/thevoice/ws_dialog.py`). Pronoun or recap follow-ups reuse this memory directly and attach the summary to RAG searches, keeping context stable even after topic pivots or typos.
 - Voice streaming supports precomputed textual replies (`backend/api/voice_stream_handler.py`) so reminder answers broadcast coherently across both text-only and voice personas.
 
 ### Polaris Overlay & Behaviour
