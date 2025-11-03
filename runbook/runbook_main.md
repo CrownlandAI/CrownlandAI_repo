@@ -23,7 +23,7 @@
   - `/data/embeddings/<botname>/`
   - `/frontend/<botname>/`
   - `/exports/<botname>/`
-  - `/data/sessions/<botname>/`
+  - `/home/ubuntu/CrownlandAI_new/var/sessions/<botname>/`
 - Pflichtartefakte:
   - `systemprompt.md`
   - `<botname>_persona-profile.md`
@@ -131,7 +131,7 @@ Healthcheck: `/api/<botname>/health` → `{"status":"ok"}`
     - GPT-Modellname, Latenz, event logs
 - Der Status `.status = ready` wird **nur bei 100 % OK** gesetzt
 
-- Pfad: `/data/sessions/<botname>/<session_id>.jsonl`  
+- Pfad: `/home/ubuntu/CrownlandAI_new/var/sessions/<botname>/<session_id>.jsonl`  
 - Enthält: persona, input, output, latency, embedding_id, fallback_used  
 - **Testgatter:** Logging aktiv → sonst **HOLD**
 
@@ -204,3 +204,8 @@ Healthcheck: `/api/<botname>/health` → `{"status":"ok"}`
 - Policies geladen  
 
 **Go-Live:** systemctl-Start erfolgreich, WS-/API-Tests grün. 
+
+## Monitoring Checklist
+- Setze `PROMETHEUS_METRICS_TOKEN` in `config/.env` (oder Secret Store) und halte den Wert synchron mit der Prometheus-Token-Datei (`bearer_token_file`).
+- Scrape- und Alert-Beispiele findest du in `docs/operations/prometheus.md` (P95-Latenz & Fehler-Rate als Baseline).
+- Nach jedem Deploy: `curl -H "Authorization: Bearer $PROMETHEUS_METRICS_TOKEN" http://127.0.0.1:8002/metrics` muss `crownland_*`-Metriken liefern; ohne Token darf nur ein 401/503 zurückkommen.

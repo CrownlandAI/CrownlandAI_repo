@@ -206,7 +206,7 @@ automatically, silently, structurally.
 
 Each session must be:
 
--   logged to `/data/sessions/{bot}/` as `.jsonl`
+-   logged to `/var/sessions/{bot}/` as `.jsonl`
 -   structured by timestamp, persona, fallback flag, response length
 -   deletable unless audit mode is triggered
 -   replayable (if V3 is active)

@@ -1,57 +1,61 @@
 # backend/api/thevoice/asr.py
-import logging, inspect
-from fastapi import APIRouter, Request, HTTPException
-from backend.core.paths import USE_ASR_STUB
+import logging
+
+from fastapi import APIRouter, HTTPException, Request
+
+from backend.core.asr import get_active_backend_name, transcribe_audio
 from scripts import log_session
 
 log = logging.getLogger("crownland.asr")
 router = APIRouter()
 BOT_NAME = "thevoice"
 
-try:
-    if USE_ASR_STUB:
-        from backend.core.asr_stub import transcribe_webm as _transcribe  # type: ignore
-    else:
-        from backend.api.thevoice.asr_prod import transcribe_webm as _transcribe  # type: ignore
-except Exception as e:
-    log.warning("ASR prod import failed (%s) – falling back to stub", e)
-    from backend.core.asr_stub import transcribe_webm as _transcribe  # type: ignore
-
-async def _maybe_transcribe(blob: bytes) -> str:
-    try:
-        res = _transcribe(blob)
-        if inspect.isawaitable(res):
-            return await res  # prod (async)
-        return str(res or "")  # stub (sync)
-    except Exception as e:
-        # 👇 Fallback: wenn prod crasht (z.B. ffmpeg fehlt), nutze stub statt 500
-        log.exception("ASR execution failed; falling back to stub")
-        try:
-            from backend.core.asr_stub import transcribe_webm as _stub  # type: ignore
-            return _stub(blob)
-        except Exception:
-            raise HTTPException(status_code=500, detail=f"ASR failed: {e}")
 
 async def handle_asr(request: Request, *, bot_name: str = BOT_NAME, logger: logging.Logger = log) -> dict:
     ct = (request.headers.get("content-type") or "").lower()
     # Browser senden oft "audio/webm;codecs=opus"
     if "audio/webm" not in ct:
         logger.warning("ASR: unexpected Content-Type %r (proceeding anyway)", ct)
+
     body = await request.body()
     if not body or len(body) < 2048:
         raise HTTPException(status_code=422, detail="Empty or too short audio")
-    text = await _maybe_transcribe(body)
+
+    session_id = log_session.extract_session_id(request)
+    backend_name = get_active_backend_name()
+
+    try:
+        result = await transcribe_audio(body, session_id=session_id)
+    except Exception as exc:
+        logger.exception("ASR backend %s failed", backend_name)
+        raise HTTPException(status_code=502, detail="ASR backend unavailable") from exc
+
+    text = (result.text or "").strip()
+
     # Telemetry: ASR result (best-effort)
     try:
-        sid = log_session.extract_session_id(request)
-        log_session.log_event(bot_name, sid, {
-            "type": "asr_result",
-            "bytes": len(body) if isinstance(body, (bytes, bytearray)) else None,
-            "text_preview": (text or "")[:240],
-            "chars": len(text or ""),
-        })
+        log_session.log_event(
+            bot_name,
+            session_id,
+            {
+                "type": "asr_result",
+                "bytes": len(body) if isinstance(body, (bytes, bytearray)) else None,
+                "text_preview": text[:240],
+                "chars": len(text),
+                "backend": result.backend,
+                "backend_model": result.model,
+                "chunks": result.chunk_count,
+                "processing_ms": result.latency_ms,
+                "api_latency_ms": result.api_latency_ms,
+                "duration_seconds": result.duration_seconds,
+                "cost_usd": result.cost_usd,
+                "retries": result.retries,
+                "source_format": result.source_format,
+            },
+        )
     except Exception:
         pass
+
     return {"text": text}
 
 

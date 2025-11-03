@@ -29,14 +29,14 @@ import httpx
 from django.db import transaction
 from django.utils import timezone as dj_timezone
 
-from backend.core.paths import ROOT
+from backend.core.paths import BATCH_RESULTS_ROOT
 from scripts import log_session
 
 from .models import BatchTestRun
 
 
 DEFAULT_API_BASE = "http://127.0.0.1:8002/api/thevoice"
-RESULT_ROOT = ROOT / "data" / "test_runs" / "thevoice"
+RESULT_ROOT = BATCH_RESULTS_ROOT / "thevoice"
 LOCK_PATH = RESULT_ROOT / "run_batch.lock"
 
 PERSONA_CHOICES = ("altman", "anand", "young", "sun")

@@ -6,11 +6,19 @@ It preserves the original path expectations inside backend/main.py by
 re-injecting the stripped mount prefix back into scope["path"].
 """
 import os
-from typing import Callable, Awaitable
+from typing import Awaitable, Callable
 
 from starlette.applications import Starlette
-from starlette.routing import Mount
+from starlette.responses import PlainTextResponse, Response
+from starlette.requests import Request
+from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
+
+try:
+    from prometheus_client import CONTENT_TYPE_LATEST, generate_latest  # type: ignore
+except ImportError:  # pragma: no cover - optional dependency
+    CONTENT_TYPE_LATEST = "text/plain; charset=utf-8"
+    generate_latest = None
 
 # Ensure Django settings are set before import
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "server.crownland_site.crownland_site.settings")
@@ -55,8 +63,40 @@ _fallback_static = os.path.join(
 _env_static = os.environ.get("DJANGO_STATIC_ROOT")
 STATIC_DIR = _env_static if (_env_static and os.path.isdir(_env_static)) else _fallback_static
 
+
+_METRICS_TOKEN = (os.environ.get("PROMETHEUS_METRICS_TOKEN") or "").strip()
+_METRICS_ALLOW_UNAUTH = (os.environ.get("PROMETHEUS_METRICS_ALLOW_UNAUTH") or "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+}
+
+
+async def _metrics_endpoint(request: Request):  # type: ignore[override]
+    if generate_latest is None:
+        return PlainTextResponse("prometheus_client not installed", status_code=503)
+    if not _METRICS_TOKEN:
+        if not _METRICS_ALLOW_UNAUTH:
+            return PlainTextResponse("metrics token not configured", status_code=503)
+    else:
+        provided_token: str | None = None
+        auth_header = request.headers.get("authorization")
+        if auth_header and auth_header.lower().startswith("bearer "):
+            provided_token = auth_header[7:].strip()
+        if not provided_token:
+            provided_token = request.query_params.get("token")
+        if provided_token != _METRICS_TOKEN:
+            return PlainTextResponse(
+                "unauthorized",
+                status_code=401,
+                headers={"WWW-Authenticate": 'Bearer realm="metrics"'},
+            )
+    data = generate_latest()
+    return Response(content=data, media_type=CONTENT_TYPE_LATEST)
+
 aggregated = Starlette(
     routes=[
+        Route("/metrics", endpoint=_metrics_endpoint),
         # FastAPI API surface (remains intact)
         Mount("/api/thevoice", app=PathPrefixer(fastapi_app, "/api/thevoice")),
         Mount("/api/polaris", app=PathPrefixer(fastapi_app, "/api/polaris")),

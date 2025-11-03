@@ -22,9 +22,12 @@ logs/
 *.log
 uvicorn.*.out
 
-# Ignoriere Entwicklungs- und Produktions-Sitzungsprotokolle.
+# Gemeinsamer Ablageort für Laufzeitdaten
+var/*
+!var/.gitkeep
+
+# Ignoriere Entwicklungs- und Produktions-Sitzungsprotokolle (legacy mountpoint).
 _sessions_dev/
-data/sessions/
 
 # Ignoriere generierte Statusdateien von Bots.
 bots/*/.status
@@ -33,6 +36,7 @@ bots/*/.status
 # ## Generierte Daten und Caches
 # Ignoriere Python-Cache-Dateien.
 __pycache__/
+.pytest_cache/
 *.pyc
 *.pyo
 *.pyd

@@ -341,6 +341,23 @@
               <div id="active-persona-display" class="active-persona-display"></div>
               <span id="status-badge" class="status-badge" role="status" aria-live="polite">{% trans "Offline" %}</span>
             </header>
+            <section id="voice-consent" class="voice-consent hidden" aria-live="polite" aria-hidden="true">
+              <div class="voice-consent__copy">
+                <h3>{% trans "Enable voice?" %}</h3>
+                <p class="voice-consent__summary">
+                  {% trans "We can start listening automatically once you authorise microphone access. Audio is transcribed with OpenAI Whisper and never stored in the browser." %}
+                </p>
+                <p id="voice-consent-error" class="voice-consent__error hidden" role="alert"></p>
+              </div>
+              <div class="voice-consent__actions">
+                <button id="voice-consent-allow" type="button" class="btn btn-primary">
+                  {% trans "Enable Microphone" %}
+                </button>
+                <button id="voice-consent-decline" type="button" class="btn btn-tertiary">
+                  {% trans "Stay in Text Chat" %}
+                </button>
+              </div>
+            </section>
             <main id="output-container" class="output-container">
               <div id="suggestions" class="suggestions">
                 <h3 class="suggestions-title">{% trans "Try one of these questions:" %}</h3>
@@ -372,6 +389,15 @@
                 <input id="typed-input" type="text" placeholder="{% trans 'Type a question or use the mic…' %}" aria-label="{% trans 'Type your question' %}">
                 <button id="typed-send" class="btn btn-secondary" type="submit">{% trans "Send" %}</button>
               </form>
+              <button
+                id="text-chat-toggle"
+                class="btn btn-tertiary text-chat-btn"
+                type="button"
+                data-label-text="{% trans 'Text Chat' %}"
+                data-label-voice="{% trans 'Voice Input' %}"
+              >
+                {% trans "Text Chat" %}
+              </button>
               <button id="askBtn" class="btn btn-primary record-button" type="button" title="{% trans 'Ask with your voice' %}">
                 <svg id="mic-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line></svg>
                 <span id="askBtn-text" class="sr-only">{% trans "Ask" %}</span>

@@ -11,7 +11,7 @@ Environment="PYTHONUNBUFFERED=1"
 EnvironmentFile=/home/ubuntu/CrownlandAI_new/config/.env
 
 # Optional: preflight checks for The Voice embeddings/resources
-# ExecStartPre=/home/ubuntu/CrownlandAI_new/scripts/preflight.sh thevoice
+# ExecStartPre=/home/ubuntu/CrownlandAI_new/scripts/ops/preflight.sh thevoice
 
 ExecStart=/home/ubuntu/CrownlandAI_new/venv/bin/gunicorn -k uvicorn.workers.UvicornWorker -w 2 --timeout 120 -b ${BIND}:${PORT} root_asgi:app
 
@@ -23,4 +23,3 @@ StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
-

@@ -2,4 +2,24 @@ expected_model: gpt-4o
 version_label: ChatGPT Realtime
 comment: >
   Dieses Modell ist das aktuelle Standard-LLM für alle Text-Interaktionen.
-  Falls ein neues Modell verwendet werden soll, passe expected_model und die ENV-Variable OPENAI_MODEL konsistent an.
+  Falls ein neues Modell verwendet werden soll, passe expected_model und die ENV-Variable
+  OPENAI_MODEL konsistent an.
+whisper:
+  model: gpt-4o-mini-transcribe
+  billing:
+    usd_per_minute: 0.006
+  limits:
+    max_upload_mb: 25
+    supported_formats: [wav, mp3, mp4, m4a, flac]
+  defaults:
+    chunk_seconds: 18
+    timeout_seconds: 45
+    language: en
+  notes: >
+    Der Whisper-Client nutzt die OpenAI Audio-Transcriptions-API (`POST /v1/audio/transcriptions`)
+    und setzt `x-oa-data-collection-opt-out: true`, damit Audio nicht in Trainingskorpora landet.
+    Chunking und Timeouts werden über `WHISPER_CHUNK_SECONDS` bzw. `WHISPER_TIMEOUT_S`
+    aus `config/.env` gesteuert.
+  references:
+    - https://platform.openai.com/account/api-keys
+    - https://platform.openai.com/docs/guides/speech-to-text

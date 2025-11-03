@@ -19,6 +19,7 @@
     0 0 calc(18px + 40px * var(--speak)) rgba(0, 180, 255, .55),
     inset 0 0 calc(8px + 18px * var(--speak)) rgba(0, 255, 255, .7);
   animation: sun-rotate 16s linear infinite;
+  z-index: 2;
 }
 .speaking-sun .sun-core::before,
 .speaking-sun .sun-core::after {
@@ -50,6 +51,19 @@
   transform: scale(calc(1 + var(--speak) * .22));
   opacity: calc(.35 + .40 * var(--speak));
   animation: sun-pulse 1.9s ease-out infinite;
+  z-index: 1;
+}
+.speaking-sun .sun-ring.ring-thought {
+  border-color: rgba(148, 163, 184, 0.32);
+  transform: scale(1.12);
+  opacity: 0;
+  animation: none;
+  transition: opacity 0.35s ease;
+  z-index: 0;
+}
+.speaking-sun.thinking .sun-ring.ring-thought {
+  opacity: 1;
+  animation: sun-thought-spin 6.5s linear infinite;
 }
 .speaking-sun .sun-ring.ring2 { border-color: rgba(0, 225, 255, .18); animation-delay: .95s; }
 
@@ -60,3 +74,7 @@
 }
 @keyframes sun-rotate { 0% { transform: rotate(0deg) } 100% { transform: rotate(360deg) } }
 @keyframes corona { to { transform: rotate(360deg) } }
+@keyframes sun-thought-spin {
+  0% { transform: scale(1.12) rotate(0deg); }
+  100% { transform: scale(1.12) rotate(360deg); }
+}

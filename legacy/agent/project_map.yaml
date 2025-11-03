@@ -5,70 +5,70 @@ bots:
     prompts: bots/neurotrust/prompts/
     status_file: bots/neurotrust/.status
     frontend: frontend/neurotrust/
-    sessions: data/sessions/neurotrust/
+    sessions: var/sessions/neurotrust/
     embeddings: data/embeddings/neurotrust/
     exports: deploy_exports/neurotrust/
   veritas-one:
     prompts: bots/veritas-one/prompts/
     status_file: bots/veritas-one/.status
     frontend: frontend/veritas-one/
-    sessions: data/sessions/veritas-one/
+    sessions: var/sessions/veritas-one/
     embeddings: data/embeddings/veritas-one/
     exports: deploy_exports/veritas-one/
   canada-entrycoach:
     prompts: bots/canada-entrycoach/prompts/
     status_file: bots/canada-entrycoach/.status
     frontend: frontend/canada-entrycoach/
-    sessions: data/sessions/canada-entrycoach/
+    sessions: var/sessions/canada-entrycoach/
     embeddings: data/embeddings/canada-entrycoach/
     exports: deploy_exports/canada-entrycoach/
   bot8:
     prompts: bots/bot8/prompts/
     status_file: bots/bot8/.status
     frontend: frontend/bot8/
-    sessions: data/sessions/bot8/
+    sessions: var/sessions/bot8/
     embeddings: data/embeddings/bot8/
     exports: deploy_exports/bot8/
   clearaccess:
     prompts: bots/clearaccess/prompts/
     status_file: bots/clearaccess/.status
     frontend: frontend/clearaccess/
-    sessions: data/sessions/clearaccess/
+    sessions: var/sessions/clearaccess/
     embeddings: data/embeddings/clearaccess/
     exports: deploy_exports/clearaccess/
   thevoice:
     prompts: bots/thevoice/prompts/
     status_file: bots/thevoice/.status
     frontend: frontend/thevoice/
-    sessions: data/sessions/thevoice/
+    sessions: var/sessions/thevoice/
     embeddings: data/embeddings/thevoice/
     exports: deploy_exports/thevoice/
   crowncare:
     prompts: bots/crowncare/prompts/
     status_file: bots/crowncare/.status
     frontend: frontend/crowncare/
-    sessions: data/sessions/crowncare/
+    sessions: var/sessions/crowncare/
     embeddings: data/embeddings/crowncare/
     exports: deploy_exports/crowncare/
   bot9:
     prompts: bots/bot9/prompts/
     status_file: bots/bot9/.status
     frontend: frontend/bot9/
-    sessions: data/sessions/bot9/
+    sessions: var/sessions/bot9/
     embeddings: data/embeddings/bot9/
     exports: deploy_exports/bot9/
   bot10:
     prompts: bots/bot10/prompts/
     status_file: bots/bot10/.status
     frontend: frontend/bot10/
-    sessions: data/sessions/bot10/
+    sessions: var/sessions/bot10/
     embeddings: data/embeddings/bot10/
     exports: deploy_exports/bot10/
   suvpilot:
     prompts: bots/suvpilot/prompts/
     status_file: bots/suvpilot/.status
     frontend: frontend/suvpilot/
-    sessions: data/sessions/suvpilot/
+    sessions: var/sessions/suvpilot/
     embeddings: data/embeddings/suvpilot/
     exports: deploy_exports/suvpilot/
 modules:
@@ -97,7 +97,7 @@ modules:
   type: python
   purpose: Persistente Speicherung von Session-Turns (.jsonl)
 - name: CAB_rules
-  path: CAB/
+  path: docs/governance/
   type: folder
   purpose: "Regelbasis: CAB, BR, Ethics \u2013 zentral f\xFCr Pr\xFCfaufgaben"
 - name: script_tools

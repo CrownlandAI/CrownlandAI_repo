@@ -42,7 +42,7 @@ konkretisiert**.
 
 */exports/{{botname}}/*
 
-*/data/sessions/{{botname}}/*
+*/var/sessions/{{botname}}/*
 
 */etc/systemd/system/crownland@{{botname}}.service*
 

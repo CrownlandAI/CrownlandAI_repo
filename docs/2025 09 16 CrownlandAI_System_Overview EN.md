@@ -30,7 +30,7 @@ Port (SSOT): 127.0.0.1:8002
 
 2) Services & Startup (systemd + AZM)
 
-Unit loads config/.env, runs scripts/preflight.sh %i, then launches Gunicorn from venv.
+Unit loads config/.env, runs scripts/ops/preflight.sh %i, then launches Gunicorn from venv.
 
 AZM guards port 8002; only gunicorn processes allowed.
 
@@ -47,7 +47,7 @@ Restart policy: on-failure (AZM remains the zombie‑killer).
 │     │  ├─ embedding_index.yaml
 │     │  └─ hashes.yaml
 │     └─ voice_map.yaml
-├─ CAB/                     # CAB/Behaviour/Ethics (global)
+├─ docs/governance/         # CAB/Behaviour/Ethics (global)
 ├─ config/                  # .env
 ├─ data/
 │  └─ vectorstore/
@@ -74,7 +74,7 @@ THEVOICE_PERSONA_PROFILE_PATH=/home/ubuntu/CrownlandAI_new/bots/thevoice/prompts
 
 THEVOICE_BOTPROFILE_PATH=/home/ubuntu/CrownlandAI_new/bots/thevoice/prompts/thevoice_1.0_botprofile.yaml
 
-CAB_PATH|BR_PATH|EC_PATH=/home/ubuntu/CrownlandAI_new/CAB/...
+CAB_PATH|BR_PATH|EC_PATH=/home/ubuntu/CrownlandAI_new/docs/governance/...
 
 5) Preflight (ExecStartPre) – deterministic gates
 

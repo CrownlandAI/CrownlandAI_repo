@@ -18,6 +18,28 @@ except Exception:
 # Basisverzeichnis des Projekts
 ROOT = Path(os.getenv("CROWN_ROOT", "/home/ubuntu/CrownlandAI_new"))
 
+_VAR_ROOT_ENV = os.getenv("CROWN_VAR_ROOT")
+if _VAR_ROOT_ENV:
+    VAR_ROOT = Path(_VAR_ROOT_ENV).expanduser()
+else:
+    VAR_ROOT = ROOT / "var"
+try:
+    VAR_ROOT = VAR_ROOT.resolve()
+except Exception:
+    VAR_ROOT = ROOT / "var"
+try:
+    VAR_ROOT.mkdir(parents=True, exist_ok=True)
+except Exception:
+    pass
+
+STATIC_ROOT_DIR = VAR_ROOT / "static_root"
+LOGS_ROOT = VAR_ROOT / "logs"
+TMP_ROOT = VAR_ROOT / "tmp"
+BATCH_RESULTS_ROOT = VAR_ROOT / "batch_results"
+DIAGNOSTICS_ROOT = VAR_ROOT / "diagnostics"
+SESSIONS_ROOT = VAR_ROOT / "sessions"
+DB_ROOT = VAR_ROOT / "db"
+
 # ------------------------------------------------------------
 # Zentrale Directories (ENV-Fallbacks)
 # ------------------------------------------------------------
@@ -92,6 +114,32 @@ def _p(rel: str) -> Path:
     return ROOT / rel
 
 
+def _resolve_core_path(value: str | None, canonical: str, legacy: str | None = None) -> Path:
+    """
+    Resolve governance artefact paths while preserving backward compatibility.
+
+    Prefer the configured value if it exists, otherwise fall back to the new canonical
+    location under docs/governance/ and, finally, the legacy CAB/ directory.
+    """
+
+    candidates: list[str] = []
+    if value:
+        candidates.append(value)
+    candidates.append(canonical)
+    if legacy:
+        candidates.append(legacy)
+
+    for candidate in candidates:
+        path = _p(candidate)
+        try:
+            if path.exists():
+                return path
+        except Exception:
+            continue
+    # None of the candidates exist; favour the canonical path so callers get a deterministic value.
+    return _p(canonical)
+
+
 def _safe_load_map(path: Path) -> dict:
     if not path.is_file():
         return {
@@ -107,10 +155,10 @@ def _safe_load_map(path: Path) -> dict:
                 }
             },
             "core": {
-                "cab_dir": "CAB",
-                "cab_doc": "CAB/CAB_1.2_EN.txt",
-                "behaviour_rules": "CAB/Crownbot-Behaviour_1.2_EN.txt",
-                "ethics_core": "CAB/crownland-ethics-core_EN.txt",
+                "cab_dir": "docs/governance",
+                "cab_doc": "docs/governance/CAB_1.2_EN.txt",
+                "behaviour_rules": "docs/governance/Crownbot-Behaviour_1.2_EN.txt",
+                "ethics_core": "docs/governance/crownland-ethics-core_EN.txt",
                 "asr_backend": os.getenv("ASR_BACKEND", "prod"),
             },
         }
@@ -173,10 +221,22 @@ def get_bot_paths(name: str) -> BotPaths:
 def load_core_paths() -> CorePaths:
     c = _map.get("core", {})
     return CorePaths(
-        cab_dir=_p(c.get("cab_dir", "CAB")),
-        cab_doc=_p(c.get("cab_doc", "CAB/CAB_1.2_EN.txt")),
-        behaviour_rules=_p(c.get("behaviour_rules", "CAB/Crownbot-Behaviour_1.2_EN.txt")),
-        ethics_core=_p(c.get("ethics_core", "CAB/crownland-ethics-core_EN.txt")),
+        cab_dir=_resolve_core_path(c.get("cab_dir"), "docs/governance", "CAB"),
+        cab_doc=_resolve_core_path(
+            c.get("cab_doc"),
+            "docs/governance/CAB_1.2_EN.txt",
+            "CAB/CAB_1.2_EN.txt",
+        ),
+        behaviour_rules=_resolve_core_path(
+            c.get("behaviour_rules"),
+            "docs/governance/Crownbot-Behaviour_1.2_EN.txt",
+            "CAB/Crownbot-Behaviour_1.2_EN.txt",
+        ),
+        ethics_core=_resolve_core_path(
+            c.get("ethics_core"),
+            "docs/governance/crownland-ethics-core_EN.txt",
+            "CAB/crownland-ethics-core_EN.txt",
+        ),
     )
 
 
@@ -192,5 +252,4 @@ EMBEDDING_PLAN = get_embedding_plan_path("thevoice")
 CORE_DIR = CORE.cab_dir  # Nur Alias, bitte nicht mehr verwenden
 
 # ASR-Backend-Flags
-ASR_BACKEND = _map.get("core", {}).get("asr_backend", os.getenv("ASR_BACKEND", "prod"))
-USE_ASR_STUB = (ASR_BACKEND == "stub")
+ASR_BACKEND = str(_map.get("core", {}).get("asr_backend") or os.getenv("ASR_BACKEND", "prod") or "prod")

@@ -41,6 +41,12 @@
       </button>
     </div>
   </header>
+  <div class="privacy-banner" id="privacy-banner" role="note">
+    <p class="privacy-banner__text">
+      <span class="privacy-banner__title">{% trans "Privacy notice" %}:</span>
+      {% trans "Microphone audio is streamed to OpenAI Whisper for transcription. CrownlandAI does not retain raw voice data; only transcripts are stored for audit." %}
+    </p>
+  </div>
   <main id="top">
     {% block content %}{% endblock %}
   </main>

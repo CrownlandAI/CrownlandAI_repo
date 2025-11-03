@@ -23,7 +23,7 @@ modules:
   V4:
     name: Session Logging
     status: active
-    jsonl_path: /data/sessions/thevoice/
+    jsonl_path: /home/ubuntu/CrownlandAI_new/var/sessions/thevoice/
   V5:
     name: Anti-Testverhalten (embedding_guard)
     status: triggered
@@ -51,7 +51,7 @@ system:
 
 logs:
   azm: /var/log/azm/azm-shell.log
-  session_log: /data/sessions/thevoice/*.jsonl
+  session_log: /home/ubuntu/CrownlandAI_new/var/sessions/thevoice/*.jsonl
 
 verifications:
   verify_bot.py:
@@ -68,4 +68,3 @@ next_steps:
   - Session preload activation check
   - Voice binding per persona
   - Final verify_bot pass
-

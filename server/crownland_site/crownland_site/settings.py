@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 
+from backend.core.paths import VAR_ROOT
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -52,10 +54,13 @@ TEMPLATES = [
 WSGI_APPLICATION = "server.crownland_site.crownland_site.wsgi.application"
 
 # Simple SQLite default; you can switch to Postgres via env later
+sqlite_path = Path(os.environ.get("DJANGO_SQLITE_PATH") or (VAR_ROOT / "db" / "crownland.sqlite3"))
+sqlite_path.parent.mkdir(parents=True, exist_ok=True)
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": str(BASE_DIR / "db.sqlite3"),
+        "NAME": str(sqlite_path),
     }
 }
 
@@ -65,7 +70,9 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "/static/"
-STATIC_ROOT = os.environ.get("DJANGO_STATIC_ROOT", "") or None
+default_static_root = VAR_ROOT / "static_root"
+default_static_root.mkdir(parents=True, exist_ok=True)
+STATIC_ROOT = os.environ.get("DJANGO_STATIC_ROOT") or str(default_static_root)
 
 # We serve static via Starlette in root_asgi for dev. Keeping this here for
 # completeness; collectstatic can be wired later for deployment.

@@ -21,13 +21,24 @@ def ok(msg):
 
 if len(sys.argv) != 2:
     fail("Usage: python3 verify_bot.py <botname>")
-
 BOT = sys.argv[1]
 ROOT = Path.home() / "CrownlandAI_new"
 BOTROOT = ROOT / "bots" / BOT
 DATAROOT = ROOT / "data"
 PORT = 8002
 API = f"http://localhost:{PORT}/api/{BOT}"
+GOVERNANCE_ROOT = ROOT / "docs" / "governance"
+LEGACY_CAB_ROOT = ROOT / "CAB"
+
+
+def governance_file(name: str) -> Path:
+    """Return governance artefact path, preferring docs/governance with CAB/ fallback."""
+
+    for base in (GOVERNANCE_ROOT, LEGACY_CAB_ROOT):
+        candidate = base / name
+        if candidate.exists():
+            return candidate
+    return GOVERNANCE_ROOT / name
 
 # ENV laden
 dotenv_path = ROOT / "config" / ".env"
@@ -99,9 +110,9 @@ else:
 
 # 4. Dateien
 required_files = {
-    "CAB": ROOT / "CAB" / "CAB_1.2_EN.txt",
-    "ETHICS": ROOT / "CAB" / "crownland-ethics-core_EN.txt",
-    "BEHAVIOUR": ROOT / "CAB" / "Crownbot-Behaviour_1.2_EN.txt",
+    "CAB": governance_file("CAB_1.2_EN.txt"),
+    "ETHICS": governance_file("crownland-ethics-core_EN.txt"),
+    "BEHAVIOUR": governance_file("Crownbot-Behaviour_1.2_EN.txt"),
     "SYSTEMPROMPT": BOTROOT / "prompts" / f"{BOT}_1.0_systemprompt.md"
 }
 SYSTEMPROMPT_MIN_SIZE = 5120
@@ -203,4 +214,3 @@ if not session_dir.exists() or not any(session_dir.glob("*.jsonl")):
 ok("Logging: active")
 
 print("✅ VERIFY PASSED – Bot deployment meets composite V2V + V2T requirements.")
-

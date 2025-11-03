@@ -1,6 +1,9 @@
 import os
 import json
 import glob
+from pathlib import Path
+
+from backend.core.paths import SESSIONS_ROOT
 
 def check_session_logs(botname: str) -> dict:
     result = {
@@ -10,7 +13,7 @@ def check_session_logs(botname: str) -> dict:
         "details": [],
     }
 
-    session_dir = f"data/sessions/{botname}"
+    session_dir = str(Path(SESSIONS_ROOT) / botname)
     if not os.path.exists(session_dir):
         result["status"] = "ERROR"
         result["details"].append(f"❌ Session-Verzeichnis fehlt: {session_dir}")

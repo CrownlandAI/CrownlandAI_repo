@@ -112,6 +112,27 @@ body::before {
   display: none !important;
 }
 
+.privacy-banner {
+  background: rgba(14, 21, 32, 0.95);
+  border-bottom: 1px solid rgba(34, 211, 238, 0.14);
+  color: var(--fg-medium);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  text-align: center;
+  padding: 0.75rem var(--spacing);
+}
+.privacy-banner__text {
+  margin: 0 auto;
+  max-width: 900px;
+}
+.privacy-banner__title {
+  font-weight: 600;
+  color: var(--fg-bright);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-right: 0.4rem;
+}
+
 /* --- Navigation --- */
 .main-header {
   position: sticky;
@@ -1076,15 +1097,16 @@ body::before {
 
 .auth-greeting--page {
   position: fixed;
-  top: 88px;
-  right: 1rem; /* pin fully to the viewport edge so it never overlaps hero */
-  width: min(260px, 90vw);
+  bottom: clamp(1.5rem, 6vw, 3rem);
+  right: clamp(1.5rem, 6vw, 3rem);
+  width: clamp(220px, 24vw, 280px);
   margin: 0;
   justify-content: center;
   opacity: 0;
   transform: translateY(-10px);
   transition: opacity 0.25s ease, transform 0.25s ease;
   z-index: 150;
+  pointer-events: none; /* never block hero/buttons while visible */
 }
 
 .auth-greeting--visible {
@@ -1100,8 +1122,8 @@ body::before {
 
 @media (max-width: 640px) {
   .auth-greeting--page {
-    top: 78px;
-    right: clamp(0.75rem, 4vw, 1.5rem);
+    bottom: 1rem;
+    right: 0.75rem;
     width: calc(100vw - 1.5rem);
   }
 }
@@ -1219,6 +1241,50 @@ body::before {
   overflow-y: auto;
   padding: 0 0.75rem 1.5rem 0;
 }
+.voice-consent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin: 0.75rem 0 1.25rem;
+  padding: 1rem 1.25rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(34, 211, 238, 0.18);
+  background: rgba(18, 26, 42, 0.82);
+  backdrop-filter: blur(8px);
+}
+.voice-consent__copy {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.voice-consent__copy h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--fg-bright);
+}
+.voice-consent__summary {
+  margin: 0;
+  color: var(--fg-medium);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+.voice-consent__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+.voice-consent__error {
+  margin: 0.5rem 0 0;
+  color: #fca5a5;
+  font-size: 0.9rem;
+}
+.voice-consent.hidden {
+  display: none !important;
+}
 
 .suggestions {
   display: flex;
@@ -1265,6 +1331,26 @@ body::before {
 .typed-form input[disabled] {
   opacity: 0.55;
   cursor: not-allowed;
+}
+.text-chat-btn {
+  white-space: nowrap;
+  padding: 0.65rem 1rem;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--fg-medium);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  transition: all 0.2s ease;
+}
+.text-chat-btn:hover,
+.text-chat-btn:focus {
+  color: var(--fg-bright);
+  border-color: rgba(34, 211, 238, 0.45);
+  outline: none;
+}
+.text-chat-btn[aria-pressed="true"] {
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--fg-bright);
+  border-color: rgba(148, 163, 184, 0.6);
 }
 .record-button { padding: 0.75rem; width: 50px; height: 50px; border-radius: 50%; }
 .record-button.recording,
@@ -1481,6 +1567,30 @@ body::before {
 
   .interaction-header {
     gap: 0.75rem;
+  }
+
+  .privacy-banner {
+    font-size: 0.85rem;
+    padding: 0.65rem 1rem;
+  }
+
+  .voice-consent {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .voice-consent__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .input-area {
+    flex-wrap: wrap;
+  }
+
+  .text-chat-btn {
+    width: 100%;
+    text-align: center;
   }
 }
 

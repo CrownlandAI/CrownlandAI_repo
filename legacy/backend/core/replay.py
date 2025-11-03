@@ -6,12 +6,13 @@ import json
 import logging
 
 from backend.core.persona_manager import get_active_persona
+from backend.core.paths import SESSIONS_ROOT
 
 logger = logging.getLogger("crownland.replay")
 
 # Log-Ziel
 # Legacy daily log location; retained only for historical compatibility
-LOG_DIR = Path("/home/ubuntu/CrownlandAI_new/data/sessions/thevoice")
+LOG_DIR = (SESSIONS_ROOT / "legacy" / "thevoice").resolve()
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 # Pro-Session-Store (statt global): { sid: {"last_input": str|None, "last_persona": str|None} }

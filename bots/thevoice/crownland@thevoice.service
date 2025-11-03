@@ -9,7 +9,7 @@ Group=ubuntu
 WorkingDirectory=/home/ubuntu/CrownlandAI_new
 Environment="PYTHONUNBUFFERED=1"
 EnvironmentFile=/home/ubuntu/CrownlandAI_new/config/.env
-ExecStartPre=/home/ubuntu/CrownlandAI_new/scripts/preflight.sh %i
+ExecStartPre=/home/ubuntu/CrownlandAI_new/scripts/ops/preflight.sh %i
 
 ExecStart=/home/ubuntu/CrownlandAI_new/venv/bin/gunicorn -k uvicorn.workers.UvicornWorker -w 1 --timeout 120 -b ${BIND}:${PORT} root_asgi:app
 
@@ -21,4 +21,3 @@ StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
-

@@ -17,6 +17,7 @@
   let currentAudio = null;
 
   const DEFAULT_AUDIO_MIME = 'audio/mpeg';
+  const WS_AUDIO_CHUNK_BYTES = 64 * 1024; // 64 KB chunks for WS uploads
   const STREAM_CODEC_MIME_MAP = {
     mp3: 'audio/mpeg',
     mp3_44100_32: 'audio/mpeg',
@@ -437,6 +438,8 @@
     if (typeof ev.data === 'string'){
       const msg = safeParse(ev.data);
       if (msg?.type === 'ready' && msg?.sid){ SID = msg.sid; setStatus('ready'); return; }
+      if (msg?.type === 'asr_status'){ handleAsrStatus(msg); return; }
+      if (msg?.type === 'asr_transcript'){ handleAsrTranscript(msg); return; }
       if (msg?.type === 'interrupt'){ stopAudioPlayback(); setSpeaking(false); showArticleStatus(true); if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); } return; }
       if (msg?.type === 'text_stream_start'){ if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); } setLoading(true); return; }
       if (msg?.type === 'text_stream_delta'){ /* intentionally hidden: no text UI */ return; }
@@ -501,6 +504,52 @@
         playBytes(buffer, streamCodec);
       }
     })();
+  }
+
+  function handleAsrStatus(msg){
+    const stage = String(msg.stage || '').toLowerCase();
+    if (stage === 'recording') {
+      setStatus('listening');
+      return;
+    }
+    if (stage === 'transcribing') {
+      setLoading(true, { skipStatus: true });
+      setStatus('processing', 'Transcribing…');
+      return;
+    }
+    if (stage === 'cancelled') {
+      setLoading(false);
+      if (liveTextEl){ liveTextEl.textContent = ''; liveTextEl.classList.add('hidden'); }
+      const reason = String(msg.reason || '');
+      if (reason && reason !== 'already_active') {
+        setStatus('error');
+        setTimeout(() => {
+          if (!recording && !isSpeaking) setStatus(currentPersona ? 'ready' : 'offline');
+        }, 1500);
+      } else if (!recording && !isSpeaking) {
+        setStatus(currentPersona ? 'ready' : 'offline');
+      }
+      return;
+    }
+    if (stage === 'complete') {
+      if (!isSpeaking) setStatus(currentPersona ? 'ready' : 'offline');
+      if (!msg.text_present) {
+        if (liveTextEl){ liveTextEl.textContent = ''; liveTextEl.classList.add('hidden'); }
+      }
+      setLoading(false);
+    }
+  }
+
+  function handleAsrTranscript(msg){
+    if (!liveTextEl) return;
+    const text = typeof msg.text === 'string' ? msg.text.trim() : '';
+    if (!text){
+      liveTextEl.textContent = '';
+      liveTextEl.classList.add('hidden');
+      return;
+    }
+    liveTextEl.textContent = text;
+    liveTextEl.classList.remove('hidden');
   }
 
   // Persona ACK
@@ -588,7 +637,7 @@
       mediaRecorder.onstop = async () => {
         const blob = new Blob(chunks, { type: 'audio/webm' });
         if (blob.size < 2048){ uiSetRecording(false); return; }
-        await sendAsr(blob);
+        await sendAudioBlob(blob);
         uiSetRecording(false);
         try { stream.getTracks().forEach(t => t.stop()); } catch {}
       };
@@ -599,16 +648,41 @@
   }
   function stopRecording(){ try { if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop(); } catch {} }
 
-  async function sendAsr(blob){
-    const res = await fetch('/api/thevoice/asr', {
-      method: 'POST',
-      headers: { 'Content-Type': 'audio/webm', ...(SID ? { 'X-Session-ID': SID } : {}), },
-      body: blob
-    });
-    if (!res.ok){ console.error('ASR failed', res.status); return; }
-    const { text } = await res.json();
-    if (!text || !text.trim()) return;
-    sendText(text); // Use the common sendText function
+  async function sendAudioBlob(blob){
+    if (!blob || !blob.size) return;
+    setSuggestionsVisible(false);
+    try {
+      await waitForSid();
+    } catch (err) {
+      console.error('[ASR] No SID, cannot send audio', err);
+      return;
+    }
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      console.error('[ASR] Dialog WS not ready');
+      return;
+    }
+
+    const mime = blob.type || 'audio/webm';
+    try {
+      const buffer = await blob.arrayBuffer();
+      const totalBytes = buffer.byteLength;
+      const chunkSize = WS_AUDIO_CHUNK_BYTES;
+      ws.send(JSON.stringify({ type: 'audio_start', mime, size: totalBytes }));
+      setLoading(true, { skipStatus: true });
+      setStatus('processing', 'Uploading…');
+      for (let offset = 0; offset < totalBytes; offset += chunkSize) {
+        const chunk = buffer.slice(offset, Math.min(totalBytes, offset + chunkSize));
+        ws.send(chunk);
+      }
+      ws.send(JSON.stringify({
+        type: 'audio_end',
+        chunks: Math.ceil(totalBytes / chunkSize),
+      }));
+    } catch (err) {
+      console.error('[ASR] WS audio send failed', err);
+      try { ws && ws.send(JSON.stringify({ type: 'audio_cancel', reason: 'client_error' })); } catch {}
+      setLoading(false);
+    }
   }
 
   // Send typed text directly over dialog WS
