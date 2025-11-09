@@ -41,11 +41,14 @@
       </button>
     </div>
   </header>
-  <div class="privacy-banner" id="privacy-banner" role="note">
+  <div class="privacy-banner" id="privacy-banner" role="note" aria-live="polite">
     <p class="privacy-banner__text">
       <span class="privacy-banner__title">{% trans "Privacy notice" %}:</span>
-      {% trans "Microphone audio is streamed to OpenAI Whisper for transcription. CrownlandAI does not retain raw voice data; only transcripts are stored for audit." %}
+      {% trans "We encrypt every conversation and securely store a transcript for each user so we can protect their experience and keep improving our models." %}
     </p>
+    <button type="button" class="privacy-banner__close" id="privacy-banner-close" aria-label="{% trans 'Dismiss privacy notice' %}">
+      {% trans "Dismiss" %}
+    </button>
   </div>
   <main id="top">
     {% block content %}{% endblock %}

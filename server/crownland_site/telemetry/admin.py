@@ -6,14 +6,14 @@ from pathlib import Path
 
 from django.contrib import admin, messages
 from django.db import close_old_connections, transaction
-from django.http import Http404, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponseRedirect, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404, render
-from django.urls import path
+from django.urls import path, reverse
 from django.utils.html import format_html
 from django.utils import timezone
 from django.utils.timezone import localtime
 
-from .batch_runner import BatchRunError, execute_batch
+from .batch_runner import BatchRunError, execute_batch, is_cancel_requested, request_cancel
 from .forms import BatchTestForm
 from .models import BatchTestRun, ConversationSession, Interaction
 
@@ -127,8 +127,25 @@ class ConversationSessionAdmin(admin.ModelAdmin):
                     obj = _json.loads(it.content_text or "{}")
                 except Exception:
                     obj = None
-                if isinstance(obj, dict) and obj.get("type") == "retrieved_chunks":
-                    e["chunks"] = obj.get("chunks")
+                if isinstance(obj, dict):
+                    obj_type = obj.get("type")
+                    if obj_type == "retrieved_chunks":
+                        e["chunks"] = obj.get("chunks")
+                    elif obj_type == "llm_call":
+                        e["llm_call"] = {
+                            "model": obj.get("model"),
+                            "temperature": obj.get("temperature"),
+                            "max_tokens": obj.get("max_tokens"),
+                            "reasoning_effort": obj.get("reasoning_effort"),
+                            "stream": obj.get("stream"),
+                            "system": obj.get("system"),
+                            "user_prompt": obj.get("user_prompt") or obj.get("user_prompt_preview"),
+                            "prompt_chars": obj.get("prompt_chars"),
+                        }
+                    try:
+                        e["json_pretty"] = _json.dumps(obj, ensure_ascii=False, indent=2)
+                    except Exception:
+                        e["json_pretty"] = it.content_text or ""
                 else:
                     try:
                         e["json_pretty"] = _json.dumps(obj if obj is not None else it.content_text, ensure_ascii=False, indent=2)
@@ -212,6 +229,11 @@ class BatchTestRunAdmin(admin.ModelAdmin):
                 self.admin_site.admin_view(self.progress_view),
                 name="telemetry_batchtestrun_progress",
             ),
+            path(
+                "cancel/<int:pk>/",
+                self.admin_site.admin_view(self.cancel_view),
+                name="telemetry_batchtestrun_cancel",
+            ),
         ]
         return custom + urls
 
@@ -241,13 +263,34 @@ class BatchTestRunAdmin(admin.ModelAdmin):
         elif request.method == "POST" and not form.is_valid():
             messages.error(request, "Please fix the errors below to start a batch run.")
 
-        recent_runs = BatchTestRun.objects.all()[:20]
+        recent_runs = list(BatchTestRun.objects.all()[:20])
+        cancel_flags = {run.id: is_cancel_requested(run.id) for run in recent_runs}
+        for run in recent_runs:
+            run.cancel_requested = cancel_flags.get(run.id, False)
         context = {
             "form": form,
             "recent_runs": recent_runs,
             "title": "Batch Tests",
         }
         return super().changelist_view(request, extra_context=context)
+
+    def cancel_view(self, request, pk, *args, **kwargs):
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+
+        run = get_object_or_404(BatchTestRun, pk=pk)
+        redirect_url = reverse("admin:telemetry_batchtestrun_changelist")
+
+        if run.status not in {BatchTestRun.STATUS_RUNNING, BatchTestRun.STATUS_PENDING}:
+            messages.warning(request, "Batch run is not active; nothing to cancel.")
+            return HttpResponseRedirect(redirect_url)
+
+        triggered = request_cancel(run.id)
+        if triggered:
+            messages.info(request, f"Abbruch für Batch #{run.id} ausgelöst – der Lauf beendet sich in Kürze.")
+        else:
+            messages.info(request, f"Batch #{run.id} wartet bereits auf Abbruch.")
+        return HttpResponseRedirect(redirect_url)
 
     def _start_async_run(
         self,

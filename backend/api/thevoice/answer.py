@@ -2,27 +2,29 @@
 # CAB-konform, persona-aware, Anti‑Probe (V5), kompatibel mit eurer Core-Struktur.
 from __future__ import annotations
 
-import logging, os
+import logging, os, uuid
 import re
 import importlib
 from typing import Callable, Optional
 
 from fastapi import APIRouter, Request, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
 
-from backend.core.response import generate_response  # NLG (Core)  
-from backend.core.persona_manager import persona_manager          # Persona-State
+from backend.core.llm.response import generate_response, generate_sun_article  # NLG (Core)
+from backend.core.persona import persona_manager                  # Persona-State
 from backend.core.tts import generate_tts_audio_for_persona       # TTS
 from backend.core.fallback import load_fallback                   # Audio-Fallback
-from backend.core.ethics import embedding_guard                   # Input-Guard
-from backend.core import embeddings, refusals                      # FAISS select_chunks + refusals
-from backend.core import state as session_state
+from backend.core.guards.ethics import embedding_guard             # Input-Guard
+from backend.core import embeddings                                # FAISS select_chunks
+from backend.core.guards import friendly_refusal_text, sun_refusal_article
+from backend.core.persona import session as session_state
 from scripts import log_session
 from backend.core.auth_django import get_user_id_from_request
 
 router = APIRouter()
 log = logging.getLogger("crownland.answer")
 BOT_NAME = "thevoice"
+REST_SOURCE = "rest"
 
 
 # -------------------------
@@ -98,12 +100,12 @@ async def answer(request: Request):
 
     # Determine/ensure a session id
     try:
-        sid = log_session.extract_session_id(request)
-    except Exception:
-        sid = "unknown"
-    if not sid or sid == "unknown":
-        import uuid as _uuid
-        sid = str(_uuid.uuid4())
+        sid = (log_session.extract_session_id(request) or "").strip()
+    except Exception as exc:
+        log.warning("Could not extract session id: %s", exc)
+        sid = ""
+    if not sid:
+        sid = str(uuid.uuid4())
 
     header_text_only = _bool_from_header(request.headers.get("X-Text-Only"))
     if header_text_only is not None:
@@ -111,16 +113,25 @@ async def answer(request: Request):
 
     # Persona context (voice personas for this endpoint)
     try:
-        persona_info = persona_manager.current()
-    except Exception:
+        persona_info = persona_manager.current(sid)
+    except Exception as exc:
+        log.warning("persona_manager.current failed for %s: %s", sid, exc)
         persona_info = None
+    if persona_info is None:
+        try:
+            persona_info = persona_manager.activate(sid, "sun")
+        except Exception as exc:
+            log.warning("persona_manager.activate fallback failed: %s", exc)
+            persona_info = None
+
     persona = getattr(persona_info, "name", "neutral")
     io_mode = getattr(persona_info, "io_mode", "voice")
     voice_id = getattr(persona_info, "voice_id", None)
+    io_mode_value = (io_mode or "").strip().lower()
 
     # Ensure session log exists (idempotent)
     try:
-        log_session.start(sid, persona, io_mode, user_id=user_id, source="voice")
+        log_session.start(sid, persona, io_mode, user_id=user_id, source=REST_SOURCE)
     except Exception:
         pass
 
@@ -137,7 +148,7 @@ async def answer(request: Request):
             },
             persona=persona,
             io_mode=io_mode,
-            source="voice",
+            source=REST_SOURCE,
         )
     except Exception:
         pass
@@ -156,7 +167,7 @@ async def answer(request: Request):
             },
             persona=persona,
             io_mode=io_mode,
-            source="voice",
+            source=REST_SOURCE,
         )
     except Exception:
         pass
@@ -167,10 +178,10 @@ async def answer(request: Request):
             BOT_NAME,
             sid,
             filtered,
-            source="voice",
+            source=REST_SOURCE,
             persona=persona,
-            django_user_id=user_id,
             io_mode=io_mode,
+            user_id=user_id,
         )
     except Exception:
         pass
@@ -191,15 +202,14 @@ async def answer(request: Request):
                 event_payload,
                 persona=persona,
                 io_mode=io_mode,
-                source="voice",
+                source=REST_SOURCE,
             )
         except Exception:
             pass
 
         persona_key = (persona or "").strip().lower()
-        io_mode_value = (io_mode or "").strip().lower()
         if persona_key in {"vancouver sun", "the vancouver sun", "sun"} and io_mode_value.startswith("text"):
-            article = refusals.sun_refusal_article(filtered)
+            article = sun_refusal_article(filtered)
             bot_payload = {
                 "type": "bot_response",
                 "format": "sun_article",
@@ -210,16 +220,16 @@ async def answer(request: Request):
                     BOT_NAME,
                     sid,
                     {"format": "sun_article", "data": bot_payload["data"]},
-                    source="voice",
+                    source=REST_SOURCE,
                     persona=persona,
-                    django_user_id=user_id,
                     io_mode=io_mode,
+                    user_id=user_id,
                 )
             except Exception:
                 pass
-            return bot_payload
+            return JSONResponse(bot_payload, headers={"X-Session-ID": sid})
 
-        refusal_text = refusals.friendly_refusal_text(persona)
+        refusal_text = friendly_refusal_text(persona)
         bot_payload = {
             "type": "bot_response",
             "format": "text",
@@ -233,158 +243,93 @@ async def answer(request: Request):
                 BOT_NAME,
                 sid,
                 {"format": "text", "data": bot_payload["data"]},
-                source="voice",
+                source=REST_SOURCE,
                 persona=persona,
-                django_user_id=user_id,
                 io_mode=io_mode,
+                user_id=user_id,
             )
         except Exception:
             pass
-        return bot_payload
+        return JSONResponse(bot_payload, headers={"X-Session-ID": sid})
 
     # Grounding via persona-aware FAISS
-    # RAG debug
     try:
-        log_session.log_event(BOT_NAME, sid, {
-            "type": "rag_query",
-            "persona": persona,
-            "top_k": 6,
-            "query_preview": (filtered or "")[:240],
-        })
+        log_session.log_event(
+            BOT_NAME,
+            sid,
+            {
+                "name": "rag_query",
+                "persona": persona,
+                "top_k": 6,
+                "query_preview": (filtered or "")[:240],
+            },
+            persona=persona,
+            io_mode=io_mode,
+            source=REST_SOURCE,
+        )
     except Exception:
         pass
-    chunks = embeddings.select_chunks(filtered, persona, top_k=6)  # list[str]  
+
+    chunks = embeddings.select_chunks(filtered, persona, top_k=6)
+    context_block = ""
     if chunks:
-        try:
-            log_session.log_event(BOT_NAME, sid, {"type": "retrieved_chunks", "chunks": chunks})
-        except Exception:
-            pass
-        try:
-            dbg = embeddings.debug_retrieve(filtered, persona, top_k=6)
-            log_session.log_event(BOT_NAME, sid, {"type": "rag_debug", "persona": persona, "debug": dbg})
-        except Exception:
-            pass
-
-    persona_key = (persona or "").strip().lower()
-    io_mode_value = str(io_mode or "").strip().lower()
-
-    if _IS_PROBE(filtered):
-        event_payload = {
-            "type": "anti_probe",
-            "persona": persona,
-            "io_mode": io_mode,
-            "source": "V5-anti_probe_detection",
-            "preview": filtered[:240],
-        }
         try:
             log_session.log_event(
                 BOT_NAME,
                 sid,
-                event_payload,
+                {"name": "retrieval", "chunks": chunks},
                 persona=persona,
                 io_mode=io_mode,
-                source="voice",
+                source=REST_SOURCE,
             )
         except Exception:
             pass
-
-        is_sun = persona_key in {"vancouver sun", "the vancouver sun", "sun"}
-        wants_text = io_mode_value.startswith("text")
-
-        if is_sun and wants_text:
-            article = refusals.sun_refusal_article(filtered)
-            payload = {
-                "type": "bot_response",
-                "format": "sun_article",
-                "data": article.model_dump(),
-            }
-            try:
-                log_session.log_bot_response(
-                    BOT_NAME,
-                    sid,
-                    payload,
-                    source="voice",
-                    persona=persona,
-                    django_user_id=user_id,
-                    io_mode=io_mode,
-                )
-            except Exception:
-                pass
-            return payload
-
-        refusal_text = refusals.friendly_refusal_text(persona)
-        payload = {
-            "type": "bot_response",
-            "format": "text",
-            "data": {
-                "persona": persona,
-                "text": refusal_text,
-            },
-        }
         try:
-            log_session.log_bot_response(
+            dbg = embeddings.debug_retrieve(filtered, persona, top_k=6)
+            log_session.log_event(
                 BOT_NAME,
                 sid,
-                payload,
-                source="voice",
+                {"name": "retrieval_debug", "persona": persona, "debug": dbg},
                 persona=persona,
-                django_user_id=user_id,
                 io_mode=io_mode,
+                source=REST_SOURCE,
             )
         except Exception:
             pass
-        return payload
+        context_block = embeddings.get_context(chunks)
 
     if io_mode_value.startswith("text"):
         try:
-            answer_text = generate_response(
-                filtered,
-                persona,
-                grounding=chunks,
-                session_id=sid,
-                mode=io_mode,
-                bot=BOT_NAME,
-            )
-        except Exception as e:
-            log.warning("generate_response failed: %s — echoing user text", e)
-            answer_text = filtered
-
-        if isinstance(answer_text, dict):
-            resp_format = answer_text.get("format") if isinstance(answer_text, dict) else None
-            data = answer_text.get("data") if isinstance(answer_text, dict) else None
-            payload = {"format": resp_format, "data": data} if resp_format else answer_text
-            try:
-                log_session.log_bot_response(
-                    BOT_NAME,
-                    sid,
-                    payload,
-                    source="voice",
-                    persona=persona,
-                    django_user_id=user_id,
-                    io_mode=io_mode,
-                )
-            except Exception:
-                pass
-            return answer_text
-
-        payload = {
-            "type": "response_text",
-            "persona": persona,
-            "text": answer_text,
-        }
+            article = generate_sun_article(filtered, context_block)
+            article_payload = article.model_dump() if hasattr(article, "model_dump") else article
+            bot_payload = {
+                "type": "bot_response",
+                "format": "sun_article",
+                "data": article_payload,
+            }
+        except Exception as exc:
+            log.warning("generate_sun_article failed: %s — falling back to text", exc)
+            bot_payload = {
+                "type": "bot_response",
+                "format": "text",
+                "data": {
+                    "persona": persona,
+                    "text": filtered,
+                },
+            }
         try:
             log_session.log_bot_response(
                 BOT_NAME,
                 sid,
-                {"format": "text", "data": payload},
-                source="voice",
+                {"format": bot_payload["format"], "data": bot_payload["data"]},
+                source=REST_SOURCE,
                 persona=persona,
-                django_user_id=user_id,
                 io_mode=io_mode,
+                user_id=user_id,
             )
         except Exception:
             pass
-        return payload
+        return JSONResponse(bot_payload, headers={"X-Session-ID": sid})
 
     def _resolve_answer_text():
         try:
@@ -408,7 +353,11 @@ async def answer(request: Request):
     enable_realtime = os.getenv("VOICE_REALTIME_STREAMING", "true").strip().lower() in {"1", "true", "yes", "auto"}
 
     if use_streaming and enable_realtime:
-        from backend.core.voice_stream import VoiceStreamCallbacks, VoiceStreamPipeline, VoiceStreamError
+        from backend.core.llm.voice_stream import (
+            VoiceStreamCallbacks,
+            VoiceStreamPipeline,
+            VoiceStreamError,
+        )
 
         voice_state = {
             "text": "",
@@ -444,10 +393,11 @@ async def answer(request: Request):
             mode=io_mode,
             session_id=sid,
             bot=BOT_NAME,
-            source="voice",
+            source=REST_SOURCE,
             user_id=user_id,
             temperature=0.3,
             callbacks=callbacks,
+            auto_retrieve=False,
         )
 
         async def _voice_stream():
@@ -469,7 +419,7 @@ async def answer(request: Request):
                             },
                             persona=persona,
                             io_mode=io_mode,
-                            source="voice",
+                            source=REST_SOURCE,
                         )
                     except Exception:
                         pass
@@ -493,9 +443,9 @@ async def answer(request: Request):
                             BOT_NAME,
                             sid,
                             {"text": fallback_text},
-                            source="voice",
+                            source=REST_SOURCE,
                             persona=persona,
-                            django_user_id=user_id,
+                            user_id=user_id,
                             io_mode=io_mode,
                         )
                     except Exception:
@@ -522,7 +472,7 @@ async def answer(request: Request):
                         },
                         persona=persona,
                         io_mode=io_mode,
-                        source="voice",
+                        source=REST_SOURCE,
                     )
                 except Exception:
                     pass
@@ -535,9 +485,9 @@ async def answer(request: Request):
                             BOT_NAME,
                             sid,
                             {"text": text_payload},
-                            source="voice",
+                            source=REST_SOURCE,
                             persona=persona,
-                            django_user_id=user_id,
+                            user_id=user_id,
                             io_mode=io_mode,
                         )
                     except Exception:
@@ -554,7 +504,7 @@ async def answer(request: Request):
                         },
                         persona=persona,
                         io_mode=io_mode,
-                        source="voice",
+                        source=REST_SOURCE,
                     )
                 except Exception:
                     pass
@@ -562,7 +512,10 @@ async def answer(request: Request):
         return StreamingResponse(
             _voice_stream(),
             media_type="audio/mpeg",
-            headers={"Content-Disposition": "inline; filename=output.mp3"},
+            headers={
+                "Content-Disposition": "inline; filename=output.mp3",
+                "X-Session-ID": sid,
+            },
         )
     elif use_streaming:
         if answer_text is None:
@@ -582,9 +535,9 @@ async def answer(request: Request):
                 BOT_NAME,
                 sid,
                 {"text": answer_text},
-                source="voice",
+                source=REST_SOURCE,
                 persona=persona,
-                django_user_id=user_id,
+                user_id=user_id,
                 io_mode=io_mode,
             )
         except Exception:
@@ -592,7 +545,10 @@ async def answer(request: Request):
         return StreamingResponse(
             _gen(),
             media_type="audio/mpeg",
-            headers={"Content-Disposition": "inline; filename=output.mp3"},
+            headers={
+                "Content-Disposition": "inline; filename=output.mp3",
+                "X-Session-ID": sid,
+            },
         )
 
     # Fallback: non-streaming
@@ -610,14 +566,17 @@ async def answer(request: Request):
 
     # Log bot response (audio length via helper)
     try:
-        log_session.log_bot_response(BOT_NAME, sid, audio, source="voice", persona=persona, django_user_id=user_id)
+        log_session.log_bot_response(BOT_NAME, sid, audio, source=REST_SOURCE, persona=persona, user_id=user_id)
     except Exception:
         pass
 
     return StreamingResponse(
         iter([audio]),
         media_type="audio/mpeg",
-        headers={"Content-Disposition": "inline; filename=output.mp3"},
+        headers={
+            "Content-Disposition": "inline; filename=output.mp3",
+            "X-Session-ID": sid,
+        },
     )
 
 

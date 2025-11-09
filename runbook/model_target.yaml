@@ -1,9 +1,9 @@
-expected_model: gpt-4o
-version_label: ChatGPT Realtime
+expected_model: gpt-5
+version_label: GPT-5 Core Reasoning
 comment: >
   Dieses Modell ist das aktuelle Standard-LLM für alle Text-Interaktionen.
   Falls ein neues Modell verwendet werden soll, passe expected_model und die ENV-Variable
-  OPENAI_MODEL konsistent an.
+  OPENAI_MODEL konsistent an und dokumentiere in README.md, wie ein Rollback auf gpt-4o erfolgt.
 whisper:
   model: gpt-4o-mini-transcribe
   billing:
@@ -19,7 +19,21 @@ whisper:
     Der Whisper-Client nutzt die OpenAI Audio-Transcriptions-API (`POST /v1/audio/transcriptions`)
     und setzt `x-oa-data-collection-opt-out: true`, damit Audio nicht in Trainingskorpora landet.
     Chunking und Timeouts werden über `WHISPER_CHUNK_SECONDS` bzw. `WHISPER_TIMEOUT_S`
-    aus `config/.env` gesteuert.
+    aus `config/.env` gesteuert. Seit August 2025 bündeln wir jede WAV-Datei unterhalb von 24 MB
+    zu einem einzelnen Upload, damit selbst längere Aussagen in einem einzigen Whisper-Call landen.
   references:
     - https://platform.openai.com/account/api-keys
     - https://platform.openai.com/docs/guides/speech-to-text
+web_search:
+  toggle_env: ENABLE_OPENAI_WEB_SEARCH
+  context_size_default: low
+  optional_location_env: OPENAI_WEB_SEARCH_LOCATION
+  heuristics:
+    - current_events_language
+    - rag_empty
+  logging:
+    pending_event: web_research_pending
+    release_event: web_research_released
+  ui_feedback:
+    banner: Researching…
+    audio_notice: Persona speaks short “Ich recherchiere …” message before response

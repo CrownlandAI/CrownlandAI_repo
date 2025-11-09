@@ -50,6 +50,23 @@ PY
 )"
 set +a
 
+"$PYTHON_BIN" - <<'PY'
+import sys
+from importlib.metadata import PackageNotFoundError, version
+from packaging.version import Version
+
+required = Version("2.6.0")
+try:
+    installed = Version(version("openai"))
+except PackageNotFoundError:
+    print("[FAIL] openai package not installed; run `pip install -e .[prod]` or `pip install -e .[dev]` to pull in openai>=2.6.0.", file=sys.stderr)
+    sys.exit(15)
+if installed < required:
+    print(f"[FAIL] openai package version {installed} detected; upgrade to openai>={required} to unlock GPT-5 support.", file=sys.stderr)
+    sys.exit(15)
+print(f"[preflight] openai package version OK ({installed})")
+PY
+
 PIDFILE="/run/crownland/$BOT.pid"
 
 BOT_PORT_VAR="PORT_${BOT^^}"

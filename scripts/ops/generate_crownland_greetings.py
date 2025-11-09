@@ -1,18 +1,23 @@
 import os
+import sys
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT_DIR))
+
+from backend.core.env import get_env
+
 load_dotenv(ROOT_DIR / "config/.env")
 
-API_KEY = os.getenv("ELEVENLABS_API_KEY")
+API_KEY = get_env("ELEVENLABS_API_KEY")
 VOICE_ID = os.getenv("GREETER_VOICE_ID") or os.getenv("VOICE_NEUTRAL")
 BOT_NAME = "thevoice"
 
 if not API_KEY or not VOICE_ID:
-    raise RuntimeError("Missing ELEVENLABS_API_KEY or GREETER_VOICE_ID/VOICE_NEUTRAL in environment")
+    raise RuntimeError("Missing ELEVENLABS_API_KEY or GREETER_VOICE_ID/VOICE_NEUTRAL in environment (env variable or *_FILE secret)")
 
 
 TARGET_DIR = f"/data/preloads/{BOT_NAME}"
@@ -65,4 +70,3 @@ for filename, text in text_prompts.items():
         print(f"[✔] Saved: {path}")
     else:
         print(f"[✖] Error for {filename}: {response.status_code} - {response.text[:100]}")
-

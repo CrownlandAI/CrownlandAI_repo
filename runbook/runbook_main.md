@@ -35,7 +35,7 @@
 
 ### M2 – Backend-Initialisierung
 
-Das verwendete Modell MUSS dem Wert aus `runbook/model_target.yaml` entsprechen (Standard: `gpt-4o`).
+Das verwendete Modell MUSS dem Wert aus `runbook/model_target.yaml` entsprechen (Standard: `gpt-5`).
 
 Der Agent vergleicht `OPENAI_MODEL` aus der ENV mit dem Zielmodell in `model_target.yaml`.
 
@@ -44,6 +44,13 @@ Beide Einträge müssen exakt denselben String enthalten.
 Abweichung (z. B. `gpt4`, `gpt-4`, `alias-*`) führt zu:  
 → **HOLD – model mismatch**
 
+Rollback-Strategie (falls GPT-5 regressiert oder nicht verfügbar):
+- `OPENAI_MODEL` in `config/.env` und Deployment-Secrets auf `gpt-4o` setzen.
+- `runbook/model_target.yaml` → `expected_model: gpt-4o` + Kommentar anpassen.
+- README Abschnitt „Environment & Configuration“ aktualisieren (Default-Hinweis).
+- Preflight erneut ausführen (`scripts/ops/preflight.sh <bot>`), um Modellabweichungen aufzudecken.
+- GPT-5-Parameter: `OPENAI_REASONING_EFFORT` (`light|medium|heavy`, Default `medium`) steuert die Responses-Rechenintensität, `OPENAI_MAX_COMPLETION_TOKENS` überschreibt bei Bedarf das Token-Limit (Defaults: 4096 für GPT-5, 800 für ChatCompletions). Nur setzen, wenn spezifische Limits erforderlich sind.
+
 Bei GPT-Ausfall (Timeout, Fehler, Leerantwort):
 
 - Ausgabe wird ersetzt durch Fallbacktext aus `fallback_template.md`
@@ -51,7 +58,8 @@ Bei GPT-Ausfall (Timeout, Fehler, Leerantwort):
 - Logging-Eintrag: `"event": "gpt_failure"`
 
 API: `/api/<botname>/`  
-ASGI-Entry: `backend.main:app`  
+ASGI-Entry: `apps.gateway.fastapi:app`  
+Gateway-Bündler (Django + FastAPI): `apps.gateway.asgi:app`  
 Healthcheck: `/api/<botname>/health` → `{"status":"ok"}`  
 
 **Testgatter:** `curl` liefert 200 + JSON → sonst **HOLD**
@@ -158,9 +166,13 @@ Healthcheck: `/api/<botname>/health` → `{"status":"ok"}`
 
 ### V2 – STT (Speech-to-Text)
 - Endpoint: `/api/<botname>/asr`  
-- Wandelt Audio in Text um  
+- Primärer Pfad: OpenAI Whisper (`OPENAI_WHISPER_MODEL`, Standard `whisper-1`, Sprache optional via `OPENAI_WHISPER_LANGUAGE`, leer = Auto-Detection)  
+- Streaming-Konfiguration: `WHISPER_CHUNK_SECONDS` (Default 9 s Upload-Slices) + `WHISPER_TIMEOUT_S` (Default 30 s)  
+- Fallback-Reihenfolge: Remote Whisper → lokale faster-whisper CPU-Pipeline (`backend/core/asr/local_whisper.py`) → deterministischer Stub (`backend/core/asr/stub.py`)  
+- Telemetrie: Latenzen/Kosten laufen über `scripts/ops/log_session.py` (Prometheus-Metriken `crownland_asr_latency_seconds`, `crownland_asr_cost_usd_total`)  
+- Datenschutz: Header `x-oa-data-collection-opt-out: true`, Audio sofort löschen (`var/sessions/<botname>/<session>.jsonl` verweist nur auf Hash)  
 - Blockiert, wenn io_mode T2T oder T2V ist  
-- **Testgatter:** Spracheingabe → Text zurück → sonst **HOLD**
+- **Testgatter:** Spracheingabe → Text zurück, Fallback-Kette dokumentiert → sonst **HOLD**
 
 ---
 

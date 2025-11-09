@@ -1,11 +1,27 @@
 # backend/core/vectorstore/faiss_store.py
 from __future__ import annotations
-import faiss
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
+
+try:  # optional dependency; only required when FAISS retrieval is active
+    import faiss  # type: ignore
+except ImportError:  # pragma: no cover - allow running without FAISS
+    faiss = None  # type: ignore[assignment]
+
+if TYPE_CHECKING:  # pragma: no cover - typing helper
+    import faiss as _faiss_mod  # type: ignore
+
+
+def _require_faiss() -> Any:
+    if faiss is None:
+        raise RuntimeError(
+            "FAISS library is not installed. Install `faiss-cpu` (or GPU variant) "
+            "to enable vector search or disable retrieval features."
+        )
+    return faiss
 
 class FaissStore:
     """
@@ -34,7 +50,10 @@ class FaissStore:
         self._texts: List[str] = []
         self._metadata: List[Dict[str, Any]] = []
         self._vectors: List[np.ndarray] = []
-        self.index: Optional[faiss.Index] = None
+        if TYPE_CHECKING:  # pragma: no cover
+            self.index: Optional["_faiss_mod.Index"] = None
+        else:
+            self.index = None
         self._dim: Optional[int] = None
 
     # ---------- Build ----------
@@ -67,9 +86,10 @@ class FaissStore:
 
         vecs = np.vstack(self._vectors).astype("float32", copy=False)
         dim = int(vecs.shape[1])
-        index = faiss.IndexFlatL2(dim)
+        faiss_mod = _require_faiss()
+        index = faiss_mod.IndexFlatL2(dim)
         index.add(vecs)
-        faiss.write_index(index, str(self.index_file))
+        faiss_mod.write_index(index, str(self.index_file))
 
         meta = {
             "version": self.META_VERSION,
@@ -105,7 +125,8 @@ class FaissStore:
                 "Bitte einmalig Migration ausführen: scripts/migrate_faiss_meta_pickle_to_json.py"
             ) from ex
 
-        self.index = faiss.read_index(str(self.index_file))
+        faiss_mod = _require_faiss()
+        self.index = faiss_mod.read_index(str(self.index_file))
 
         # Plausibilitätschecks
         dim_json = int(meta.get("dim"))
@@ -157,7 +178,8 @@ class FaissStore:
         if self.index is None:
             raise RuntimeError("Index ist nicht geladen")
         try:
-            xb = faiss.vector_to_array(self.index.xb)
+            faiss_mod = _require_faiss()
+            xb = faiss_mod.vector_to_array(self.index.xb)
             xb = xb.reshape(-1, self.index.d)
             return xb
         except Exception as ex:

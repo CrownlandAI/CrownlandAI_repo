@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Query
-from backend.core.ethics import embedding_guard
+from backend.core.guards.ethics import embedding_guard
 from backend.core.embeddings import select_chunks, get_context
-from backend.core.response import generate_sun_article
+from backend.core.llm.response import generate_sun_article
 
 router = APIRouter()
 

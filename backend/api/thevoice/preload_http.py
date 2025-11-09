@@ -4,7 +4,7 @@ from pathlib import Path
 import random
 import logging
 
-from backend.core.persona_manager import persona_manager
+from backend.core.persona import get_active_persona
 from backend.core.fallback import load_fallback
 from backend.core.memory import log_turn
 
@@ -24,7 +24,7 @@ def _load_preload_or_fallback():
     Returns:
         (audio_bytes: bytes, used_fallback: bool, user_input: str, persona: str)
     """
-    active = persona_manager.current()
+    active = get_active_persona("__process__")
     persona = getattr(active, "name", "neutral")
 
     audio_data = None

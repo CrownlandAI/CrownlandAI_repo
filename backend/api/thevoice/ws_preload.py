@@ -1,7 +1,7 @@
 import os, random, logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from backend.core.persona_manager import get_active_persona
+from backend.core.persona import get_active_persona
 from backend.core.fallback import load_fallback
 from backend.core.memory import log_turn
 

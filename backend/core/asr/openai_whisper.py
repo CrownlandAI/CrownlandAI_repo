@@ -6,7 +6,10 @@ import os
 import time
 from typing import Any, Dict, List
 
-from openai import OpenAI
+try:  # optional dependency; fall back to stub/local when missing
+    from openai import OpenAI  # type: ignore
+except ImportError:  # pragma: no cover - dependency optional during tests
+    OpenAI = None  # type: ignore[assignment]
 
 from backend.core.asr.types import AudioChunk, TranscriptionResult
 from backend.core.asr.utils import prepare_chunks
@@ -29,6 +32,10 @@ def _settings() -> WhisperSettings:
 
 def _client() -> OpenAI:
     global _CLIENT
+    if OpenAI is None:  # pragma: no cover - runtime guard
+        raise RuntimeError(
+            "openai package is not installed; install `openai>=2.6` or configure ASR_BACKEND=stub/local"
+        )
     if _CLIENT is None:
         headers = openai_data_collection_headers()
         _CLIENT = OpenAI(default_headers=headers or None)

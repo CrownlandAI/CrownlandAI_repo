@@ -8,7 +8,7 @@ import tiktoken
 
 def _load_encoding() -> tiktoken.Encoding:
     """Resolve encoding compatible with the configured OpenAI model."""
-    model_name = os.getenv("OPENAI_MODEL", "gpt-4o")
+    model_name = os.getenv("OPENAI_MODEL", "gpt-5")
     try:
         return tiktoken.encoding_for_model(model_name)
     except Exception:

@@ -15,9 +15,14 @@ import tiktoken
 from openai import OpenAI
 
 from backend.core.chunking.md_chunker import chunk_markdown
+from backend.core.env import get_env
 from backend.core.vectorstore.faiss_store import FaissStore
 
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+API_KEY = get_env("OPENAI_API_KEY")
+if not API_KEY:
+    raise RuntimeError("OPENAI_API_KEY is not configured (env variable or *_FILE secret)")
+
+client = OpenAI(api_key=API_KEY)
 
 INDEX_FILE = ROOT_DIR / "bots/thevoice/prompts/embedding_index.yaml"
 EMBEDDING_MODEL = "text-embedding-3-large"
@@ -26,7 +31,7 @@ LEGACY_ITEMS_PATH = VECTOR_PATH / "all" / "items.json"
 
 
 def _resolve_encoding() -> tiktoken.Encoding:
-    model_name = os.getenv("OPENAI_MODEL", "gpt-4o")
+    model_name = os.getenv("OPENAI_MODEL", "gpt-5")
     try:
         return tiktoken.encoding_for_model(model_name)
     except Exception:

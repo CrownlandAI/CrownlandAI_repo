@@ -15,13 +15,14 @@ from typing import Callable, Optional
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from backend.core.persona_manager import persona_manager
-from backend.core import state as session_state
-from backend.core import embeddings, refusals
-from backend.core.response import generate_sun_article, generate_response
+from backend.core.persona import persona_manager
+from backend.core.persona import session as session_state
+from backend.core import embeddings
+from backend.core.guards import friendly_refusal_text, sun_refusal_article
+from backend.core.llm.response import generate_sun_article, generate_response
 from backend.core.fallback import load_fallback
 from backend.core.memory import log_turn
-from backend.core.ethics import embedding_guard
+from backend.core.guards.ethics import embedding_guard
 from backend.core.tts import generate_tts_audio_for_persona
 from scripts import log_session
 
@@ -185,7 +186,7 @@ async def thevoice_dialog(ws: WebSocket):
             wants_text = io_mode_value.startswith("text")
 
             if is_sun and wants_text:
-                article = refusals.sun_refusal_article(filtered_text)
+                article = sun_refusal_article(filtered_text)
                 article_payload = article.model_dump()
                 message = {
                     "type": "bot_response",
@@ -212,7 +213,7 @@ async def thevoice_dialog(ws: WebSocket):
                 ))
                 continue
 
-            refusal_text = refusals.friendly_refusal_text(persona)
+            refusal_text = friendly_refusal_text(persona)
             message = {
                 "type": "bot_response",
                 "format": "text",

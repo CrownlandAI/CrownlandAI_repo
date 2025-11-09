@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import signal
 
 from django.core.management.base import BaseCommand, CommandError
 from server.crownland_site.telemetry.batch_runner import (
@@ -9,6 +10,7 @@ from server.crownland_site.telemetry.batch_runner import (
     normalise_personas,
     load_questions,
     DEFAULT_API_BASE,
+    request_cancel,
 )
 from server.crownland_site.telemetry.models import BatchTestRun
 
@@ -75,6 +77,18 @@ class Command(BaseCommand):
             inline_questions=inline_blob or "",
         )
 
+        cancel_notified = False
+
+        def _sigint_handler(signum, frame):  # pragma: no cover - signal handler
+            nonlocal cancel_notified
+            if not cancel_notified:
+                requested = request_cancel(run.id)
+                if requested:
+                    self.stderr.write("\nAbbruch angefordert – warte auf sauberes Herunterfahren …")
+                cancel_notified = True
+
+        previous_handler = signal.getsignal(signal.SIGINT)
+        signal.signal(signal.SIGINT, _sigint_handler)
         try:
             summaries = execute_batch(
                 personas=personas,
@@ -89,6 +103,13 @@ class Command(BaseCommand):
             raise CommandError(str(exc)) from exc
         except Exception as exc:
             raise CommandError(f"Batch execution failed: {exc}") from exc
+        finally:
+            signal.signal(signal.SIGINT, previous_handler)
+
+        run.refresh_from_db()
+        if run.status == BatchTestRun.STATUS_ABORTED:
+            self.stdout.write(self.style.WARNING("Batch run abgebrochen."))
+            return
 
         self.stdout.write(self.style.SUCCESS(
             f"Batch run complete ({len(personas)} personas, {len(questions)} questions)."

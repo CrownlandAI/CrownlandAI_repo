@@ -1,18 +1,23 @@
 import os
+import sys
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT_DIR))
+
+from backend.core.env import get_env
+
 load_dotenv(ROOT_DIR / "config/.env")
 
 text = "Crownland AI is currently offline. Unlike other systems, it knows when not to talk."
 voice_id = os.getenv("VOICE_NEUTRAL")
-api_key = os.getenv("ELEVENLABS_API_KEY")
+api_key = get_env("ELEVENLABS_API_KEY")
 
 if not voice_id or not api_key:
-    raise RuntimeError("VOICE_NEUTRAL or ELEVENLABS_API_KEY missing in .env")
+    raise RuntimeError("VOICE_NEUTRAL or ELEVENLABS_API_KEY missing (env variable or *_FILE secret)")
 
 url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
 headers = {

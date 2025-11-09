@@ -1,21 +1,14 @@
 # backend/api/thevoice/persona_handler.py
 from typing import Optional
 from fastapi import APIRouter, Request, HTTPException
-from pydantic import BaseModel
 import logging
 
-from backend.core.persona_manager import persona_manager, resolve_voice_id  # <- SSOT
-from backend.core import state as session_state
-# (alt) from backend.core.persona import resolve_voice_id  # ❌ nicht mehr nutzen
+from backend.api.schemas import PersonaRequest
+from backend.core.persona import persona_manager, resolve_voice_id  # SSOT
+from backend.core.persona import session as session_state
 
 router_persona = APIRouter()
 log = logging.getLogger("crownland.persona")
-
-
-class PersonaRequest(BaseModel):
-    persona: Optional[str] = None
-    voice: Optional[str] = None
-    lang: Optional[str] = None
 
 
 def _bool_from_header(value: str | None) -> Optional[bool]:

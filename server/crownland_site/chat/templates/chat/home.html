@@ -298,11 +298,11 @@
             <h1 class="text-5xl md:text-6xl font-black tracking-tight header-glow">The Voice</h1>
             <p class="mt-4 text-lg md:text-xl text-gray-300">{% trans "CrownlandAI’s structured, voice-first assistant." %}</p>
             <div class="onboarding mt-12 mb-8">
-              <div class="onboard-step"><span>1</span> {% trans "Press Start to connect." %}</div>
-              <div class="onboard-step"><span>2</span> {% trans "Choose a persona for tone and context." %}</div>
-              <div class="onboard-step"><span>3</span> {% trans "Ask by microphone or keyboard." %}</div>
+              <div class="onboard-step"><span>1</span> {% trans "The live session connects automatically when this view opens." %}</div>
+              <div class="onboard-step"><span>2</span> {% trans "Grant the microphone once; we keep listening continuously afterwards." %}</div>
+              <div class="onboard-step"><span>3</span> {% trans "Switch personas or collapse the text chat without interrupting voice mode." %}</div>
             </div>
-            <button id="start-button" class="btn btn-primary btn-large" data-label-idle="{% trans "Start" %}" data-label-busy="{% trans "Connecting…" %}">{% trans "Start" %}</button>
+            <button id="start-button" class="btn btn-primary btn-large" data-label-idle="{% trans "Replay Introduction" %}" data-label-busy="{% trans "Loading intro…" %}">{% trans "Replay Introduction" %}</button>
           </div>
         </section>
 
@@ -336,7 +336,7 @@
             <header id="interaction-header" class="interaction-header">
               <button id="back-to-persona" class="btn btn-secondary back-button">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg>
-                <span>{% trans "Back" %}</span>
+                <span>{% trans "Switch Persona" %}</span>
               </button>
               <div id="active-persona-display" class="active-persona-display"></div>
               <span id="status-badge" class="status-badge" role="status" aria-live="polite">{% trans "Offline" %}</span>
@@ -383,6 +383,7 @@
                 </aside>
               </div>
             </main>
+            <div id="research-status" class="research-indicator hidden" role="status" aria-live="polite"></div>
             <div id="progress" class="progress hidden"><div class="bar"></div></div>
             <footer id="ask-ui" class="input-area">
               <form id="typed-form" class="typed-form">

@@ -21,11 +21,20 @@ _MODEL: Optional["WhisperModel"] = None
 _MODEL_LOCK = threading.Lock()
 
 
-def _language_hint() -> Optional[str]:
-    raw = os.getenv("LOCAL_WHISPER_LANGUAGE") or os.getenv("OPENAI_WHISPER_LANGUAGE")
+def _normalise_language(raw: Optional[str]) -> Optional[str]:
     if not raw:
-        return "en"
-    return raw.strip().lower() or None
+        return None
+    value = raw.strip().lower()
+    if not value or value in {"auto", "detect"}:
+        return None
+    return value
+
+
+def _language_hint() -> Optional[str]:
+    local_pref = _normalise_language(os.getenv("LOCAL_WHISPER_LANGUAGE"))
+    if local_pref is not None:
+        return local_pref
+    return _normalise_language(os.getenv("OPENAI_WHISPER_LANGUAGE"))
 
 
 def _model_name() -> str:

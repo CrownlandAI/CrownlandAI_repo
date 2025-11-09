@@ -74,7 +74,7 @@ default_static_root = VAR_ROOT / "static_root"
 default_static_root.mkdir(parents=True, exist_ok=True)
 STATIC_ROOT = os.environ.get("DJANGO_STATIC_ROOT") or str(default_static_root)
 
-# We serve static via Starlette in root_asgi for dev. Keeping this here for
+# We serve static via Starlette in apps.gateway.asgi (via the root_asgi shim) for dev. Keeping this here for
 # completeness; collectstatic can be wired later for deployment.
 # Example to also expose the existing frontend assets via Django's static tag:
 # STATICFILES_DIRS = [ BASE_DIR.parent.parent / "frontend" ]

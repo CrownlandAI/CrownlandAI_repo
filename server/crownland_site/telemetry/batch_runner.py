@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import threading
 import uuid
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
@@ -44,6 +45,56 @@ PERSONA_CHOICES = ("altman", "anand", "young", "sun")
 
 class BatchRunError(RuntimeError):
     """Raised when the batch run fails before completion."""
+
+
+_CANCEL_LOCK = threading.Lock()
+_CANCEL_FLAGS: dict[int, threading.Event] = {}
+
+
+class BatchRunCancelled(BatchRunError):
+    """Raised when a batch execution was cancelled by the operator."""
+
+    def __init__(self, message: str = "Batch run cancelled.", *, summaries: Sequence["PersonaRunSummary"] | None = None):
+        super().__init__(message)
+        self.summaries = list(summaries or [])
+
+
+def _register_cancel_event(run_id: int) -> threading.Event:
+    with _CANCEL_LOCK:
+        event = _CANCEL_FLAGS.get(run_id)
+        if event is None:
+            event = threading.Event()
+            _CANCEL_FLAGS[run_id] = event
+        return event
+
+
+def clear_cancel_request(run_id: int) -> None:
+    """Remove any stored cancellation flag for a finished run."""
+    with _CANCEL_LOCK:
+        _CANCEL_FLAGS.pop(run_id, None)
+
+
+def request_cancel(run_id: int) -> bool:
+    """
+    Signal cancellation for the given run.
+
+    Returns True when this call triggered the cancellation (i.e. the flag
+    was not set yet), False if a cancellation request was already pending.
+    """
+    with _CANCEL_LOCK:
+        event = _CANCEL_FLAGS.get(run_id)
+        if event is None:
+            event = threading.Event()
+            _CANCEL_FLAGS[run_id] = event
+        already = event.is_set()
+        event.set()
+        return not already
+
+
+def is_cancel_requested(run_id: int) -> bool:
+    with _CANCEL_LOCK:
+        event = _CANCEL_FLAGS.get(run_id)
+        return bool(event and event.is_set())
 
 
 def normalise_personas(values: Iterable[str]) -> list[str]:
@@ -144,6 +195,7 @@ async def _run_persona(
     questions: Sequence[str],
     text_only: bool,
     result_file,
+    cancel_event: threading.Event | None = None,
 ) -> PersonaRunSummary:
     """Execute all prompts for a single persona over one websocket session."""
 
@@ -152,6 +204,12 @@ async def _run_persona(
     headers = {}
     if text_only:
         headers["X-Text-Only"] = "1"
+
+    def _cancelled() -> bool:
+        return bool(cancel_event and cancel_event.is_set())
+
+    if _cancelled():
+        raise BatchRunCancelled()
 
     try:
         async with websockets.connect(ws_url, extra_headers=headers) as ws:
@@ -180,6 +238,8 @@ async def _run_persona(
             turns: list[PersonaTurnResult] = []
 
             for idx, question in enumerate(questions, start=1):
+                if _cancelled():
+                    raise BatchRunCancelled()
                 await ws.send(question)
 
                 diagnostics: list[dict] = []
@@ -187,7 +247,14 @@ async def _run_persona(
                 response_text: str | None = None
 
                 while True:
-                    message = await ws.recv()
+                    if _cancelled():
+                        raise BatchRunCancelled()
+                    try:
+                        message = await asyncio.wait_for(ws.recv(), timeout=1.0)
+                    except asyncio.TimeoutError:
+                        if _cancelled():
+                            raise BatchRunCancelled()
+                        continue
                     if isinstance(message, bytes):
                         diagnostics.append({"type": "audio", "bytes": len(message)})
                         continue
@@ -263,6 +330,7 @@ async def _execute_async(
     text_only: bool,
     result_file,
     api_base: str,
+    cancel_event: threading.Event | None = None,
 ) -> list[PersonaRunSummary]:
     if not questions:
         raise BatchRunError("No questions to execute.")
@@ -274,16 +342,21 @@ async def _execute_async(
     async with httpx.AsyncClient(base_url=api_base.rstrip("/")) as client:
         summaries: list[PersonaRunSummary] = []
         for persona in personas:
-            summaries.append(
-                await _run_persona(
+            if cancel_event and cancel_event.is_set():
+                raise BatchRunCancelled(summaries=summaries)
+            try:
+                summary = await _run_persona(
                     client,
                     ws_url=ws_url,
                     persona=persona,
                     questions=questions,
                     text_only=text_only,
                     result_file=result_file,
+                    cancel_event=cancel_event,
                 )
-            )
+            except BatchRunCancelled as exc:
+                raise BatchRunCancelled(summaries=summaries) from exc
+            summaries.append(summary)
         return summaries
 
 
@@ -307,9 +380,12 @@ def execute_batch(
     RESULT_ROOT.mkdir(parents=True, exist_ok=True)
     result_file_path = RESULT_ROOT / f"batch_results_{timestamp}.txt"
 
+    cancel_event: threading.Event | None = None
+
     with _acquire_lock():
         started_at = dj_timezone.now()
         if run is not None:
+            cancel_event = _register_cancel_event(run.id)
             with transaction.atomic():
                 run.status = BatchTestRun.STATUS_RUNNING
                 run.started_at = started_at
@@ -331,6 +407,10 @@ def execute_batch(
                     "inline_questions",
                     "result_file",
                 ])
+        else:
+            cancel_event = threading.Event()
+
+        summaries: list[PersonaRunSummary] = []
 
         try:
             with result_file_path.open("w", encoding="utf-8") as fp:
@@ -347,9 +427,34 @@ def execute_batch(
                         text_only=text_only,
                         result_file=fp,
                         api_base=api_base,
+                        cancel_event=cancel_event,
                     )
                 )
 
+        except BatchRunCancelled as exc:
+            summaries = list(exc.summaries)
+            finished_at = dj_timezone.now()
+            last_session_id = summaries[-1].session_id if summaries else ""
+            session_path = log_session.find_existing_session_path(last_session_id) if last_session_id else None
+            if run is not None:
+                with transaction.atomic():
+                    run.status = BatchTestRun.STATUS_ABORTED
+                    run.finished_at = finished_at
+                    run.duration_seconds = (finished_at - started_at).total_seconds()
+                    run.result_file = str(result_file_path)
+                    run.session_log_path = str(session_path) if session_path else ""
+                    run.last_session_id = last_session_id
+                    run.error_message = "Cancelled by operator"
+                    run.save(update_fields=[
+                        "status",
+                        "finished_at",
+                        "duration_seconds",
+                        "result_file",
+                        "session_log_path",
+                        "last_session_id",
+                        "error_message",
+                    ])
+            return summaries
         except Exception as exc:
             finished_at = dj_timezone.now()
             if run is not None:
@@ -365,28 +470,30 @@ def execute_batch(
                         "error_message",
                     ])
             raise
+        else:
+            finished_at = dj_timezone.now()
+            last_session_id = summaries[-1].session_id if summaries else ""
+            session_path = log_session.find_existing_session_path(last_session_id) if last_session_id else None
 
-        finished_at = dj_timezone.now()
-        last_session_id = summaries[-1].session_id if summaries else ""
-        session_path = log_session.find_existing_session_path(last_session_id) if last_session_id else None
-
-        if run is not None:
-            with transaction.atomic():
-                run.status = BatchTestRun.STATUS_SUCCESS
-                run.finished_at = finished_at
-                run.duration_seconds = (finished_at - started_at).total_seconds()
-                run.result_file = str(result_file_path)
-                run.session_log_path = str(session_path) if session_path else ""
-                run.last_session_id = last_session_id
-                run.error_message = ""
-                run.save(update_fields=[
-                    "status",
-                    "finished_at",
-                    "duration_seconds",
-                    "result_file",
-                    "session_log_path",
-                    "last_session_id",
-                    "error_message",
-                ])
-
-        return summaries
+            if run is not None:
+                with transaction.atomic():
+                    run.status = BatchTestRun.STATUS_SUCCESS
+                    run.finished_at = finished_at
+                    run.duration_seconds = (finished_at - started_at).total_seconds()
+                    run.result_file = str(result_file_path)
+                    run.session_log_path = str(session_path) if session_path else ""
+                    run.last_session_id = last_session_id
+                    run.error_message = ""
+                    run.save(update_fields=[
+                        "status",
+                        "finished_at",
+                        "duration_seconds",
+                        "result_file",
+                        "session_log_path",
+                        "last_session_id",
+                        "error_message",
+                    ])
+            return summaries
+        finally:
+            if run is not None:
+                clear_cancel_request(run.id)

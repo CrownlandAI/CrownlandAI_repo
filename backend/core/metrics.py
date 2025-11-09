@@ -6,9 +6,10 @@ from typing import Any, Dict, Optional
 log = logging.getLogger("crownland.metrics")
 
 try:
-    from prometheus_client import Counter, Histogram  # type: ignore
+    from prometheus_client import Counter, Gauge, Histogram  # type: ignore
 except ImportError:  # pragma: no cover - optional dependency
     Counter = None  # type: ignore[assignment]
+    Gauge = None  # type: ignore[assignment]
     Histogram = None  # type: ignore[assignment]
 
 
@@ -24,6 +25,9 @@ class _NoOpMetric:
     def inc(self, _value: float = 1.0) -> None:
         return None
 
+    def set(self, _value: float) -> None:
+        return None
+
 
 def _build_histogram(name: str, documentation: str, label_names: tuple[str, ...], buckets: Optional[tuple[float, ...]] = None):
     if Histogram is None:
@@ -37,6 +41,12 @@ def _build_counter(name: str, documentation: str, label_names: tuple[str, ...]):
     if Counter is None:
         return _NoOpMetric()
     return Counter(name, documentation, labelnames=label_names)
+
+
+def _build_gauge(name: str, documentation: str, label_names: tuple[str, ...]):
+    if Gauge is None:
+        return _NoOpMetric()
+    return Gauge(name, documentation, labelnames=label_names)
 
 
 _ASR_LATENCY = _build_histogram(
@@ -70,6 +80,18 @@ _ASR_ERRORS = _build_counter(
     "crownland_asr_errors_total",
     "Count of failed ASR attempts by backend.",
     ("backend", "model", "reason"),
+)
+
+_RAG_LATENCY = _build_gauge(
+    "crownland_rag_latency_seconds",
+    "Elapsed wall-clock time spent performing retrieval (RAG).",
+    ("source", "persona"),
+)
+
+_TTS_FALLBACK = _build_counter(
+    "crownland_tts_fallback_total",
+    "Count of turns where prerecorded TTS fallback audio was used.",
+    ("source", "persona"),
 )
 
 
@@ -115,3 +137,30 @@ def observe_asr_failure(*, backend: Optional[str], model: Optional[str], reason:
     labels = _labels(backend, model)
     reason_label = (reason or "unknown").strip() or "unknown"
     _ASR_ERRORS.labels(labels["backend"], labels["model"], reason_label).inc()
+
+
+def record_rag_latency(
+    *,
+    source: Optional[str],
+    persona: Optional[str],
+    latency_ms: Optional[int],
+    chunk_count: Optional[int] = None,
+) -> None:
+    """
+    Record the latest retrieval latency for a persona/source pair.
+    """
+
+    if latency_ms is None:
+        return
+    _ = chunk_count  # reserved for future histogram aggregation
+    label_source = (source or "unknown").strip() or "unknown"
+    label_persona = (persona or "unknown").strip() or "unknown"
+    # Convert ms to seconds for Prometheus gauge
+    _RAG_LATENCY.labels(label_source, label_persona).set(max(0.0, float(latency_ms) / 1000.0))
+
+
+def increment_tts_fallback(*, source: Optional[str], persona: Optional[str]) -> None:
+    """Increment fallback counter when prerecorded audio replaces realtime TTS."""
+    label_source = (source or "unknown").strip() or "unknown"
+    label_persona = (persona or "unknown").strip() or "unknown"
+    _TTS_FALLBACK.labels(label_source, label_persona).inc()

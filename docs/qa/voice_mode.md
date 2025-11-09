@@ -33,9 +33,10 @@
 
 ## Streaming & Performance
 - Run burst test: `python tests/manual/ws_smoke.py --turns 5 --persona altman` (ensures repeated WS sessions remain stable).
-- Long-form test: speak for ~90 s; confirm text stream events followed by audio stream (monitor `audio_stream_start` → `audio_stream_end`).
-- Simulate poor network (DevTools: 300 ms latency, 2% packet loss) → ensure playback completes, progress banner updates, and no client crash.
-- Record max latency from user stop recording → first TTS byte; target < 4.5 s.
+- Long-form test: speak für ~90 s; confirm text stream events gefolgt von Audio (`audio_stream_start` → `audio_stream_end`); bei Text-Only-Override dürfen keine Audio-Frames kommen.
+- Simuliere schlechte Netzbedingungen (DevTools: 300 ms Latenz, 2 % Packet-Loss) → Playback trotzdem komplett, Statusbanner aktualisiert, kein Client-Crash.
+- Prüfe `latency_breakdown` im Session-Log: `stages.guard + stages.rag + stages.llm + stages.tts` < 1800 ms, `first_text_delta_ms` < 400 ms. Abweichungen dokumentieren.
+- Tracke `crownland_rag_latency_seconds` und `crownland_tts_fallback_total` via Prometheus nach dem Testlauf (neue Alerts in Prometheus-Regeln berücksichtigen).
 
 ## Logging & Privacy Checks
 - Verify consent decisions recorded: `log_session.log_event(... "type": "consent", ...)` (add instrumentation if absent).
@@ -61,3 +62,6 @@
 - The backend loop uses `WebSocket.receive()` alongside `AudioCaptureState` to enforce configurable limits (`WS_AUDIO_MAX_BYTES`, `WS_AUDIO_MIN_BYTES`) and logs every transcription via `log_session.log_event(... type=\"asr_result\" ...)`.
 - The client updates (`home.js`) stream audio over the existing dialog socket and surface ASR progress via `asr_status`/`asr_transcript` messages, keeping the UI responsive while Whisper runs.
 - If the WebSocket path fails, QA can still hit `POST /api/thevoice/asr` manually, but production traffic should remain on the socket so ASR/LLM latency stays tightly coupled.
+- Retrieval wird via `backend/core/embeddings.should_use_rag()` vor dem Chunk-Pull entschieden; `select_chunks` läuft über `asyncio.to_thread`, damit die Eventloop frei bleibt.
+- Text-Only-Overrides laufen durch dieselbe `VoiceStreamPipeline`, senden aber keine Audio-Callbacks – QA erwartet nur `text_stream_*`.
+- `scripts/ops/log_session.py` schreibt über einen Hintergrund-Executor; Automation kann `flush_async_writes()` nutzen, um vor Assertions alle Logs zu persistieren.

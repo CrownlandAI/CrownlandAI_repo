@@ -2,10 +2,10 @@
 import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from backend.core.persona_manager import get_active_persona
+from backend.core.persona import get_active_persona
 from backend.core.fallback import load_fallback
 from backend.core.memory import log_turn
-from backend.core.ethics import embedding_guard
+from backend.core.guards.ethics import embedding_guard
 from backend.core.tts import generate_tts_audio_for_persona
 from backend.core.auth_django import get_user_id_from_websocket
 from scripts import log_session

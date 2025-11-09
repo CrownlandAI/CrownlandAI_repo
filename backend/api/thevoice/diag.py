@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 
-from backend.core.ethics import embedding_guard
+from backend.core.guards.ethics import embedding_guard
 from backend.core import embeddings
 
 router = APIRouter()
@@ -20,4 +20,3 @@ def diag_rag(
         return info
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"diag_failed: {e}")
-

@@ -30,6 +30,22 @@
   .cl-status.aborted { background: #f4f4f5; color: #52525b; }
   .cl-batch-actions a { margin-right: 8px; text-decoration: none; color: #2563eb; }
   .cl-batch-actions a:hover { text-decoration: underline; }
+  .cl-batch-actions form { display: inline; margin: 0; }
+  .cl-batch-actions form + a,
+  .cl-batch-actions a + form,
+  .cl-batch-actions form + form { margin-left: 8px; }
+  .cl-cancel-button {
+    background: #ef4444;
+    border: none;
+    color: #fff;
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .cl-cancel-button:hover:not([disabled]) { background: #dc2626; }
+  .cl-cancel-button[disabled] { cursor: default; opacity: 0.6; }
   .cl-empty { color: #6b7280; font-style: italic; }
 
   /* Responsive: stack to one column on narrower screens */
@@ -65,6 +81,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 18px;
     margin-bottom: 8px;
   }
@@ -96,6 +113,14 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .cl-progress-cancel {
+    margin-left: auto;
+    display: none;
+  }
+  .cl-progress-cancel .cl-cancel-button {
+    padding: 8px 14px;
+    font-size: 13px;
   }
   .cl-progress-pulse {
     width: 12px;
@@ -216,6 +241,10 @@
       <span class="cl-progress-pulse" aria-hidden="true"></span>
       <span id="cl-progress-status" class="cl-status running">Running</span>
     </div>
+    <form id="cl-progress-cancel" method="post" class="cl-progress-cancel">
+      <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+      <button type="submit" class="cl-cancel-button">Abbrechen</button>
+    </form>
   </div>
   <div class="cl-progress-detail" id="cl-progress-detail">Bereite Status vor…</div>
   <div class="cl-progress-personas" id="cl-progress-personas"></div>
@@ -298,6 +327,16 @@
                 {% if run.session_log_path %}
                   <a href="{% url 'admin:telemetry_batchtestrun_session' run.pk %}">Session log</a>
                 {% endif %}
+                {% if run.status == 'running' or run.status == 'pending' %}
+                  <form action="{% url 'admin:telemetry_batchtestrun_cancel' run.pk %}" method="post">
+                    {% csrf_token %}
+                    <button type="submit" class="cl-cancel-button" {% if run.cancel_requested %}disabled{% endif %}>
+                      {% if run.cancel_requested %}Abbruch angefordert{% else %}Abbrechen{% endif %}
+                    </button>
+                  </form>
+                {% elif run.status == 'aborted' %}
+                  <span class="cl-empty">Abgebrochen</span>
+                {% endif %}
               </td>
             </tr>
           {% endfor %}
@@ -316,7 +355,12 @@
       {% for run in recent_runs %}{% if run.status == 'running' %}{{ run.id }}, {% endif %}{% endfor %}
     ];
     const progressUrlZero = "{% url 'admin:telemetry_batchtestrun_progress' 0 %}"; // ends with /0/
+    const cancelUrlZero = "{% url 'admin:telemetry_batchtestrun_cancel' 0 %}";
     const progressUrl = (id) => progressUrlZero.replace(/0\/$/, String(id) + "/");
+    const cancelUrl = (id) => cancelUrlZero.replace(/0\/$/, String(id) + "/");
+    const RUNNING_META = {
+      {% for run in recent_runs %}{% if run.status == 'running' %}{{ run.id }}: {{ run.cancel_requested|yesno:"true,false" }},{% endif %}{% endfor %}
+    };
 
     if (!RUNNING_IDS.length) return; // nothing running
 
@@ -331,8 +375,19 @@
     const elStatus = document.getElementById('cl-progress-status');
     const elQuip = document.getElementById('cl-progress-quip');
     const elPulse = elRoot.querySelector('.cl-progress-pulse');
+    const cancelForm = document.getElementById('cl-progress-cancel');
+    const cancelButton = cancelForm ? cancelForm.querySelector('.cl-cancel-button') : null;
 
     elRoot.style.display = '';
+    if (cancelForm && RUNNING_IDS.length) {
+      const firstId = RUNNING_IDS[0];
+      cancelForm.action = cancelUrl(firstId);
+      cancelForm.style.display = '';
+      if (RUNNING_META[firstId]) {
+        cancelButton.disabled = true;
+        cancelButton.textContent = 'Abbruch angefordert';
+      }
+    }
 
     const quips = [
       '<strong>🎧</strong> Die Personas stimmen sich ein.',
@@ -473,6 +528,23 @@
         }
 
         setQuip(percent, status);
+
+        if (cancelButton) {
+          if (status === 'running') {
+            const awaiting = !!RUNNING_META[runId];
+            cancelButton.disabled = awaiting;
+            cancelButton.textContent = awaiting ? 'Abbruch angefordert' : 'Abbrechen';
+          } else if (status === 'aborted') {
+            cancelButton.disabled = true;
+            cancelButton.textContent = 'Abgebrochen';
+          } else if (status === 'success') {
+            cancelButton.disabled = true;
+            cancelButton.textContent = 'Fertig';
+          } else if (status === 'failed' || status === 'error') {
+            cancelButton.disabled = true;
+            cancelButton.textContent = 'Fehlgeschlagen';
+          }
+        }
 
         if (status !== 'running') {
           if (timer) clearInterval(timer);

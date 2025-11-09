@@ -1,10 +1,31 @@
 from __future__ import annotations
 
-from typing import Any, Callable, Iterable, Optional
+import asyncio
+import time
+from dataclasses import dataclass
+from typing import Any, Callable, Iterable, List, Optional
 
+from backend.core import metrics as core_metrics
 from backend.core.fallback import load_fallback
-from backend.core.tts import ELEVEN_OUTPUT_FORMAT, generate_tts_audio_for_persona
-from backend.core.voice_stream import VoiceStreamCallbacks, VoiceStreamPipeline, VoiceStreamError
+from backend.core.tts import ELEVEN_OUTPUT_FORMAT, async_generate_tts_audio_for_persona
+from backend.core.llm.voice_stream import (
+    VoiceStreamCallbacks,
+    VoiceStreamPipeline,
+    VoiceStreamError,
+    VoiceStreamInterrupted,
+)
+
+
+@dataclass
+class VoiceTurnTelemetry:
+    streaming: bool = False
+    llm_latency_ms: Optional[int] = None
+    tts_latency_ms: Optional[int] = None
+    first_text_delta_ms: Optional[int] = None
+    audio_bytes: int = 0
+    fallback_used: bool = False
+    _llm_started_at: Optional[float] = None
+    _tts_started_at: Optional[float] = None
 
 
 async def handle_voice_turn(
@@ -14,6 +35,7 @@ async def handle_voice_turn(
     persona: str,
     filtered_text: str,
     grounding: Optional[Iterable[Any]],
+    memory_sections: Optional[List[str]],
     io_mode: str,
     sid: str,
     user_id: Optional[str],
@@ -25,6 +47,10 @@ async def handle_voice_turn(
     enable_realtime: bool,
     temperature: float = 0.3,
     precomputed_text: Optional[str] = None,
+    should_interrupt: Optional[Callable[[], bool]] = None,
+    telemetry: Optional[VoiceTurnTelemetry] = None,
+    force_text_only: bool = False,
+    auto_retrieve: bool = True,
 ) -> Optional[str]:
     """
     Shared realtime voice handling for persona WebSockets.
@@ -38,7 +64,10 @@ async def handle_voice_turn(
             return await value
         return value
 
-    if precomputed_text is None and use_streaming and enable_realtime:
+    metrics = telemetry if telemetry is not None else VoiceTurnTelemetry()
+    text_only = force_text_only or (io_mode or "").strip().lower().startswith("text")
+
+    if precomputed_text is None and use_streaming and (enable_realtime or text_only):
         voice_state = {
             "text": "",
             "audio_bytes": 0,
@@ -46,15 +75,22 @@ async def handle_voice_turn(
         }
         audio_buffer = bytearray()
 
+        metrics.streaming = True
+
         async def _cb_text_start():
+            metrics._llm_started_at = time.perf_counter()
             await ws.send_json({"type": "text_stream_start"})
 
         async def _cb_text_delta(delta: str):
             if delta:
+                if metrics.first_text_delta_ms is None and metrics._llm_started_at is not None:
+                    metrics.first_text_delta_ms = int((time.perf_counter() - metrics._llm_started_at) * 1000)
                 await ws.send_json({"type": "text_stream_delta", "delta": delta})
 
         async def _cb_text_end(text: str):
             voice_state["text"] = text or ""
+            if metrics.llm_latency_ms is None and metrics._llm_started_at is not None:
+                metrics.llm_latency_ms = int((time.perf_counter() - metrics._llm_started_at) * 1000)
             await ws.send_json({"type": "text_stream_end"})
             payload = {"type": "response_text", "persona": persona, "text": text}
             await ws.send_json(payload)
@@ -71,11 +107,19 @@ async def handle_voice_turn(
             )
 
         async def _cb_audio_start(codec: str):
+            if text_only:
+                return
+            metrics._tts_started_at = time.perf_counter()
             voice_state["audio_started"] = True
             await ws.send_json({"type": "audio_stream_start", "codec": codec or ELEVEN_OUTPUT_FORMAT})
 
         async def _cb_audio_end(total: int):
+            if text_only:
+                return
             voice_state["audio_bytes"] = int(total or 0)
+            metrics.audio_bytes = voice_state["audio_bytes"]
+            if metrics.tts_latency_ms is None and metrics._tts_started_at is not None:
+                metrics.tts_latency_ms = int((time.perf_counter() - metrics._tts_started_at) * 1000)
             await ws.send_json({"type": "audio_stream_end", "bytes": voice_state["audio_bytes"]})
             await _maybe_await(
                 log_session.log_event(
@@ -103,35 +147,80 @@ async def handle_voice_turn(
                 }
             )
 
+        async def _cb_research_start(payload: Optional[dict]):
+            data = payload or {}
+            await ws.send_json(
+                {
+                    "type": "web_research",
+                    "state": "pending",
+                    "message": (data.get("message") or "Ich recherchiere kurz aktuelle Informationen."),
+                    "reasons": data.get("reasons") or [],
+                }
+            )
+
+        async def _cb_research_complete(payload: Optional[dict]):
+            data = payload or {}
+            await ws.send_json(
+                {
+                    "type": "web_research",
+                    "state": "complete" if data.get("success", True) else "error",
+                    "duration_ms": data.get("duration_ms"),
+                    "success": data.get("success", True),
+                }
+            )
+
         callbacks = VoiceStreamCallbacks(
             on_text_start=_cb_text_start,
             on_text_delta=_cb_text_delta,
             on_text_end=_cb_text_end,
-            on_audio_start=_cb_audio_start,
-            on_audio_end=_cb_audio_end,
+            on_audio_start=None if text_only else _cb_audio_start,
+            on_audio_end=None if text_only else _cb_audio_end,
             on_error=_cb_error,
+            on_research_start=_cb_research_start,
+            on_research_complete=_cb_research_complete,
         )
 
         pipeline = VoiceStreamPipeline(
             filtered_text,
             persona,
             grounding=grounding,
-            mode=io_mode,
+            memory_sections=memory_sections,
+            mode="text" if text_only else io_mode,
             session_id=sid,
             bot=bot_name,
             source=source,
             user_id=user_id,
             temperature=temperature,
             callbacks=callbacks,
+            auto_retrieve=auto_retrieve,
         )
 
         try:
-            async for chunk in pipeline.stream_audio():
-                if chunk:
-                    audio_buffer.extend(chunk)
-                    await ws.send_bytes(chunk)
+            if text_only:
+                async for _ in pipeline.stream_text(should_interrupt):
+                    pass  # callbacks already handled emitting deltas
+                if metrics.tts_latency_ms is None:
+                    metrics.tts_latency_ms = 0
+            else:
+                async for chunk in pipeline.stream_audio(should_interrupt):
+                    if chunk:
+                        audio_buffer.extend(chunk)
+                        await ws.send_bytes(chunk)
+        except VoiceStreamInterrupted:
+            await _maybe_await(
+                log_session.log_event(
+                    bot_name,
+                    sid,
+                    {"type": "interrupt", "origin": "client", "source": source, "reason": "stream_cancelled"},
+                    persona=persona,
+                    io_mode=io_mode,
+                )
+            )
+            metrics.audio_bytes = len(audio_buffer)
+            return voice_state.get("text") or ""
         except VoiceStreamError:
             if voice_state["audio_started"]:
+                metrics.audio_bytes = len(audio_buffer) or voice_state.get("audio_bytes", 0)
                 await _maybe_await(
                     log_turn(
                         session_id=sid,
@@ -145,6 +234,7 @@ async def handle_voice_turn(
                 return voice_state.get("text") or ""
             # fall through to legacy path below if realtime failed before streaming audio
         else:
+            metrics.audio_bytes = len(audio_buffer) or voice_state.get("audio_bytes", 0)
             await _maybe_await(
                 log_turn(
                     session_id=sid,
@@ -160,16 +250,28 @@ async def handle_voice_turn(
     # Legacy / fallback path
     if precomputed_text is not None:
         text_response = precomputed_text
+        if metrics.llm_latency_ms is None:
+            metrics.llm_latency_ms = 0
     else:
         try:
-            text_response = generate_response_fn(
+            llm_started = time.perf_counter()
+            combined_grounding: List[str] = []
+            if grounding:
+                combined_grounding.extend([str(x) for x in grounding if str(x).strip()])
+            if memory_sections:
+                combined_grounding.extend([str(x) for x in memory_sections if str(x).strip()])
+            grounding_payload = combined_grounding if combined_grounding else None
+            text_response = await asyncio.to_thread(
+                generate_response_fn,
                 filtered_text,
                 persona,
-                grounding=grounding,
+                grounding=grounding_payload,
                 mode=io_mode,
                 session_id=sid,
                 bot=bot_name,
             )
+            if metrics.llm_latency_ms is None:
+                metrics.llm_latency_ms = int((time.perf_counter() - llm_started) * 1000)
         except Exception:
             # Mirror historical behaviour: echo the user input on failure.
             text_response = filtered_text
@@ -198,6 +300,9 @@ async def handle_voice_turn(
                 user_id=user_id,
             )
         )
+        metrics.tts_latency_ms = 0
+        metrics.audio_bytes = 0
+        metrics.fallback_used = False
         return None
 
     payload = {"type": "response_text", "persona": persona, "text": text_response}
@@ -214,7 +319,26 @@ async def handle_voice_turn(
         )
     )
 
-    audio_blob = generate_tts_audio_for_persona(text_response, persona)
+    if text_only:
+        metrics.tts_latency_ms = 0
+        metrics.audio_bytes = 0
+        metrics.fallback_used = False
+        await _maybe_await(
+            log_turn(
+                session_id=sid,
+                input_text=filtered_text,
+                persona=persona,
+                fallback_used=False,
+                audio_bytes=None,
+                user_id=user_id,
+            )
+        )
+        return text_response
+
+    tts_started = time.perf_counter()
+    audio_blob = await async_generate_tts_audio_for_persona(text_response, persona)
+    if metrics.tts_latency_ms is None:
+        metrics.tts_latency_ms = int((time.perf_counter() - tts_started) * 1000)
     used_fallback = False
     if audio_blob:
         await ws.send_bytes(audio_blob)
@@ -226,8 +350,8 @@ async def handle_voice_turn(
                 "level": "error",
                 "detail": "no_audio_from_tts",
                 "persona": persona,
-            }
-        )
+                }
+            )
         fallback_audio = load_fallback(persona)
         if fallback_audio:
             used_fallback = True
@@ -244,6 +368,26 @@ async def handle_voice_turn(
                 }
             )
 
+    if used_fallback:
+        await _maybe_await(
+            log_session.log_event(
+                bot_name,
+                sid,
+                {
+                    "name": "tts_fallback",
+                    "latency_ms": metrics.tts_latency_ms,
+                    "bytes": len(audio_blob) if audio_blob else 0,
+                },
+                persona=persona,
+                io_mode=io_mode,
+                source=source,
+            )
+        )
+        try:
+            core_metrics.increment_tts_fallback(source=source, persona=persona)
+        except Exception:
+            pass
+
     await _maybe_await(
         log_session.log_event(
             bot_name,
@@ -258,6 +402,9 @@ async def handle_voice_turn(
             source=source,
         )
     )
+
+    metrics.audio_bytes = len(audio_blob) if audio_blob else 0
+    metrics.fallback_used = used_fallback
 
     await _maybe_await(
         log_turn(

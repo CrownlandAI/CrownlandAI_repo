@@ -23,9 +23,12 @@ import os
 import re
 import json
 import uuid
+import asyncio
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
 try:
     from backend.core.paths import SESSIONS_ROOT
@@ -50,6 +53,10 @@ SESS_ROOT.mkdir(parents=True, exist_ok=True)
 
 # In-process cache: session_id -> absolute file path
 _SESSION_FILE: dict[str, Path] = {}
+_EXECUTOR: ThreadPoolExecutor | None = None
+_PENDING: set[Future] = set()
+_EXECUTOR_LOCK = threading.Lock()
+_PENDING_LOCK = threading.Lock()
 
 _SID_RX = re.compile(r"^[A-Za-z0-9_\-:.]{8,64}$")
 _WHISPER_USD_PER_MINUTE = float(os.getenv("WHISPER_USD_PER_MINUTE", "0.006") or 0.006)
@@ -213,7 +220,7 @@ def start(
     return fp
 
 
-def _write_record(session_id: str, record: Dict[str, Any]) -> None:
+def _append_record(session_id: str, record: Dict[str, Any]) -> None:
     fp = _resolve_or_discover_path(session_id)
     try:
         with fp.open("a", encoding="utf-8") as f:
@@ -255,6 +262,46 @@ def _write_record(session_id: str, record: Dict[str, Any]) -> None:
         log_event_to_django(BOT_NAME, session_id, bridged, persona=persona)
     except Exception:
         pass
+
+
+def _submit_async(func: Callable[[], None]) -> None:
+    global _EXECUTOR
+    with _EXECUTOR_LOCK:
+        if _EXECUTOR is None:
+            _EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="session-log")
+    future = _EXECUTOR.submit(func)
+    with _PENDING_LOCK:
+        _PENDING.add(future)
+
+    def _cleanup(fut: Future) -> None:
+        with _PENDING_LOCK:
+            _PENDING.discard(fut)
+        try:
+            fut.result()
+        except Exception:
+            pass
+
+    future.add_done_callback(_cleanup)
+
+
+def _write_record(session_id: str, record: Dict[str, Any]) -> None:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        _append_record(session_id, record)
+    else:
+        _submit_async(lambda: _append_record(session_id, record))
+
+
+def flush_async_writes(timeout: Optional[float] = None) -> None:
+    """Block until pending background writes are finished."""
+    with _PENDING_LOCK:
+        futures = list(_PENDING)
+    for fut in futures:
+        try:
+            fut.result(timeout=timeout)
+        except Exception:
+            pass
 
 
 def _meta_defaults(meta: Optional[dict]) -> dict:
@@ -405,3 +452,66 @@ def log_event(*args, **kwargs) -> None:
         "payload": payload,
     }
     _write_record(session_id, rec)
+
+
+def log_web_research_pending(
+    bot: str,
+    session_id: str,
+    *,
+    persona: Optional[str],
+    reasons: Any,
+    options: Any,
+    question_preview: str,
+    source: Optional[str] = None,
+    io_mode: Optional[str] = None,
+) -> None:
+    """
+    Convenience wrapper to record a web search start event.
+    """
+    payload = {
+        "type": "web_research_pending",
+        "persona": persona,
+        "question_preview": question_preview,
+        "reasons": reasons,
+        "options": options,
+    }
+    log_event(
+        bot,
+        session_id,
+        payload,
+        persona=persona,
+        source=source,
+        io_mode=io_mode,
+    )
+
+
+def log_web_research_released(
+    bot: str,
+    session_id: str,
+    *,
+    persona: Optional[str],
+    duration_ms: Optional[int],
+    success: bool,
+    response_preview: str,
+    reasons: Any,
+    options: Any,
+    source: Optional[str] = None,
+    io_mode: Optional[str] = None,
+) -> None:
+    payload = {
+        "type": "web_research_released",
+        "persona": persona,
+        "duration_ms": duration_ms,
+        "success": bool(success),
+        "response_preview": response_preview,
+        "reasons": reasons,
+        "options": options,
+    }
+    log_event(
+        bot,
+        session_id,
+        payload,
+        persona=persona,
+        source=source,
+        io_mode=io_mode,
+    )

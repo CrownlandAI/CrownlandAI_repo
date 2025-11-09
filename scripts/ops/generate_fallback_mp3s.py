@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 
 import os
+import sys
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
 
-# ⚠️ Voraussetzung: .env muss korrekt sein (ELEVENLABS_API_KEY + VOICE_* Variablen)
 ROOT_DIR = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT_DIR))
+
+from backend.core.env import get_env
+
+# ⚠️ Voraussetzung: .env muss korrekt sein (ELEVENLABS_API_KEY + VOICE_* Variablen)
 load_dotenv(ROOT_DIR / "config/.env")
 
 ELEVEN_API = "https://api.elevenlabs.io/v1/text-to-speech"
@@ -24,9 +29,9 @@ fallback_messages = {
 if not FALLBACK_DIR.is_dir():
     raise RuntimeError(f"Missing fallback directory: {FALLBACK_DIR}")
 
-api_key = os.getenv("ELEVENLABS_API_KEY")
+api_key = get_env("ELEVENLABS_API_KEY")
 if not api_key:
-    raise RuntimeError("ELEVENLABS_API_KEY not set in .env")
+    raise RuntimeError("ELEVENLABS_API_KEY not configured (env variable or *_FILE secret)")
 
 headers = {
     "xi-api-key": api_key,

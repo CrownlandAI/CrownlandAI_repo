@@ -1,0 +1,25 @@
+[Unit]
+Description=Crownland Site (Django UI + FastAPI API via apps.gateway.asgi)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/CrownlandAI_new
+Environment="PYTHONUNBUFFERED=1"
+EnvironmentFile=/home/ubuntu/CrownlandAI_new/config/.env
+
+# Optional: preflight checks for The Voice embeddings/resources
+# ExecStartPre=/home/ubuntu/CrownlandAI_new/scripts/ops/preflight.sh thevoice
+
+ExecStart=/home/ubuntu/CrownlandAI_new/venv/bin/gunicorn -k uvicorn.workers.UvicornWorker -w 2 --timeout 120 -b ${BIND}:${PORT} apps.gateway.asgi:app
+
+Restart=always
+RestartSec=2
+KillMode=process
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

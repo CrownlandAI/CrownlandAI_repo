@@ -16,6 +16,11 @@
   .cl-text { white-space: pre-wrap; margin-top: 6px; }
   .cl-chunks { background: #f9fafb; border: 1px dashed #e5e7eb; padding: 10px; border-radius: 6px; }
   .cl-chunk { margin-bottom: 8px; color: #111; }
+  .cl-llm-block { background: #f8fafc; border: 1px solid #dbeafe; border-radius: 6px; padding: 10px; margin-top: 8px; }
+  .cl-llm-section { margin-top: 8px; }
+  .cl-llm-section summary { cursor: pointer; font-weight: 600; color: #1e3a8a; }
+  .cl-pre { white-space: pre-wrap; margin: 6px 0 0; font-size: 12px; color: #111; background: #fff; border: 1px solid #e5e7eb; padding: 8px; border-radius: 4px; max-height: 400px; overflow-y: auto; }
+  .cl-llm-meta { font-size: 12px; color: #374151; margin-top: 6px; }
   .cl-topbar { display: flex; justify-content: space-between; align-items: center; }
   .cl-btn { display: inline-block; padding: 6px 10px; background: #2563eb; color: #fff; border-radius: 6px; text-decoration: none; }
   .cl-btn:hover { background: #1d4ed8; }
@@ -62,6 +67,30 @@
               {% empty %}
                 <div class="cl-chunk">No chunks recorded.</div>
               {% endfor %}
+            </div>
+          {% elif e.llm_call %}
+            <div class="cl-llm-block">
+              <div class="cl-llm-meta">
+                Model: {{ e.llm_call.model|default:"n/a" }}
+                {% if e.llm_call.temperature %} · Temp: {{ e.llm_call.temperature }}{% endif %}
+                {% if e.llm_call.max_tokens %} · Tokens: {{ e.llm_call.max_tokens }}{% endif %}
+                {% if e.llm_call.reasoning_effort %} · Reasoning: {{ e.llm_call.reasoning_effort }}{% endif %}
+              </div>
+              {% if e.llm_call.system %}
+                <details class="cl-llm-section" open>
+                  <summary>System prompt (full stack)</summary>
+                  <pre class="cl-pre">{{ e.llm_call.system }}</pre>
+                </details>
+              {% endif %}
+              {% if e.llm_call.user_prompt %}
+                <details class="cl-llm-section" open>
+                  <summary>User prompt payload</summary>
+                  <pre class="cl-pre">{{ e.llm_call.user_prompt }}</pre>
+                </details>
+              {% endif %}
+              <div class="cl-llm-meta">
+                Stream: {{ e.llm_call.stream|default_if_none:"false" }}{% if e.llm_call.prompt_chars %} · Prompt chars: {{ e.llm_call.prompt_chars }}{% endif %}
+              </div>
             </div>
           {% elif e.json_pretty %}
             <pre class="cl-text">{{ e.json_pretty }}</pre>

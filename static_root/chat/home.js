@@ -11,6 +11,8 @@
   let ws = null;
   let SID = null;
   let currentPersona = null;
+  let pendingPersona = null;
+  let autoPersonaLaunch = null;
   let recording = false;
   let mediaRecorder = null;
   let chunks = [];
@@ -31,6 +33,10 @@
     pcm_22050: 'audio/wav',
     pcm_44100: 'audio/wav',
     wav: 'audio/wav',
+    webm_opus_44100: 'audio/webm; codecs=\"opus\"',
+    webm_opus_44100_32: 'audio/webm; codecs=\"opus\"',
+    webm_opus_44100_64: 'audio/webm; codecs=\"opus\"',
+    webm_opus_48000_96: 'audio/webm; codecs=\"opus\"',
   };
   const HAS_MEDIA_SOURCE = typeof window !== 'undefined' && typeof window.MediaSource !== 'undefined';
 
@@ -44,6 +50,7 @@
   let streamQueue = [];
   let streamEnded = false;
   let isSpeaking = false;
+  let researchActive = false;
 
   // Simple dedup for rapid identical sends
   let _lastSent = { norm: '', t: 0 };
@@ -52,7 +59,7 @@
   let startScreen, personaScreen, interactionScreen;
   let startBtn, personaControls, backToPersonaBtn, activePersonaDisplay;
   let askUI, askBtn, askBtnText, micIcon;
-  let typedForm, typedInput, suggestionsBox, statusBadge, progressEl;
+  let typedForm, typedInput, suggestionsBox, statusBadge, progressEl, researchStatusEl;
   let sunOutput, sunHeadline, sunSubheadline, sunBody, sunHistoryList, articleStatus;
   let liveTextEl, speakingSunEl;
   let sunHistory = [];
@@ -65,6 +72,7 @@
   const TYPED_TEXT = 'CrownlandAI does not build assistants. We build AI structures capable of bearing responsibility.';
   let voiceOverlay, voiceOverlayPanel, overlayCloseBtn, overlayDismissEls, openOverlayButtons;
   let scrollTopBtn, navContainerEl, mobileMenuToggleBtn, mainNavEl;
+  let privacyBannerEl, privacyCloseBtn;
   let authGreetingEl, greetingSunEl, startIconEl;
   let lastOverlayTrigger = null;
   let focusTrapCleanup = null;
@@ -73,6 +81,25 @@
   let greetingTimeout = null;
   let startBtnLabelIdle = '';
   let startBtnLabelBusy = '';
+  const VOICE_PREF_KEY = 'crownland.voice.pref';
+  const PERSONA_PREF_KEY = 'crownland.voice.persona';
+  const TEXT_UI_PREF_KEY = 'crownland.voice.text_ui';
+  const PRIVACY_BANNER_KEY = 'crownland.privacy.dismissed';
+  const VOICE_PREF_DEFAULT = { mode: 'voice', granted: false };
+  let voicePrefState = { ...VOICE_PREF_DEFAULT };
+  let defaultPersona = 'altman';
+  let autoListen = false;
+  let autoResumeTimer = null;
+  let userInterrupted = false;
+  let manualInterruptRequested = false;
+  let textChatVisible = false;
+  let voiceConsentEl, voiceConsentAllowBtn, voiceConsentDeclineBtn, voiceConsentErrorEl;
+  let textChatToggleBtn;
+  let voiceConsentHeadlineDefault = '';
+  let voiceConsentSummaryDefault = '';
+  let voiceConsentEnableDefault = '';
+  let voiceConsentStayDefault = '';
+  let pendingConsentRequest = false;
 
   document.addEventListener('DOMContentLoaded', initUI);
 
@@ -106,6 +133,7 @@
     suggestionsBox    = $('#suggestions');
     statusBadge       = $('#status-badge');
     progressEl        = $('#progress');
+    researchStatusEl  = $('#research-status');
 
     sunOutput         = $('#sun-output');
     sunHeadline       = $('#sun-headline');
@@ -118,6 +146,29 @@
 
     authGreetingEl        = $('.auth-greeting');
     greetingSunEl         = $('#greeting-visual');
+    voiceConsentEl        = $('#voice-consent');
+    voiceConsentAllowBtn  = $('#voice-consent-allow');
+    voiceConsentDeclineBtn = $('#voice-consent-decline');
+    voiceConsentErrorEl   = $('#voice-consent-error');
+    textChatToggleBtn     = $('#text-chat-toggle');
+
+    if (voiceConsentEl) {
+      const headlineEl = $('.voice-consent__copy h3', voiceConsentEl);
+      const summaryEl = $('.voice-consent__summary', voiceConsentEl);
+      voiceConsentHeadlineDefault = (headlineEl && headlineEl.textContent || '').trim();
+      voiceConsentSummaryDefault = (summaryEl && summaryEl.textContent || '').trim();
+    }
+    if (voiceConsentAllowBtn) {
+      voiceConsentEnableDefault = (voiceConsentAllowBtn.textContent || '').trim();
+      voiceConsentAllowBtn.addEventListener('click', requestVoiceConsent);
+    }
+    if (voiceConsentDeclineBtn) {
+      voiceConsentStayDefault = (voiceConsentDeclineBtn.textContent || '').trim();
+      voiceConsentDeclineBtn.addEventListener('click', handleVoiceDecline);
+    }
+    if (textChatToggleBtn) {
+      textChatToggleBtn.addEventListener('click', toggleTextChat);
+    }
 
     ensureSunVisualizers();
     voiceOverlay           = $('#voice-overlay');
@@ -129,6 +180,8 @@
     navContainerEl        = $('#nav-container');
     mobileMenuToggleBtn   = $('#mobile-menu-toggle');
     mainNavEl             = $('#main-nav');
+    privacyBannerEl       = $('#privacy-banner');
+    privacyCloseBtn       = $('#privacy-banner-close');
 
     // Wire up events
     if (startBtn) startBtn.addEventListener('click', onStartClicked);
@@ -161,7 +214,11 @@
     initVisibilityObservers();
     initTypedTerminal();
     initScrollToTop();
+    initPrivacyBanner();
     initAuthGreetingBanner();
+    hydratePreferences();
+    syncTextChatVisibility();
+    updateVoicePreferenceUI();
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
       try { window.lucide.createIcons(); } catch (err) { console.warn('[UI] lucide render failed', err); }
     }
@@ -190,8 +247,23 @@
     stopAudioPlayback();
     setSuggestionsVisible(true);
     showView(personaScreen);
+    if (personaControls){
+      personaControls.querySelectorAll('.persona-btn').forEach((btn) => {
+        btn.classList.remove('preferred');
+        btn.removeAttribute('aria-current');
+      });
+      const preferred = selectPersonaByName(defaultPersona);
+      if (preferred && !preferred.classList.contains('active')) {
+        preferred.classList.add('preferred');
+        preferred.setAttribute('aria-current', 'true');
+      }
+    }
+    updateVisualizerState();
   }
-  function showInteractionScreen() { showView(interactionScreen); }
+  function showInteractionScreen() {
+    showView(interactionScreen);
+    updateVisualizerState();
+  }
   const PERSONA_LABELS = { altman: 'Technologist', anand: 'Government', young: 'Journalist', sun: 'Editorial' };
   function updateActivePersonaDisplay(persona) {
     if (!activePersonaDisplay) return;
@@ -208,8 +280,15 @@
     suggestionsBox.classList.toggle('hidden', !shouldShow);
   }
 
-  function resetOverlayState(){
+  function resetOverlayState(opts = {}){
+    const defaultView = (opts.defaultView || 'start').toLowerCase();
     currentPersona = null;
+    pendingPersona = null;
+    autoPersonaLaunch = null;
+    userInterrupted = false;
+    manualInterruptRequested = false;
+    clearAutoRecordingTimer();
+    stopRecording();
     setSuggestionsVisible(true);
     stopAudioPlayback();
     setSpeaking(false);
@@ -252,7 +331,14 @@
       startBtn.removeAttribute('aria-busy');
       if (startBtnLabelIdle) startBtn.textContent = startBtnLabelIdle;
     }
-    showView(startScreen);
+    syncTextChatVisibility();
+    if (voiceConsentEl) {
+      voiceConsentEl.classList.add('hidden');
+      voiceConsentEl.setAttribute('aria-hidden', 'true');
+    }
+    const targetView = (defaultView === 'persona') ? personaScreen : (defaultView === 'interaction' ? interactionScreen : startScreen);
+    showView(targetView);
+    updateVisualizerState();
   }
 
   function prepareSunView(){
@@ -300,12 +386,27 @@
       startBtn.setAttribute('aria-busy', 'false');
       if (startBtnLabelIdle) startBtn.textContent = startBtnLabelIdle;
     }
-    showPersonaScreen();
-    setStatus('offline');
-    if (personaControls){
-      const firstPersona = personaControls.querySelector('.persona-btn');
-      if (firstPersona && typeof firstPersona.focus === 'function') {
-        try { firstPersona.focus({ preventScroll: true }); } catch {}
+    const hasConfirmedPersona = !!currentPersona;
+    const hasPendingPersona = !!pendingPersona;
+    if (hasConfirmedPersona || hasPendingPersona) {
+      showInteractionScreen();
+      if (hasConfirmedPersona) {
+        const isLoading = progressEl && !progressEl.classList.contains('hidden');
+        if (!recording && !isSpeaking && !isLoading) {
+          setStatus('ready');
+        }
+        updateVoicePreferenceUI();
+      } else {
+        setStatus('offline');
+      }
+    } else {
+      showPersonaScreen();
+      setStatus('offline');
+      if (personaControls){
+        const firstPersona = personaControls.querySelector('.persona-btn');
+        if (firstPersona && typeof firstPersona.focus === 'function') {
+          try { firstPersona.focus({ preventScroll: true }); } catch {}
+        }
       }
     }
   }
@@ -323,25 +424,35 @@
     }, 3000);
   }
 
-  async function handlePersonaSelection(btn){
-    if (!btn) return;
-    const persona = (btn.dataset.persona || '').toLowerCase();
+  async function handlePersonaSelection(btn, opts = {}){
+    if (!btn && !opts.persona) return;
+    const persona = (opts.persona || (btn && btn.dataset.persona) || '').toLowerCase();
     if (!persona) return;
+    let targetBtn = btn;
+    if (!targetBtn && personaControls) {
+      targetBtn = selectPersonaByName(persona);
+    }
+    if (!targetBtn) return;
+
+    pendingPersona = persona;
+    updateActivePersonaDisplay(persona);
 
     if (askBtn) askBtn.disabled = true;
     if (typedInput) {
-      try { typedInput.disabled = true; } catch {}
+      try { typedInput.disabled = false; } catch {}
     }
 
     if (personaControls){
       personaControls.querySelectorAll('.persona-btn').forEach((el) => {
         el.classList.remove('active');
+        el.classList.remove('preferred');
         el.setAttribute('aria-disabled', 'true');
+        el.removeAttribute('aria-current');
         el.disabled = true;
       });
     }
-    btn.classList.add('active');
-    btn.setAttribute('aria-busy', 'true');
+    targetBtn.classList.add('active');
+    targetBtn.setAttribute('aria-busy', 'true');
 
     let hadError = false;
     setLoading(true);
@@ -349,8 +460,8 @@
     stopAudioPlayback();
     setSpeaking(false);
     setSuggestionsVisible(false);
-    updateActivePersonaDisplay(persona);
     showInteractionScreen();
+    updateVisualizerState();
     if (liveTextEl) {
       liveTextEl.textContent = 'Connecting to the persona…';
       liveTextEl.classList.remove('hidden');
@@ -360,6 +471,8 @@
       await waitForSid();
       await setPersona(persona);
       currentPersona = persona;
+      pendingPersona = null;
+      updateVisualizerState();
       sunHistory = [];
       if (sunHistoryList) {
         sunHistoryList.innerHTML = '';
@@ -372,6 +485,10 @@
       }
       if (persona === 'sun') {
         prepareSunView();
+        if (!textChatVisible) {
+          textChatVisible = true;
+          persistTextChatState();
+        }
       } else {
         if (sunOutput) sunOutput.classList.add('hidden');
         if (articleStatus) {
@@ -380,16 +497,16 @@
         }
         setSuggestionsVisible(true);
       }
-      if (askBtn) askBtn.disabled = false;
-      if (typedInput) {
-        try { typedInput.disabled = false; } catch {}
-      }
+      persistPersonaPreference(persona);
       setStatus('ready');
+      updateVoicePreferenceUI();
     } catch (err) {
       console.warn('[Persona] ACK failed', err);
-      btn.classList.remove('active');
+      targetBtn.classList.remove('active');
       hadError = true;
       setStatus('error');
+      pendingPersona = null;
+      updateVisualizerState();
       showPersonaScreen();
       updateActivePersonaDisplay('');
       if (liveTextEl) {
@@ -412,6 +529,26 @@
         });
       }
     }
+    syncTextChatVisibility();
+  }
+
+  function launchLiveMode(){
+    if (autoPersonaLaunch) return;
+    const persona = resolveDefaultPersona();
+    if (!personaControls) {
+      showInteractionScreen();
+      return;
+    }
+    const targetBtn = selectPersonaByName(persona);
+    if (!targetBtn) {
+      showPersonaScreen();
+      return;
+    }
+    autoPersonaLaunch = Promise.resolve(handlePersonaSelection(targetBtn, { persona }))
+      .catch((err) => {
+        console.warn('[Voice] auto persona selection failed', err);
+      })
+      .finally(() => { autoPersonaLaunch = null; });
   }
 
   // WS: Dialog
@@ -422,7 +559,12 @@
     streamActive = false; streamCodec = DEFAULT_AUDIO_MIME; streamChunks = [];
     ws.onmessage = onDialogMessage;
     ws.onerror   = (e) => console.warn('[WS] dialog error', e);
-    ws.onclose   = () => { SID = null; setStatus('offline'); };
+    ws.onclose   = () => {
+      SID = null;
+      userInterrupted = false;
+      manualInterruptRequested = false;
+      setStatus('offline');
+    };
   }
 
   async function waitForSid(timeoutMs=5000){
@@ -437,11 +579,38 @@
   function onDialogMessage(ev){
     if (typeof ev.data === 'string'){
       const msg = safeParse(ev.data);
-      if (msg?.type === 'ready' && msg?.sid){ SID = msg.sid; setStatus('ready'); return; }
+      if (msg?.type === 'ready' && msg?.sid){
+        SID = msg.sid;
+        setStatus('ready');
+        updateVoicePreferenceUI();
+        researchActive = false;
+        hideResearchStatus();
+        return;
+      }
+      if (msg?.type === 'web_research'){ handleWebResearch(msg); return; }
       if (msg?.type === 'asr_status'){ handleAsrStatus(msg); return; }
       if (msg?.type === 'asr_transcript'){ handleAsrTranscript(msg); return; }
-      if (msg?.type === 'interrupt'){ stopAudioPlayback(); setSpeaking(false); showArticleStatus(true); if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); } return; }
-      if (msg?.type === 'text_stream_start'){ if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); } setLoading(true); return; }
+      if (msg?.type === 'interrupt'){
+        userInterrupted = manualInterruptRequested;
+        stopAudioPlayback();
+        setSpeaking(false);
+        showArticleStatus(true);
+        researchActive = false;
+        hideResearchStatus();
+        if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); }
+        return;
+      }
+      if (msg?.type === 'text_stream_start'){
+        userInterrupted = false;
+        manualInterruptRequested = false;
+        if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); }
+        setLoading(true);
+        if (researchActive) {
+          researchActive = false;
+          hideResearchStatus();
+        }
+        return;
+      }
       if (msg?.type === 'text_stream_delta'){ /* intentionally hidden: no text UI */ return; }
       if (msg?.type === 'text_stream_end'){ setLoading(false); return; }
       if (msg?.type === 'sun_progress') {
@@ -452,6 +621,8 @@
       }
       if (msg?.type === 'sun_article' || (msg && msg.headline && msg.body)){
         setLoading(false);
+        userInterrupted = false;
+        manualInterruptRequested = false;
         if (sunOutput && sunHeadline && sunSubheadline && sunBody){
           sunHeadline.textContent    = msg.headline || '';
           sunSubheadline.textContent = msg.subheadline || '';
@@ -466,6 +637,12 @@
         return;
       }
       if (msg?.type === 'audio_stream_start'){
+        if (userInterrupted) {
+          streamActive = false;
+          streamChunks = [];
+          streamCodec = DEFAULT_AUDIO_MIME;
+          return;
+        }
         if (liveTextEl){ liveTextEl.classList.add('hidden'); }
         setLoading(false); // stop progress when speaking starts
         streamCodec = (msg.codec && typeof msg.codec === 'string') ? msg.codec : DEFAULT_AUDIO_MIME;
@@ -486,6 +663,12 @@
           streamChunks = [];
           streamCodec = DEFAULT_AUDIO_MIME;
         }
+        if (userInterrupted) {
+          userInterrupted = false;
+          manualInterruptRequested = false;
+          setSpeaking(false);
+          if (autoListen) maybeStartRecording({ delay: 220 });
+        }
         return;
       }
       if (msg?.type === 'diagnostic'){ console.warn('[WS diag]', msg); return; }
@@ -496,11 +679,14 @@
       const buffer = ev.data instanceof Blob ? await ev.data.arrayBuffer() : ev.data;
       if (streamActive) {
         if (streamMode === 'mse') {
+          if (userInterrupted) return;
           enqueueStreamChunk(buffer);
         } else {
+          if (userInterrupted) return;
           streamChunks.push(buffer);
         }
       } else {
+        if (userInterrupted) return;
         playBytes(buffer, streamCodec);
       }
     })();
@@ -529,6 +715,9 @@
       } else if (!recording && !isSpeaking) {
         setStatus(currentPersona ? 'ready' : 'offline');
       }
+      if (autoListen && !recording && !isSpeaking) {
+        maybeStartRecording({ delay: 320 });
+      }
       return;
     }
     if (stage === 'complete') {
@@ -537,6 +726,9 @@
         if (liveTextEl){ liveTextEl.textContent = ''; liveTextEl.classList.add('hidden'); }
       }
       setLoading(false);
+      if (autoListen && !recording && !isSpeaking) {
+        maybeStartRecording({ delay: 260 });
+      }
     }
   }
 
@@ -550,6 +742,37 @@
     }
     liveTextEl.textContent = text;
     liveTextEl.classList.remove('hidden');
+  }
+
+  function handleWebResearch(msg){
+    const state = String(msg.state || '').toLowerCase();
+    const message = typeof msg.message === 'string' ? msg.message.trim() : '';
+    if (state === 'pending') {
+      researchActive = true;
+      showResearchStatus(message);
+      setStatus('research', message || 'Researching…');
+      return;
+    }
+    if (state === 'complete') {
+      researchActive = false;
+      hideResearchStatus();
+      if (!recording && !isSpeaking) {
+        setStatus('processing');
+      }
+      return;
+    }
+    if (state === 'error') {
+      researchActive = false;
+      showResearchStatus('Research konnte nicht abgeschlossen werden.');
+      setStatus('processing', 'Processing…');
+      setTimeout(() => {
+        if (!researchActive) hideResearchStatus();
+      }, 2000);
+      return;
+    }
+    // default: clear any banner
+    researchActive = false;
+    hideResearchStatus();
   }
 
   // Persona ACK
@@ -607,7 +830,24 @@
   // Ask: Mic → ASR → WS
   function onAskClick(e){
     e.preventDefault();
-    if (!SID || !currentPersona || !askBtn || askBtn.disabled) return;
+    if (!askBtn) return;
+    if (askBtn.disabled) {
+      if (voicePrefState.mode === 'voice' && !voicePrefState.granted) {
+        showVoiceConsent('request');
+      }
+      return;
+    }
+    if (!SID || !currentPersona) return;
+    if (isSpeaking) {
+      requestInterrupt('user_button');
+      return;
+    }
+    if (!canRecordVoice()) {
+      if (voicePrefState.mode === 'voice') {
+        showVoiceConsent('request');
+      }
+      return;
+    }
     if (!recording) startRecording(); else stopRecording();
   }
 
@@ -615,9 +855,20 @@
     recording = on;
     if (askBtn){ askBtn.classList.toggle('recording', on); }
     setStatus(on ? 'listening' : 'ready');
+    updateVisualizerState();
+    if (!on && autoListen) {
+      maybeStartRecording({ delay: 240 });
+    }
   }
 
   async function startRecording(){
+    if (!canRecordVoice()) {
+      if (voicePrefState.mode === 'voice' && !voicePrefState.granted) {
+        showVoiceConsent('request');
+      }
+      return;
+    }
+    clearVoiceConsentError();
     try{
       const codec = (window.MediaRecorder && (
         MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' :
@@ -631,6 +882,7 @@
           autoGainControl: true,
         }
       });
+      clearAutoRecordingTimer();
       chunks = [];
       mediaRecorder = new MediaRecorder(stream, { mimeType: codec });
       mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -943,6 +1195,314 @@
     }
   }
 
+  // --- Preference & auto-listen helpers -------------------------------------
+
+  function hydratePreferences(){
+    try {
+      voicePrefState = loadVoicePreference();
+    } catch {
+      voicePrefState = { ...VOICE_PREF_DEFAULT };
+    }
+    autoListen = voicePrefState.mode === 'voice' && voicePrefState.granted;
+    const storedPersona = readPref(PERSONA_PREF_KEY);
+    if (storedPersona) {
+      defaultPersona = String(storedPersona).trim().toLowerCase() || defaultPersona;
+    }
+    const textPref = readPref(TEXT_UI_PREF_KEY);
+    if (textPref) {
+      textChatVisible = String(textPref).trim().toLowerCase() === 'expanded';
+    }
+  }
+
+  function readPref(key){
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  function writePref(key, value){
+    try {
+      if (value === null || typeof value === 'undefined') {
+        window.localStorage.removeItem(key);
+      } else {
+        window.localStorage.setItem(key, String(value));
+      }
+    } catch {}
+  }
+
+  function loadVoicePreference(){
+    const raw = readPref(VOICE_PREF_KEY);
+    if (!raw) return { ...VOICE_PREF_DEFAULT };
+    try {
+      const parsed = JSON.parse(raw);
+      const mode = parsed && parsed.mode === 'text' ? 'text' : 'voice';
+      const granted = !!(parsed && parsed.granted);
+      return { mode, granted };
+    } catch {
+      return { ...VOICE_PREF_DEFAULT };
+    }
+  }
+
+  function persistVoicePreference(){
+    writePref(VOICE_PREF_KEY, JSON.stringify(voicePrefState));
+  }
+
+  function persistPersonaPreference(persona){
+    if (!persona) return;
+    defaultPersona = String(persona).trim().toLowerCase() || defaultPersona;
+    writePref(PERSONA_PREF_KEY, defaultPersona);
+  }
+
+  function persistTextChatState(){
+    writePref(TEXT_UI_PREF_KEY, textChatVisible ? 'expanded' : 'collapsed');
+  }
+
+  function toggleTextChat(){
+    textChatVisible = !textChatVisible;
+    persistTextChatState();
+    syncTextChatVisibility();
+    if (textChatVisible && typedInput && typeof typedInput.focus === 'function') {
+      try { typedInput.focus({ preventScroll: true }); } catch {}
+    }
+  }
+
+  function syncTextChatVisibility(){
+    if (typedForm) {
+      typedForm.classList.toggle('is-collapsed', !textChatVisible);
+    }
+    if (askUI) {
+      askUI.classList.toggle('text-collapsed', !textChatVisible);
+    }
+    if (textChatToggleBtn) {
+      const showLabel = textChatToggleBtn.getAttribute('data-label-text') || 'Text Chat';
+      const hideLabel = textChatToggleBtn.getAttribute('data-label-voice') || 'Voice Input';
+      textChatToggleBtn.textContent = textChatVisible ? hideLabel : showLabel;
+      textChatToggleBtn.setAttribute('aria-pressed', String(!!textChatVisible));
+    }
+  }
+
+  function personaSupportsVoice(name){
+    return (String(name || '').trim().toLowerCase() !== 'sun');
+  }
+
+  function updateVoicePreferenceUI(){
+    const hasPersona = !!currentPersona;
+    const persona = ((hasPersona ? currentPersona : defaultPersona) || '').toLowerCase();
+    const voiceCapable = personaSupportsVoice(persona);
+    const wantsVoice = voicePrefState.mode === 'voice';
+    const consentGranted = wantsVoice && voicePrefState.granted;
+    autoListen = consentGranted && voiceCapable && hasPersona;
+
+    if (askBtn) {
+      const enabled = voiceCapable && wantsVoice && consentGranted && hasPersona;
+      askBtn.disabled = !enabled;
+      askBtn.setAttribute('aria-disabled', String(!enabled));
+    }
+    if (micIcon) {
+      micIcon.classList.toggle('muted', !voiceCapable || !wantsVoice || !consentGranted || !hasPersona);
+    }
+
+    if (!hasPersona) {
+      hideVoiceConsent();
+      stopRecording();
+      clearAutoRecordingTimer();
+      setStatus('offline');
+      updateVisualizerState();
+      return;
+    }
+
+    if (!voiceCapable) {
+      hideVoiceConsent();
+      stopRecording();
+      clearAutoRecordingTimer();
+      setStatus('ready');
+      updateVisualizerState();
+      return;
+    }
+
+    if (!wantsVoice) {
+      stopRecording();
+      clearAutoRecordingTimer();
+      showVoiceConsent('disabled');
+      setStatus('ready');
+      updateVisualizerState();
+      return;
+    }
+
+    if (!consentGranted) {
+      stopRecording();
+      clearAutoRecordingTimer();
+      showVoiceConsent('request');
+      setStatus('offline');
+      updateVisualizerState();
+      return;
+    }
+
+    hideVoiceConsent();
+    updateVisualizerState();
+    if (!recording && !isSpeaking) {
+      maybeStartRecording({ delay: 220 });
+    }
+  }
+
+  function showVoiceConsent(mode){
+    if (!voiceConsentEl) return;
+    const headlineEl = $('.voice-consent__copy h3', voiceConsentEl);
+    const summaryEl = $('.voice-consent__summary', voiceConsentEl);
+    if (mode === 'disabled') {
+      if (headlineEl) headlineEl.textContent = 'Voice input disabled';
+      if (summaryEl) summaryEl.textContent = 'Voice input is currently disabled. Enable the microphone to resume the live conversation.';
+      if (voiceConsentAllowBtn && voiceConsentEnableDefault) voiceConsentAllowBtn.textContent = voiceConsentEnableDefault;
+      if (voiceConsentDeclineBtn && voiceConsentStayDefault) voiceConsentDeclineBtn.textContent = voiceConsentStayDefault;
+    } else {
+      if (headlineEl) headlineEl.textContent = voiceConsentHeadlineDefault || 'Enable voice input';
+      if (summaryEl) summaryEl.textContent = voiceConsentSummaryDefault || 'Authorise the microphone once and we will keep listening automatically.';
+      if (voiceConsentAllowBtn && voiceConsentEnableDefault) voiceConsentAllowBtn.textContent = voiceConsentEnableDefault;
+      if (voiceConsentDeclineBtn && voiceConsentStayDefault) voiceConsentDeclineBtn.textContent = voiceConsentStayDefault;
+    }
+    voiceConsentEl.classList.remove('hidden');
+    voiceConsentEl.setAttribute('aria-hidden', 'false');
+  }
+
+  function hideVoiceConsent(){
+    if (!voiceConsentEl) return;
+    voiceConsentEl.classList.add('hidden');
+    voiceConsentEl.setAttribute('aria-hidden', 'true');
+    clearVoiceConsentError();
+  }
+
+  function setVoiceConsentError(message){
+    if (!voiceConsentErrorEl) return;
+    voiceConsentErrorEl.textContent = message;
+    voiceConsentErrorEl.classList.remove('hidden');
+  }
+
+  function clearVoiceConsentError(){
+    if (!voiceConsentErrorEl) return;
+    voiceConsentErrorEl.textContent = '';
+    voiceConsentErrorEl.classList.add('hidden');
+  }
+
+  async function requestVoiceConsent(){
+    if (pendingConsentRequest) return;
+    pendingConsentRequest = true;
+    clearVoiceConsentError();
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Microphone access is not supported in this browser.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      try { stream.getTracks().forEach((track) => track.stop()); } catch {}
+      voicePrefState = { mode: 'voice', granted: true };
+      persistVoicePreference();
+      hideVoiceConsent();
+      sendClientEvent('voice_consent', { granted: true });
+      updateVoicePreferenceUI();
+    } catch (err) {
+      console.warn('[Voice] consent denied', err);
+      setVoiceConsentError('We could not enable the microphone. Please check your browser permissions.');
+      sendClientEvent('voice_consent', { granted: false, error: err && err.name ? err.name : 'unknown' });
+    } finally {
+      pendingConsentRequest = false;
+    }
+  }
+
+  function handleVoiceDecline(){
+    voicePrefState = { mode: 'text', granted: false };
+    persistVoicePreference();
+    sendClientEvent('voice_consent', { granted: false, reason: 'user_declined' });
+    if (!textChatVisible) {
+      textChatVisible = true;
+      persistTextChatState();
+      syncTextChatVisibility();
+    }
+    updateVoicePreferenceUI();
+  }
+
+  function canRecordVoice(){
+    if (!currentPersona) return false;
+    return voicePrefState.mode === 'voice' && voicePrefState.granted && personaSupportsVoice(currentPersona);
+  }
+
+  function clearAutoRecordingTimer(){
+    if (autoResumeTimer){
+      clearTimeout(autoResumeTimer);
+      autoResumeTimer = null;
+    }
+  }
+
+  function maybeStartRecording(opts = {}){
+    if (!autoListen || !canRecordVoice()) return;
+    if (recording || isSpeaking) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (progressEl && !progressEl.classList.contains('hidden')) return;
+    if (pendingConsentRequest) return;
+    const delay = Math.max(0, Number.isFinite(opts.delay) ? Number(opts.delay) : 180);
+    clearAutoRecordingTimer();
+    autoResumeTimer = setTimeout(() => {
+      if (!autoListen || !canRecordVoice() || recording || isSpeaking) return;
+      startRecording();
+    }, delay);
+  }
+
+  function selectPersonaByName(name){
+    if (!personaControls) return null;
+    const key = String(name || '').trim().toLowerCase();
+    let btn = personaControls.querySelector(`[data-persona="${key}"]`);
+    if (!btn) {
+      btn = personaControls.querySelector('.persona-btn');
+    }
+    return btn;
+  }
+
+  function resolveDefaultPersona(){
+    if (currentPersona) return currentPersona;
+    if (personaSupportsVoice(defaultPersona)) return defaultPersona;
+    const fallback = personaControls && personaControls.querySelector('.persona-btn');
+    if (fallback && fallback.dataset.persona) return fallback.dataset.persona.toLowerCase();
+    return 'altman';
+  }
+
+  function sendClientEvent(name, payload){
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const event = {
+      type: 'client_event',
+      event: name,
+      payload: payload || {},
+    };
+    try {
+      ws.send(JSON.stringify(event));
+    } catch (err) {
+      console.warn('[WS] client_event send failed', err);
+    }
+  }
+
+  function requestInterrupt(origin){
+    if (userInterrupted) return;
+    manualInterruptRequested = true;
+    userInterrupted = true;
+    stopAudioPlayback();
+    setSpeaking(false);
+    setStatus('ready');
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify({ type: 'interrupt', reason: origin || 'user' })); }
+      catch (err) { console.warn('[WS] interrupt send failed', err); }
+    }
+    sendClientEvent('interrupt', { origin: origin || 'user' });
+    clearAutoRecordingTimer();
+    if (autoListen) {
+      maybeStartRecording({ delay: 240 });
+    }
+  }
+
   // Silence detector
   function startSilenceDetector(stream, mediaRecorder){
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -999,10 +1559,22 @@
   function mergeArrayBuffers(buffers){ const total = buffers.reduce((n,b)=> n+b.byteLength, 0); const out = new Uint8Array(total); let off=0; for (const b of buffers){ out.set(new Uint8Array(b), off); off += b.byteLength; } return out.buffer; }
   function safeParse(s){ try { return s ? JSON.parse(s) : null; } catch { return null; } }
 
+  function showResearchStatus(message){
+    if (!researchStatusEl) return;
+    const text = (typeof message === 'string' && message.trim()) ? message.trim() : 'Researching…';
+    researchStatusEl.textContent = text;
+    researchStatusEl.classList.remove('hidden');
+  }
+  function hideResearchStatus(){
+    if (!researchStatusEl) return;
+    researchStatusEl.textContent = '';
+    researchStatusEl.classList.add('hidden');
+  }
+
   // UI State Helpers
   function setStatus(state, labelOverride){
     if (!statusBadge) return;
-    statusBadge.classList.remove('ready','listening','processing','playing','error');
+    statusBadge.classList.remove('ready','listening','processing','playing','error','research');
     switch (state) {
       case 'ready':
         statusBadge.textContent = 'Ready';
@@ -1020,6 +1592,10 @@
         statusBadge.textContent = 'Speaking…';
         statusBadge.classList.add('playing');
         break;
+      case 'research':
+        statusBadge.textContent = labelOverride || 'Researching…';
+        statusBadge.classList.add('research');
+        break;
       case 'error':
         statusBadge.textContent = 'Error';
         statusBadge.classList.add('error');
@@ -1034,9 +1610,56 @@
     if (!progressEl) return;
     progressEl.classList.toggle('hidden', !on);
     if (on) {
-      setStatus('processing');
+      if (researchActive) {
+        setStatus('research');
+      } else {
+        setStatus('processing');
+      }
     } else if (!opts.skipStatus && !recording && !isSpeaking) {
-      setStatus(currentPersona ? 'ready' : 'offline');
+      if (researchActive) {
+        setStatus('research');
+      } else {
+        setStatus(currentPersona ? 'ready' : 'offline');
+      }
+    }
+  }
+
+  function personaForVisualizer(){
+    const persona = currentPersona || pendingPersona || '';
+    const normalized = String(persona || '').trim().toLowerCase();
+    return normalized && personaSupportsVoice(normalized) ? normalized : null;
+  }
+
+  function updateVisualizerState(){
+    try { ensureSunVisualizers(); } catch {}
+    const persona = personaForVisualizer();
+    const interactionActive = !interactionScreen || interactionScreen.classList.contains('active-view');
+    const hasPersona = !!persona && interactionActive;
+    const normalizedCurrent = String(currentPersona || '').trim().toLowerCase();
+    const confirmedPersona = !!normalizedCurrent && persona === normalizedCurrent;
+    const listening = confirmedPersona && recording && !isSpeaking;
+    const idle = hasPersona && !isSpeaking && !recording;
+
+    if (speakingSunViz && typeof speakingSunViz.setVisible === 'function') {
+      speakingSunViz.setVisible(hasPersona);
+      if (hasPersona && !isSpeaking && typeof speakingSunViz.setLevel === 'function') {
+        const level = listening ? 0.32 : 0.14;
+        try { speakingSunViz.setLevel(level); } catch { /* ignore */ }
+      }
+    } else if (speakingSunEl) {
+      speakingSunEl.classList.toggle('hidden', !hasPersona);
+      if (hasPersona && !isSpeaking) {
+        const level = listening ? 0.32 : 0.14;
+        speakingSunEl.style.setProperty('--speak', level.toFixed(3));
+      } else if (!hasPersona) {
+        speakingSunEl.style.setProperty('--speak', '0');
+      }
+    }
+    if (speakingSunEl) {
+      speakingSunEl.classList.toggle('is-speaking', !!hasPersona && !!isSpeaking);
+      speakingSunEl.classList.toggle('is-listening', !!listening);
+      speakingSunEl.classList.toggle('is-idle', !!idle);
+      speakingSunEl.classList.toggle('thinking', !!hasPersona && !isSpeaking && !recording);
     }
   }
 
@@ -1044,15 +1667,8 @@
     isSpeaking = !!on;
     try {
       ensureSunVisualizers();
-      const showInteractionViz = isSpeaking && !!currentPersona;
       const showGreetingViz = isSpeaking && (!currentPersona || pendingGreetingAudio);
-      if (speakingSunViz) {
-        speakingSunViz.setVisible(showInteractionViz);
-      } else if (speakingSunEl) {
-        speakingSunEl.classList.toggle('hidden', !showInteractionViz);
-        if (!showInteractionViz) speakingSunEl.style.setProperty('--speak', '0');
-      }
-      if (greetingSunViz) {
+      if (greetingSunViz && typeof greetingSunViz.setVisible === 'function') {
         greetingSunViz.setVisible(showGreetingViz);
       } else if (greetingSunEl) {
         greetingSunEl.classList.toggle('hidden', !showGreetingViz);
@@ -1062,11 +1678,16 @@
         sunVizDriver.setLevel(0);
       }
     } catch {}
+    updateVisualizerState();
+    if (askBtn) {
+      askBtn.classList.toggle('is-speaking', !!on);
+    }
     if (on) {
       setStatus('playing');
     } else if (!recording) {
       const isLoading = progressEl && !progressEl.classList.contains('hidden');
       if (!isLoading) setStatus(currentPersona ? 'ready' : 'offline');
+      if (autoListen) maybeStartRecording({ delay: 260 });
     }
   }
 
@@ -1098,16 +1719,18 @@
     if (!lastOverlayTrigger || lastOverlayTrigger === document.body) {
       lastOverlayTrigger = document.activeElement;
     }
-    resetOverlayState();
+    resetOverlayState({ defaultView: 'interaction' });
     voiceOverlay.classList.add('active');
     voiceOverlay.setAttribute('aria-hidden', 'false');
     document.body.classList.add('overlay-open');
     openDialogWS();
     if (focusTrapCleanup) { focusTrapCleanup(); }
-    focusTrapCleanup = activateFocusTrap(voiceOverlayPanel || voiceOverlay, startBtn || overlayCloseBtn);
-    if (startBtn) {
-      try { startBtn.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {}
+    const initialFocus = backToPersonaBtn || askBtn || voiceConsentAllowBtn || overlayCloseBtn;
+    focusTrapCleanup = activateFocusTrap(voiceOverlayPanel || voiceOverlay, initialFocus || overlayCloseBtn);
+    if (initialFocus && typeof initialFocus.focus === 'function') {
+      try { initialFocus.focus({ preventScroll: true }); } catch {}
     }
+    launchLiveMode();
   }
 
   function closeOverlay(){
@@ -1254,6 +1877,35 @@
       evt.preventDefault();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
+  }
+
+  function initPrivacyBanner(){
+    if (!privacyBannerEl) return;
+    if (hasDismissedPrivacyBanner()) {
+      privacyBannerEl.classList.add('is-hidden');
+      return;
+    }
+    if (privacyCloseBtn) {
+      privacyCloseBtn.addEventListener('click', dismissPrivacyBanner);
+    }
+  }
+
+  function dismissPrivacyBanner(){
+    if (!privacyBannerEl) return;
+    privacyBannerEl.classList.add('is-hidden');
+    try {
+      window.localStorage.setItem(PRIVACY_BANNER_KEY, 'true');
+    } catch (err) {
+      console.warn('[UI] Unable to persist privacy banner state', err);
+    }
+  }
+
+  function hasDismissedPrivacyBanner(){
+    try {
+      return window.localStorage.getItem(PRIVACY_BANNER_KEY) === 'true';
+    } catch (err) {
+      return false;
+    }
   }
 
   // Suggestions: click to send question

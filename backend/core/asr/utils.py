@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import wave
-from typing import List, Tuple
+from typing import List, Tuple, Optional
 
 from .types import AudioChunk
 
@@ -87,50 +87,96 @@ def convert_webm_to_wav(audio_bytes: bytes) -> str:
             pass
 
 
+def _materialise_chunk(
+    *,
+    params,
+    raw_frames: bytes,
+    frame_bytes: int,
+    index: int,
+) -> Optional[AudioChunk]:
+    """
+    Encode raw PCM frames into a standalone WAV chunk and compute its duration.
+    """
+    if not raw_frames:
+        return None
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as out:
+        out.setnchannels(params.nchannels)
+        out.setsampwidth(params.sampwidth)
+        out.setframerate(params.framerate)
+        out.writeframes(raw_frames)
+
+    payload = buffer.getvalue()
+    frames_written = len(raw_frames) // frame_bytes if frame_bytes else 0
+    duration = frames_written / float(params.framerate or TARGET_SR) if frames_written else None
+    return AudioChunk(
+        payload=payload,
+        mime_type="audio/wav",
+        name=f"chunk-{index}.wav",
+        duration=duration,
+    )
+
+
 def split_wav(wav_path: str, chunk_seconds: int) -> List[AudioChunk]:
     """
-    Split a WAV file into Whisper-sized chunks.
+    Split a WAV file into Whisper-ready chunks.
 
-    Returns at least one chunk; if chunk_seconds <= 0 a single chunk with the entire payload is returned.
+    If the file fits under the documented 25 MB upload limit we collapse it into a single
+    chunk to avoid unnecessary transcription round-trips. Otherwise we fall back to
+    time/size-based slicing that never exceeds the size cap.
     """
-    if chunk_seconds <= 0:
-        with open(wav_path, "rb") as fh:
-            payload = fh.read()
-        return [AudioChunk(payload=payload, mime_type="audio/wav", name="chunk-1.wav")]
+    file_size = os.path.getsize(wav_path)
 
     chunks: List[AudioChunk] = []
     with wave.open(wav_path, "rb") as src:
         params = src.getparams()
         frame_bytes = max(1, params.sampwidth * params.nchannels)
         frames_per_second = params.framerate or TARGET_SR
-        frames_per_chunk = int(frames_per_second * chunk_seconds)
+        total_frames = src.getnframes()
+
+        if file_size <= _MAX_CHUNK_BYTES:
+            src.rewind()
+            full_chunk = _materialise_chunk(
+                params=params,
+                raw_frames=src.readframes(total_frames),
+                frame_bytes=frame_bytes,
+                index=1,
+            )
+            if full_chunk:
+                log.debug(
+                    "Whisper chunker coalesced WAV payload into a single request (%.1f MB)",
+                    file_size / (1024 * 1024),
+                )
+                return [full_chunk]
+            return chunks
+
         max_frames_by_size = max(1, _MAX_CHUNK_BYTES // frame_bytes)
-        frames_per_chunk = max(1, min(frames_per_chunk, max_frames_by_size))
+        if chunk_seconds <= 0:
+            frames_per_chunk = max_frames_by_size
+            log.debug(
+                "Chunk seconds <= 0 but payload exceeds limit (%.1f MB); slicing by size",
+                file_size / (1024 * 1024),
+            )
+        else:
+            frames_per_chunk = int(frames_per_second * chunk_seconds)
+            frames_per_chunk = max(1, min(frames_per_chunk, max_frames_by_size))
 
         index = 0
+        src.rewind()
         while True:
             raw = src.readframes(frames_per_chunk)
             if not raw:
                 break
             index += 1
-            buffer = io.BytesIO()
-            with wave.open(buffer, "wb") as out:
-                out.setnchannels(params.nchannels)
-                out.setsampwidth(params.sampwidth)
-                out.setframerate(params.framerate)
-                out.writeframes(raw)
-
-            payload = buffer.getvalue()
-            frames_written = len(raw) // frame_bytes if frame_bytes else 0
-            duration = frames_written / float(params.framerate or TARGET_SR) if frames_written else None
-            chunks.append(
-                AudioChunk(
-                    payload=payload,
-                    mime_type="audio/wav",
-                    name=f"chunk-{index}.wav",
-                    duration=duration,
-                )
+            chunk = _materialise_chunk(
+                params=params,
+                raw_frames=raw,
+                frame_bytes=frame_bytes,
+                index=index,
             )
+            if chunk:
+                chunks.append(chunk)
 
     return chunks
 

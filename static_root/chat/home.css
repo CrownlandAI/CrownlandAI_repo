@@ -113,6 +113,11 @@ body::before {
 }
 
 .privacy-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
   background: rgba(14, 21, 32, 0.95);
   border-bottom: 1px solid rgba(34, 211, 238, 0.14);
   color: var(--fg-medium);
@@ -120,6 +125,10 @@ body::before {
   line-height: 1.5;
   text-align: center;
   padding: 0.75rem var(--spacing);
+  position: relative;
+}
+.privacy-banner.is-hidden {
+  display: none;
 }
 .privacy-banner__text {
   margin: 0 auto;
@@ -131,6 +140,26 @@ body::before {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   margin-right: 0.4rem;
+}
+.privacy-banner__close {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: var(--fg-bright);
+  background: transparent;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.2rem 0.95rem;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+.privacy-banner__close:hover,
+.privacy-banner__close:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.4);
+  outline: none;
 }
 
 /* --- Navigation --- */
@@ -1169,6 +1198,10 @@ body::before {
 }
 .persona-card:hover { transform: translateY(-5px); border-color: var(--cyan); box-shadow: 0 0 20px rgba(34, 211, 238, 0.2); }
 .persona-card.active { border-color: var(--cyan); box-shadow: 0 0 25px rgba(34, 211, 238, 0.3); }
+.persona-card.preferred:not(.active) {
+  border-color: rgba(34, 211, 238, 0.35);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.12);
+}
 .persona-card h3 { margin: 0 0 0.5rem 0; color: var(--fg-bright); }
 .persona-card p { margin: 0; line-height: 1.6; color: var(--fg-medium); }
 .persona-card[aria-busy="true"] {
@@ -1232,8 +1265,27 @@ body::before {
 .status-badge.ready { border-color: var(--cyan); color: var(--cyan); }
 .status-badge.listening { background: var(--yellow); color: var(--bg-dark); border-color: var(--yellow); }
 .status-badge.processing { border-color: rgba(34, 211, 238, 0.5); color: var(--accent); }
+.status-badge.research { border-color: rgba(99, 102, 241, 0.45); color: #c7d2fe; background: rgba(55, 48, 163, 0.22); }
 .status-badge.playing { border-color: rgba(250, 204, 21, 0.4); color: #facc15; }
 .status-badge.error { background: rgba(127, 29, 29, 0.55); color: #fee2e2; border-color: rgba(248, 113, 113, 0.6); }
+
+.research-indicator {
+  margin: 0.75rem 0 0;
+  font-size: 0.95rem;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.research-indicator::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 9999px;
+  background: rgba(99, 102, 241, 0.95);
+  box-shadow: 0 0 8px rgba(129, 140, 248, 0.6);
+  animation: research-ping 1.5s ease-in-out infinite;
+}
 
 .output-container {
   flex: 1;
@@ -1316,7 +1368,13 @@ body::before {
   gap: 0.75rem;
   border-top: 1px solid rgba(34, 211, 238, 0.12);
 }
+.input-area.text-collapsed {
+  justify-content: flex-end;
+}
 .typed-form { flex-grow: 1; display: flex; gap: 0.75rem; }
+.typed-form.is-collapsed {
+  display: none !important;
+}
 .typed-form input {
   flex-grow: 1;
   min-width: 10rem;
@@ -1359,6 +1417,10 @@ body::before {
   color: var(--bg-dark);
   animation: pulse 1.5s infinite;
 }
+.record-button.is-speaking {
+  border: 1px solid rgba(34, 211, 238, 0.65);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.25);
+}
 .record-button:disabled {
   background: rgba(34, 211, 238, 0.12);
   color: var(--accent);
@@ -1366,7 +1428,15 @@ body::before {
   opacity: 0.65;
   cursor: not-allowed;
 }
+#mic-icon.muted {
+  opacity: 0.45;
+}
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 212, 0, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(255, 212, 0, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 212, 0, 0); } }
+@keyframes research-ping {
+  0% { transform: scale(0.9); opacity: 0.75; }
+  50% { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(0.9); opacity: 0.75; }
+}
 
 .progress {
   position: relative;

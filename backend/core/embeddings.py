@@ -37,6 +37,7 @@ from backend.core.paths import (
     get_embedding_plan_path,
     get_bot_paths,
 )
+from backend.core.env import get_env
 from backend.core.vectorstore.faiss_store import FaissStore
 
 log = logging.getLogger("crownland.embeddings")
@@ -193,7 +194,7 @@ def embed_query(text: str, *, bot: str = "thevoice") -> np.ndarray:
 
     # Optional override: disable remote embeddings even if OPENAI_API_KEY is present
     use_remote = (os.getenv("EMBEDDINGS_USE_OPENAI", "true").strip().lower() in {"1","true","yes","on"})
-    api_key = os.getenv("OPENAI_API_KEY") if use_remote else None
+    api_key = get_env("OPENAI_API_KEY") if use_remote else None
     model = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-large")
 
     if api_key:
