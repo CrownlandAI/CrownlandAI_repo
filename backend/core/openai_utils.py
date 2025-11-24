@@ -4,7 +4,9 @@ import os
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
-DEFAULT_CHAT_TEMPERATURE = 1.0
+# GPT-4o (chat.completions) prefers cooler defaults; GPT-5 Responses stay locked at 1.0.
+DEFAULT_CHAT_TEMPERATURE = 0.7
+_RESPONSES_DEFAULT_TEMPERATURE = 1.0
 _TEMPERATURE_LOCKED_PREFIXES: Tuple[str, ...] = ("gpt-5",)
 _DEFAULT_WHISPER_MODEL = "gpt-4o-mini-transcribe"
 _DEFAULT_WHISPER_CHUNK_SECONDS = 18
@@ -28,24 +30,23 @@ class WhisperSettings:
 
 def resolve_chat_temperature(model: Optional[str], requested: Optional[float]) -> tuple[Optional[float], float]:
     """Return a pair (send_value, effective_value) for the given model/temperature."""
-    if requested is None:
-        return None, DEFAULT_CHAT_TEMPERATURE
-
     try:
         norm_model = (model or "").strip().lower()
     except Exception:
         norm_model = ""
+    locked = any(norm_model.startswith(prefix) for prefix in _TEMPERATURE_LOCKED_PREFIXES)
+    default_temp = _RESPONSES_DEFAULT_TEMPERATURE if locked else DEFAULT_CHAT_TEMPERATURE
+
+    if requested is None:
+        return None, default_temp
 
     try:
         temp = float(requested)
     except (TypeError, ValueError):
-        return None, DEFAULT_CHAT_TEMPERATURE
+        return None, default_temp
 
-    if temp == DEFAULT_CHAT_TEMPERATURE:
-        return temp, DEFAULT_CHAT_TEMPERATURE
-
-    if any(norm_model.startswith(prefix) for prefix in _TEMPERATURE_LOCKED_PREFIXES):
-        return None, DEFAULT_CHAT_TEMPERATURE
+    if locked:
+        return None, default_temp
 
     return temp, temp
 

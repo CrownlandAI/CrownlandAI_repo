@@ -1,0 +1,9 @@
+personas:
+  default:
+    provider: "elevenlabs"
+    voice_id: "voice-id-placeholder"
+    settings:
+      stability: 0.35
+      similarity_boost: 0.75
+notes:
+  - "Populate voice IDs per persona; keep provider-specific knobs here."

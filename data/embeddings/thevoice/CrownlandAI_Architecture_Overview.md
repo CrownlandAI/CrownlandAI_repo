@@ -88,6 +88,10 @@ gesteuert -- nicht über klassische App-Logik, nicht über Retry-Logik.
 -   preflight.sh garantiert: kein Zombieprozess, kein Port-Fehler, kein
     Drift
 -   Persona & io_mode sind Teil der Systemsteuerung, nicht der UI
+-   Systemnachrichten werden durch `build_system_message` aufgebaut:
+    kompletter Systemprompt ohne Truncation + vollumfängliche
+    Governance-Dokumente (CAB/Behaviour/Ethics) werden vor jedem LLM-Call
+    injiziert
 
 ## Ergebnis:
 

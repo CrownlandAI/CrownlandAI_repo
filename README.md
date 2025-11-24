@@ -45,7 +45,7 @@ The `apps.gateway.asgi.PathPrefixer` wrapper keeps FastAPI routes working under 
 ### Core Backend Services (where to start in the code)
 - **Session & persona state** – `backend/core/persona/manager.py` persists persona choices per session and resolves voice IDs from each bot’s `voice_map.yaml` (The Voice, Polaris, etc.).
 - **Conversation memory** – `backend/core/session_memory.py` keeps the last turns per WebSocket session and feeds its summaries/recent dialogue into every LLM path (The Voice personas, Polaris, future bots). Whether the turn runs through Sun editorials, realtime streaming, or legacy fallbacks, GPT-5 now always receives the same rolling context even when retrieval is skipped.
-- **Input guards & ethics** – `backend/core/guards/ethics.py` performs embedding guards, anti-probe detection (including PLIM-managed Austrix rules), and routes refusals in `backend/core/guards/refusals.py`.
+- **Input guards & ethics** – `backend/core/guards/ethics.py` performs embedding guards, anti-probe detection (including PLIM-managed Austrix rules), and returns an `EmbeddingGuardResult` with probe metadata that the routers use for refusals and telemetry; refusal copy lives in `backend/core/guards/refusals.py`.
 - **Retrieval** – `backend/core/embeddings.py` decides when to retrieve context, loads FAISS indices via `backend/core/vectorstore/faiss_store.py`, and respects persona routing defined in each bot’s embedding plan (e.g. `bots/thevoice/prompts/thevoice_2.0_embedding_plan.yaml`, `bots/Polaris 1.0/Polaris System Files/polaris_1.0_embedding_plan_EN.yaml`). Markdown chunking now defaults to ~1,200 tokens with a 150-token overlap (`backend/core/chunking/md_chunker.py`); tweak `CHUNK_MAX_TOKENS` / `CHUNK_OVERLAP_TOKENS` in `config/.env` if a persona needs different granularity.
 - **Response generation** – `backend/core/llm/response.py` assembles prompts using system overlays, persona instructions, and RAG context, then calls OpenAI ChatCompletions (or deterministic fallbacks).
 - **Audio generation** – `backend/core/tts/service.py` streams ElevenLabs audio with persona-aware voice settings and falls back to `backend/core/fallback.py`.
@@ -60,12 +60,13 @@ The `apps.gateway.asgi.PathPrefixer` wrapper keeps FastAPI routes working under 
 - `archive/legacy/frontend/thevoice/` – archived static single-page client that can be remounted at `/app/thevoice` by exporting `ENABLE_LEGACY_UI=1`.
 - `bots/<bot>/` – prompts, persona profiles, voice maps, embedding index, system hashes (e.g. `bots/thevoice/`, `bots/Polaris 1.0/`).
 - `server/crownland_site/chat/static/chat/polaris.js` – lightweight frontend runtime for the Polaris overlay (audio capture/streaming mirroring `home.js`).
+- `server/crownland_site/botbuilder/` – Django-Admin-Wizard, der neue Bot-Blaupausen aus Uploads/Pastes erzeugt und unter `bots/<slug>/` plus `env/system_map.yaml` materialisiert.
 - `data/` – runtime assets:
   - `data/vectorstore/<bot>/` FAISS indices and metadata (`all/faiss.index`, `meta.json`); new bots such as Polaris can auto-materialise this directory on first retrieval if it is missing.
   - `data/fallbacks/` persona-specific offline audio.
   - `data/preloads/thevoice/` optional preload clips for the welcome screen.
   - `data/sessions/thevoice/` JSONL session logs written by `scripts/ops/log_session.py`.
-- `scripts/` – structured tooling: `scripts/ops/` holds deployment & asset maintenance helpers (`preflight.sh`, `log_session.py`, `build_faiss_*`, ElevenLabs generators, AZM), while `scripts/dev/` bundles local debugging aids (`analyse_full.py`, `debug_routes.py`, `verify_all.py`).
+- `scripts/` – structured tooling: `scripts/ops/` holds deployment & asset maintenance helpers (`preflight.sh`, `log_session.py`, `build_faiss.py`), while `scripts/dev/` bundles local debugging aids (`analyse_full.py`, `debug_routes.py`, `verify_all.py`).
 - `tests/` – smoke tests and tooling for WebSocket handshakes, persona endpoints, TTS playback, etc.
 - `docs/` – architecture briefs and runbooks referenced by the CAB compliance workflow.
 - `config/.env` – environment configuration (contains secrets; **never commit actual keys**).
@@ -77,28 +78,37 @@ The `apps.gateway.asgi.PathPrefixer` wrapper keeps FastAPI routes working under 
 - `bots/<bot>/voice_map.yaml` – SSOT for persona voice IDs used by TTS (single voice in Polaris, per-persona mapping in The Voice).
 - `data/vectorstore/<bot>/all/{faiss.index, meta.json}` – FAISS store backing retrieval per bot. Missing stores are rebuilt automatically during preflight via `embeddings.ensure_store`.
 - **PLIM-enabled prompt files** – Many YAML/Markdown control files begin with a `# PLIM-GUIDE` block that instructs GPT tooling how to edit them safely (Prompt-Linked Infrastructure Modularity). Examples include `bots/thevoice/prompts/thevoice_2.0_system_overlays.yaml`, `thevoice_2.0_embedding_plan.yaml`, and `thevoice_2.0_anti_austrix_rules.yaml`. The concept brief lives at `data/embeddings/thevoice/PLIM - Prompt-Linked Infrastructure Modularity EN.md`.
+- **Blueprint template** – `bots/template_bot/` contains a scaffolded prompt set (system prompt, persona profile, embedding plan/index, anti-Austrix rules, overlays, hashes, `.status`). Follow `docs/operations/bot_blueprint.md` when onboarding a new bot; `scripts/ops/preflight.sh <bot>` now validates the blueprint before startup.
+- **Bot-Builder (Admin)** – Im Django-Admin unter `/admin/server_crownland_site_botbuilder/botblueprintdraft/` lassen sich neue Bots per Wizard anlegen. Die Aktion „Blueprint materialisieren“ schreibt `bots/<slug>/prompts/*`, setzt `.status` auf `draft`, berechnet `hashes.yaml` und erweitert `env/system_map.yaml` atomar. Fallback- und Preload-Verzeichnisse unter `data/` werden automatisch angelegt.
+- **Bot-Metadaten fürs UI** – Der neue Endpoint `/api/bots/meta` liefert Slug, WS-Prefix, Unit und die Persona-Liste (`output_mode`, `allow_web_search`, Research-Notices). Damit kann das Frontend Bot-/Persona-Buttons dynamisch rendern, ohne YAMLs direkt zu parsen.
+- **Gateway-Routing & Katalog** – Das FastAPI-Gateway mountet zur Laufzeit alle Bots aus `env/system_map.yaml` (nur `.status == ready`). Der gleiche Katalog wird unter `/api/bots/meta?ready_only=1` ausgespielt und treibt die dynamischen Launch-Buttons/Persona-Kacheln im UI.
 
 ## How The Voice Reaches the Django Front-End
 1. **Authenticated entry point** – Users sign in via Django (`/accounts/login`). The `chat.home` view (`server/crownland_site/chat/views.py`) renders `home.html` with the user’s name.
 2. **Static assets** – `home.html` loads compiled CSS/JS from `server/crownland_site/chat/static/chat/`. The JS bundle (`home.js`) defines the client runtime.
 3. **Session handshake** – On load, `home.js` opens `ws://<host>/api/thevoice/ws/dialog`. `ws_dialog.py` accepts the socket, generates a server-side session ID (`sid`), and responds with `{"type":"ready","sid":...}`.
 4. **Persona selection** – After the greeting animation the persona grid stays visible. The UI remembers the last choice (`PERSONA_PREF_KEY`) but only posts to `/api/thevoice/persona` once the user actively confirms a persona. `persona_handler.py` resolves the persona (voice vs. text mode) and caches it in `backend.core.persona.session`.
-5. **User input – live-first overlay** – The voice overlay now opens directly in the interaction view, auto-selects the stored persona, and resumes microphone consent from `VOICE_PREF_KEY`. The legacy start screen is kept only as a “Replay Introduction” fallback; users land in the continuous voice loop immediately. Typed input is still sent directly over the WebSocket. Voice input is recorded in the browser, chunked, and uploaded over the dialog WebSocket (`audio_start` → binary frames → `audio_end`). Once consent is granted and a persona is active, the session runs in a continuous listen/respond loop: `home.js` restarts capture after every bot turn, exposes an interrupt button that sends `interrupt` frames when the user stops playback, and keeps a collapsible text fallback in the footer without pausing the live flow. The backend buffers the audio bytes and hands them to the unified ASR pipeline in `backend/core/asr/`: OpenAI Whisper is attempted first, a local faster-whisper CPU model is used as a fallback, and only then does the stub respond. The transcription returns structured latency/cost metadata that is logged and immediately fed back into the response pipeline (no separate HTTP hop). The legacy `POST /api/thevoice/asr` remains available for diagnostics and tooling.
+5. **User input – live-first overlay** – The voice overlay now opens directly in the interaction view, auto-selects the stored persona, and resumes microphone consent from `VOICE_PREF_KEY`. Available bots/personas are hydrated from `/api/bots/meta` so any ready entry in `system_map.yaml` shows up without code changes. The legacy start screen is kept only as a “Replay Introduction” fallback; users land in the continuous voice loop immediately. Typed input is still sent directly over the WebSocket. Voice input is recorded in the browser, chunked, and uploaded over the dialog WebSocket (`audio_start` → binary frames → `audio_end`). Once consent is granted and a persona is active, the session runs in a continuous listen/respond loop: `home.js` restarts capture after every bot turn, exposes an interrupt button that sends `interrupt` frames when the user stops playback, and keeps a collapsible text fallback in the footer without pausing the live flow. Live transcripts stay hidden in the default voice-only flow; expanding the text-chat toggle reveals the buffered transcript, while the header/status and mic controls remain pinned above the single scrolling transcript pane. The backend buffers the audio bytes and hands them to the unified ASR pipeline in `backend/core/asr/`: OpenAI Whisper is attempted first, a local faster-whisper CPU model is used as a fallback, and only then does the stub respond. The transcription returns structured latency/cost metadata that is logged and immediately fed back into the response pipeline (no separate HTTP hop). The legacy `POST /api/thevoice/asr` remains available for diagnostics and tooling.
 6. **Backend pipeline** – `ws_dialog.py` guards the text (`embedding_guard`), checks for probes/refusals, and gates retrieval through `backend/core/embeddings.should_use_rag()`. Chunk selection now runs inside `asyncio.to_thread`, so the FastAPI event loop stays responsive while FAISS/OpenAI embeddings run. The resulting context feeds into `generate_response()` or precomputed fallbacks.
 7. **Outputs**:
    - Voice personas get realtime streaming audio: `backend/core/voice_stream.py` streams OpenAI deltas directly into ElevenLabs' realtime WebSocket, emitting `audio_stream_start`/`audio_stream_end` markers and binary audio frames on the WebSocket. If realtime fails, the service falls back to the legacy HTTP chunk stream or cached MP3 personas.
 - Text-only personas (Sun or runtime overrides) now reuse the same `VoiceStreamPipeline` but skip TTS callbacks, emitting only `text_stream_*` frames while staying on the low-latency path.
-8. **Telemetry** – `scripts/ops/log_session.py` appends every prompt/response/event to per-session JSONL files via an async-aware background writer (`flush_async_writes()` waits for pending tasks). Beyond ASR metadata es zeichnet `latency_breakdown` (ASR→Guard→RAG→LLM→TTS), First-Token-Timing und TTS-Fallbacks auf. Prometheus liefert `crownland_rag_latency_seconds`, `crownland_tts_fallback_total` sowie die bestehenden ASR-Metriken unter `/metrics` (gesichert durch `PROMETHEUS_METRICS_TOKEN`; siehe `docs/operations/prometheus.md`).  
-   `OPENAI_USE_RESPONSES=0` erzwingt bei Bedarf die alten `chat.completions`-Streams, falls die Responses-API höhere Latenzen verursacht.
+8. **Telemetry** – `scripts/ops/log_session.py` appends every prompt/response/event to per-session JSONL files via an async-aware background writer (`flush_async_writes()` waits for pending tasks). Beyond ASR metadata es zeichnet `latency_breakdown` (ASR→Guard→RAG→LLM→TTS) inklusive `total_latency_ms`, Zielwerten und `latency_status` auf. Defaults are tuned for the current gpt-4o voice baseline (`LATENCY_FIRST_TOKEN_TARGET_MS=1500`, `LATENCY_TOTAL_TARGET_MS=9000` incl. TTS); override these env vars when benchmarking other models. Prometheus liefert `crownland_rag_latency_seconds`, `crownland_tts_fallback_total` sowie die bestehenden ASR-Metriken unter `/metrics` (gesichert durch `PROMETHEUS_METRICS_TOKEN`; siehe `docs/operations/prometheus.md`).  
+   `OPENAI_USE_RESPONSES=0` erzwingt bei Bedarf die alten `chat.completions`-Streams, falls die Responses-API höhere Latenzen verursacht oder GPT-5 nicht aktiv ist.
 9. **Fail-safes** – TTS failures fall back to persona MP3s (`backend/core/fallback.py`), probe detections return structured refusals or Sun articles (`backend/core/guards/refusals.py`), and missing RAG context reverts to persona-only copy so the bot never emits raw model defaults.
+
+### Privacy & Audit Logging
+- Audio uploads set `x-oa-data-collection-opt-out: true` and are discarded after transcription; no raw microphone data is persisted.
+- Web search is only enabled when both bot and persona opt in (`allow_web_search: true` + `realtime_web_search` capability). The flow is now two-phased: the first turn streams only the persona notice (`web_research_pending` event) while a background job runs via OpenAI; the completed result is persisted, injected into the next turn, and logged as `web_research_released` (including reasons, options, notices, `research_turn`, `tool_call_id`, `result_age_ms`). The UI receives `web_research` states `pending` → `ready/complete` to clear the banner once the job finishes.
+- Session JSONLs remain the audit source of truth; guardrails (anti-probe detections, refusals, telemetry) are logged there as well. Rotate or export them according to your data-retention policy.
 
 The same FastAPI app only mounts `/app/thevoice` when `ENABLE_LEGACY_UI=1` **and** the archived client exists under `archive/legacy/frontend/thevoice`; by default deployments omit the legacy UI. REST fallbacks such as `/api/thevoice/answer` remain for non-WebSocket clients. They now share the session layer with WebSockets: include an `X-Session-ID` header (plus optional `X-Text-Only`) and the response echoes the session id so persona state stays consistent across transports.
 
 ## Environment & Configuration
-Key environment variables live in `config/.env`. Do **not** ship real credentials; use placeholders for development.
+- Key environment variables live in `config/.env`. Do **not** ship real credentials; use placeholders for development.
 - **Core**: `APP_PORT`, `PORT`, `ALLOWED_HOSTS`, `DEBUG`, `DJANGO_SECRET_KEY`.
-- **Providers**: `OPENAI_API_KEY`, `OPENAI_MODEL` (Default: `gpt-5`, halte diesen Wert synchron mit `runbook/model_target.yaml`; bei Bedarf Rollback auf `gpt-4o` → siehe Abschnitt „Rollback“ unten), `OPENAI_REASONING_EFFORT` (`light|medium|heavy`, Standard `medium` für GPT-5 Responses), optional `OPENAI_MAX_COMPLETION_TOKENS` (leerlassen für Default 4096/800), `ELEVENLABS_API_KEY`, `ELEVEN_MODEL`, persona-specific `ELEVEN_VOICE_*`. Secrets live in the deployment secret store (`OPENAI_API_KEY_FILE`, `ELEVENLABS_API_KEY_FILE`); only set the plain variables locally.
-- **Web search**: `ENABLE_OPENAI_WEB_SEARCH` (default `0`) toggles GPT-5’s native web search. When enabled, the backend automatically calls `web_search_options` for current-events phrasing or empty RAG hits. Tune the scope with `OPENAI_WEB_SEARCH_CONTEXT_SIZE` (`low|medium|high`, default `low`) and optionally provide `OPENAI_WEB_SEARCH_LOCATION` as comma-separated `country=CA,region=British Columbia,city=Vancouver`. Session logs emit `web_research_pending` / `web_research_released`, and the UI shows a “Researching…” banner (plus a short persona audio notice) while the lookup runs.
+- **Providers**: `OPENAI_API_KEY`, `OPENAI_MODEL` (Default: `gpt-4o`, halte diesen Wert synchron mit `runbook/model_target.yaml`; GPT-5 kann explizit gesetzt werden, wenn verfügbar), `OPENAI_REASONING_EFFORT` (`light|medium|heavy`, Standard `medium` nur relevant für GPT-5 Responses), optional `OPENAI_MAX_COMPLETION_TOKENS` (leerlassen für Default 4096 bei Responses bzw. 800 bei ChatCompletions), `ELEVENLABS_API_KEY`, `ELEVEN_MODEL`, persona-specific `ELEVEN_VOICE_*`. Secrets live in the deployment secret store (`OPENAI_API_KEY_FILE`, `ELEVENLABS_API_KEY_FILE`); only set the plain variables locally.
+- **Web search**: `ENABLE_OPENAI_WEB_SEARCH` (default `0`) only enables the feature when the bot/persona explicitly opts in (`allow_web_search: true`) and the bot profile exposes the capability `realtime_web_search`. Polaris is opt-in by default; The Voice personas stay opted out. When active, the backend triggers `web_search_options` for current-events phrasing, consecutive empty RAG hits, or when the vectorstore is older than ~30 days. The research leg now runs asynchronously: the first turn streams only the persona notice and `web_research_pending`, the background job executes via OpenAI Responses/ChatCompletions, and the completed payload is injected into the next turn. Tune scope via `OPENAI_WEB_SEARCH_CONTEXT_SIZE` (`low|medium|high`, default `low`) and optionally `OPENAI_WEB_SEARCH_LOCATION` (`country=CA,region=BC,city=Vancouver`). Session logs still emit `web_research_pending` / `web_research_released`, and the UI now renders persona-defined notices (`research_notice` / `research_status_label` in the persona or bot profiles) instead of a generic “Researching…” banner.
 - **Voice streaming**: `VOICE_REALTIME_STREAMING` (default `true`) enables the OpenAI→ElevenLabs realtime bridge. Set to `false` to fall back to legacy HTTP chunk streaming; set `ELEVEN_STREAMING=0` to disable streaming entirely. Realtime currently requires `ELEVEN_OUTPUT_FORMAT=mp3_44100_128` (ElevenLabs rejects `webm_opus` handshakes with HTTP 500).
 - **ASR**: `ASR_BACKEND` (`openai` default) controls the active pipeline, `WHISPER_CHUNK_SECONDS` / `WHISPER_TIMEOUT_S` tune upstream chunking, `WHISPER_USD_PER_MINUTE` feeds cost projections, and `LOCAL_WHISPER_*` (`MODEL`, `DEVICE`, `COMPUTE_TYPE`, `LANGUAGE`, `BEAM_SIZE`, `BEST_OF`, `VAD`) configure the CPU fallback.
 - **Behaviour flags**: `TEXT_ONLY`, `TTS_ENABLED`, `PERSONA_SELECTION_REQUIRED`, `PERSONA_TAG_HEADER`, `EMBEDDINGS_USE_OPENAI`.
@@ -107,13 +117,13 @@ Key environment variables live in `config/.env`. Do **not** ship real credential
 
 Production units mount `/run/secrets/crownland/{openai_api_key,elevenlabs_api_key}` and expose them through the `_FILE` variables above so no raw keys reside on disk or in the tracked `.env`.
 
-**Rollback (LLM)** – Sollte GPT-5 regressieren oder fehlen, setze `OPENAI_MODEL=gpt-4o`, aktualisiere `runbook/model_target.yaml` (`expected_model: gpt-4o`) und wiederhole `scripts/ops/preflight.sh <bot>`. Danach stelle sicher, dass Deployment-Secrets und Monitoring-Dashboards wieder auf den alten Modellnamen verweisen.
+**Modellwechsel (LLM)** – Standard ist `gpt-4o` (ChatCompletions). Wenn GPT-5 Responses getestet werden sollen, setze `OPENAI_MODEL=gpt-5`, passe `runbook/model_target.yaml` (`expected_model`) und Deployment-Secrets an und führe `scripts/ops/preflight.sh <bot>` aus. Gleiches gilt für einen Rückwechsel auf `gpt-4o`. Preflight bricht bei Mismatch zwischen ENV und Runbook ab.
 
-Änderungen am genutzten LLM erfolgen ausschließlich über `OPENAI_MODEL`. Passe bei einem Modellwechsel sowohl diesen Env-Wert als auch `runbook/model_target.yaml` an, damit Preflight und Telemetrie konsistent bleiben (z. B. Rollback auf `gpt-4o`, wenn GPT-5 temporär nicht verfügbar ist).
+Änderungen am genutzten LLM erfolgen ausschließlich über `OPENAI_MODEL`. Passe bei einem Modellwechsel sowohl diesen Env-Wert als auch `runbook/model_target.yaml` an, damit Preflight und Telemetrie konsistent bleiben.
 
 For local development clone `config/.env` to a `.env.local` (or similar), replace secrets with your own (either by filling `OPENAI_API_KEY` / `ELEVENLABS_API_KEY` or by pointing the `_FILE` variables to a safe location), and ensure the file is excluded from version control.
 
-The `scripts/ops/preflight.sh` gate re-applies these SSOT paths from env, verifies hashes, checks `.status == ready`, ensures port 8002 is free, and validates FAISS/index assets before the worker starts; any deviation aborts startup with `[FAIL]`.
+The `scripts/ops/preflight.sh` gate re-applies these SSOT paths from env, verifies hashes, checks `.status == ready`, ensures port 8002 is free, validates FAISS/index assets, and now aborts if `OPENAI_MODEL` differs from `runbook/model_target.yaml`; any deviation aborts startup with `[FAIL]`.
 
 ## Setup & Local Running
 1. **Python environment**
@@ -123,14 +133,14 @@ The `scripts/ops/preflight.sh` gate re-applies these SSOT paths from env, verifi
   pip install -e .[dev]
   # Legacy automation still works: pip install -r requirements-dev.txt
   ```
-   Verify that the upgraded OpenAI SDK is present and recent enough for GPT-5 access:
+   Verify that the upgraded OpenAI SDK is present and recent enough (GPT-5 Responses require `>=2.6.0`; für `gpt-4o` reicht ebenfalls diese Version):
    ```bash
    python - <<'PY'
 from importlib.metadata import version
 print("openai", version("openai"))
 PY
    ```
-   The reported version must be `>=2.6.0`, damit die `responses`-API für GPT-5 verfügbar ist. Falls dein Account (noch) keinen Zugriff auf GPT-5 hat, stelle `OPENAI_MODEL=gpt-4o` ein und passe `runbook/model_target.yaml` entsprechend an, bis der Rollout abgeschlossen ist.
+   The reported version must be `>=2.6.0`, damit die `responses`-API für GPT-5 verfügbar ist. Falls dein Account (noch) keinen Zugriff auf GPT-5 hat, belasse `OPENAI_MODEL=gpt-4o` und `runbook/model_target.yaml` auf diesem Wert.
 2. **Database**
    ```bash
    python server/crownland_site/manage.py migrate
@@ -141,6 +151,7 @@ PY
    python server/crownland_site/manage.py collectstatic
    ```
 4. **Bot assets** – Run `scripts/ops/preflight.sh thevoice` to verify prompts, hashes, voice map, and FAISS indices.
+   - Validate all configured bots at once with `scripts/ops/preflight.sh all`; the script now enforces `.status == ready` plus optional fallbacks/preloads from `system_map.yaml`.
 5. **Start the stack**
    ```bash
    uvicorn apps.gateway.asgi:app --host 127.0.0.1 --port 8002 --reload
@@ -172,8 +183,8 @@ For production units (systemd services, Docker images) install with `pip install
 
 ### How The Voice Assembles Responses
 - **Preflight & asset integrity** – `scripts/ops/preflight.sh thevoice` checks that `bots/thevoice/prompts/hashes.yaml` matches the committed prompt files, that `bots/thevoice/prompts/embedding_index.yaml` can be resolved into archives under `data/embeddings/thevoice/`, and that `data/vectorstore/thevoice/all/{faiss.index,meta.json}` is present before the worker starts. Any mismatch aborts the deployment.
-- **Runtime instruction stack** – `backend/core/llm/prompt_assembly.build_system_message()` loads the core system brief from `bots/thevoice/prompts/thevoice_1.0_systemprompt.md`, merges persona overlays taken from `bots/thevoice/prompts/thevoice_1.0_persona-profile.yaml`, and appends CAB/Behaviour/Ethics guardrails before every LLM call; the system brief itself references the PLIM-controlled files (`thevoice_2.0_system_overlays.yaml`, `thevoice_2.0_response_style.yaml`, `thevoice_2.0_fallback_behavior.yaml`, `thevoice_2.0_anti_austrix_rules.yaml`) that constrain tone, fallbacks, and safety expectations.
-- **Safety gate before retrieval** – Incoming text is normalised via `backend/core/guards/ethics.embedding_guard()` and evaluated against anti-probe detectors sourced from `backend/core/chunking/anti_austrix_parser.py` or the built-in regex in `backend/api/thevoice/ws_dialog.py`. Matches trigger persona-aware refusals assembled in `backend/core/guards/refusals.py`, or—in the Sun persona—an editorial refusal article.
+- **Runtime instruction stack** – `backend/core/llm/prompt_assembly.build_system_message()` now injects the **entire** bot systemprompt (no section filtering) from `bots/thevoice/prompts/thevoice_1.0_systemprompt.md`, merges persona overlays from `bots/thevoice/prompts/thevoice_1.0_persona-profile.yaml`, and appends the full CAB/Behaviour/Ethics texts before every LLM call; the system brief itself references the PLIM-controlled files (`thevoice_2.0_system_overlays.yaml`, `thevoice_2.0_response_style.yaml`, `thevoice_2.0_fallback_behavior.yaml`, `thevoice_2.0_anti_austrix_rules.yaml`) that constrain tone, fallbacks, and safety expectations.
+- **Safety gate before retrieval** – Incoming text is normalised via `backend/core/guards/ethics.embedding_guard()` and evaluated against anti-probe detectors sourced from `backend/core/chunking/anti_austrix_parser.py` or the built-in regex in `backend/api/thevoice/ws_dialog.py`. The parser now loads PLIM-managed Anti-Austrix rules, logs the matched `detection_class`/pattern, and then triggers persona-aware refusals assembled in `backend/core/guards/refusals.py`, or—in the Sun persona—an editorial refusal article. Refusal copy is defined per detection_class/persona in `config/refusals.yaml`, and the chosen intent is written into session telemetry via `log_session.log_bot_response`.
 - **Retrieval routing** – `backend/core/embeddings.select_chunks()` embeds the question, queries the FAISS store in `data/vectorstore/thevoice/all/`, and enforces persona/category priorities from `bots/thevoice/prompts/thevoice_2.0_embedding_plan.yaml` (primary/secondary/optional buckets; safety chunks withheld). If the FAISS store is missing, the module re-chunks the Markdown listed in `embedding_index.yaml` and rebuilds the index deterministically.
 - **Preflight vectorstore hydration** – `scripts/ops/preflight.sh <bot>` calls `backend.core.embeddings.ensure_store()` so Polaris and The Voice always start with a consistent FAISS index, even if only raw Markdown embeddings are present.
 - **Prompt construction & LLM call** – `backend/core/llm/response.generate_response()` decides whether to use RAG (`should_use_rag`), stitches the retrieved context into the user message, and calls OpenAI Chat Completions with the system prompt described above. Output is sanitised via `backend/core/guards/ethics.guard_output()` and optionally trimmed by `backend/core/llm/concise.trim_text()` when voice conciseness flags are active.
@@ -195,6 +206,8 @@ For production units (systemd services, Docker images) install with `pip install
 
 ## Observability & Telemetry
 - **Session logs** – JSONL files in `data/sessions/<bot>/YYYY-MM-DD/` capture every prompt/response/event. `scripts/ops/log_session.py` also supports discovery helpers for tooling.
+- **Benchmark snapshots** – `python3 scripts/ops/benchmark_sessions.py --bot thevoice --root var/sessions --since 2025-11-01` aggregates `latency_breakdown` + ASR cost for recent runs. Stand 2025-11: gpt-4o first token p50/p95 ≈ 1.2 s/1.3 s, total p50/p95 ≈ 7.5 s/9.1 s (TTS-heavy); gpt-5 first token p50/p95 ≈ 12.4 s/25.6 s, total p50/p95 ≈ 19.5 s/34.8 s. ASR liegt bei Ø $0.0015 pro Turn. Passe `LATENCY_*` und Prometheus-Alerts je Modell an, damit Benchmarks nicht permanent rot laufen.
+- **Input guard telemetry** – Every entry point (WS dialog/Polaris, REST `/answer`, legacy stream) now emits an `input_guard` event with raw/clean lengths, previews, clipping info, and probe detection details (`probe_detection_class`, pattern, rule version) straight from `embedding_guard()`. Anti-probe hits trigger a paired `anti_probe` event before refusals are sent.
 - **Diagnostics** – `GET /api/thevoice/diag/rag` surfaces retrieval decisions, `/api/thevoice/sun/preview` renders Sun articles without WebSocket context.
 - **Server logs** – Standard logging outputs to stdout; TTS, ASR, and refusal events log to dedicated channels (`crownland.tts`, `crownland.asr`, etc.).
 - **Prometheus** – `/metrics` is guarded by a bearer token. Set `PROMETHEUS_METRICS_TOKEN`, point your Prometheus scrape job to the endpoint using a bearer token or token file, and review the deployment notes in `docs/operations/prometheus.md`. For local testing, toggle `PROMETHEUS_METRICS_ALLOW_UNAUTH=true`.
@@ -221,9 +234,24 @@ For production units (systemd services, Docker images) install with `pip install
   - Embedding state: `curl http://127.0.0.1:8002/api/thevoice/state` → `{"embeddings":{"bound":true,...}}` (Polaris surfaces status via service logs).
 - **Common fixes**:
   - Hash mismatch → recompute the relevant `bots/<bot>/..._hashes.yaml` with fresh SHA256 values for system prompt, persona profile, voice map, embedding index.
-  - Missing FAISS files → run `scripts/ops/preflight.sh <bot>` (auto-build) or rebuild via `python3 scripts/ops/build_faiss_thevoice.py` for The Voice.
+  - Missing FAISS files → run `scripts/ops/preflight.sh <bot>` (auto-build) or rebuild via `python3 scripts/ops/build_faiss.py --bot <slug> --include-anti-austrix`.
   - Port stuck → preflight kills stale PIDs automatically (`lsof -ti TCP:8002`), but verify only Gunicorn processes remain.
-  - Separate ports → if you run multiple `crownland@<bot>.service` instances, set `PORT_<BOT>` in `config/.env` (e.g. `PORT_POLARIS=8003`) and create a systemd drop-in `sudo tee /etc/systemd/system/crownland@polaris.service.d/override.conf <<'EOF'\n[Service]\nEnvironment=PORT=8003\nEOF` followed by `sudo systemctl daemon-reload`.
+  - Separate ports → if you run multiple `crownland@<bot>.service` instances, set `PORT_<BOT>` in `config/.env` (e.g. `PORT_POLARIS=8003`) and create a systemd drop-in for the instance with an explicit bind so it cannot fall back to the default `PORT`:
+    ```bash
+    sudo tee /etc/systemd/system/crownland@polaris.service.d/override.conf <<'EOF'
+    [Service]
+    Environment=PORT=8003
+    ExecStart=
+    ExecStart=/home/ubuntu/CrownlandAI_new/venv/bin/gunicorn -k uvicorn.workers.UvicornWorker -w 1 --timeout 120 -b ${BIND}:8003 root_asgi:app
+    Restart=always
+    RestartSec=2
+    KillMode=process
+    StandardOutput=journal
+    StandardError=journal
+    EOF
+    sudo systemctl daemon-reload
+    sudo systemctl restart crownland@polaris.service
+    ```
 
 ## Testing & Tools
 - **CI pipeline** – GitHub Actions (`.github/workflows/ci.yml`) runs bytecode compilation plus `pytest tests/auto`, exporting results to `var/ci/pytest.xml`. Locally mirror the run with `python -m pip install -r requirements-dev.txt` followed by `pytest tests/auto --junitxml=var/ci/pytest.xml`.

@@ -28,12 +28,13 @@
     processing: 'Processing…',
     listening: 'Listening…',
     playing: 'Playing…',
+    research: 'Researching…',
     error: 'Error'
   };
 
   let overlay; let startScreen; let sessionScreen;
   let startButton; let closeButton; let sessionCloseButton;
-  let statusBadge; let transcriptList; let progressEl;
+  let statusBadge; let transcriptList; let progressEl; let researchStatusEl;
   let typedForm; let typedInput; let recordButton;
 
   let ws = null;
@@ -54,6 +55,7 @@
   let lastSent = { norm: '', at: 0 };
   let streamTextBuffer = '';
   let streamEnded = false;
+  let researchActive = false;
 
   document.addEventListener('DOMContentLoaded', init);
 
@@ -69,6 +71,7 @@
     statusBadge = document.getElementById('polaris-status');
     transcriptList = document.getElementById('polaris-transcript');
     progressEl = document.getElementById('polaris-progress');
+    researchStatusEl = document.getElementById('polaris-research-status');
     typedForm = document.getElementById('polaris-typed-form');
     typedInput = document.getElementById('polaris-typed-input');
     recordButton = document.getElementById('polaris-record');
@@ -125,6 +128,8 @@
   function resetUi(){
     if (transcriptList) transcriptList.innerHTML = '';
     if (typedInput) typedInput.value = '';
+    researchActive = false;
+    hideResearchStatus();
     enableInputs(false);
     setLoading(false);
     setStatus('offline');
@@ -152,6 +157,8 @@
     };
     ws.onclose = () => {
       sid = null;
+      researchActive = false;
+      hideResearchStatus();
       setStatus('offline');
       enableInputs(false);
     };
@@ -175,6 +182,8 @@
       switch (msg.type){
         case 'ready':
           sid = msg.sid;
+          researchActive = false;
+          hideResearchStatus();
           setStatus('ready');
           enableInputs(true);
           appendSystemMessage('Polaris is ready.');
@@ -187,6 +196,10 @@
         case 'text_stream_start':
           streamTextBuffer = '';
           setLoading(true);
+          if (researchActive) {
+            researchActive = false;
+            hideResearchStatus();
+          }
           break;
         case 'text_stream_delta':
           if (msg.delta) streamTextBuffer += msg.delta;
@@ -202,6 +215,9 @@
           break;
         case 'audio_stream_end':
           finalizeStreamPlayback();
+          break;
+        case 'web_research':
+          handleWebResearch(msg);
           break;
         case 'bot_response':
           handleBotPayload(msg);
@@ -251,6 +267,44 @@
       appendTranscript('bot', payload.text);
       setStatus('ready');
     }
+  }
+
+  function handleWebResearch(msg){
+    const state = String(msg.state || '').toLowerCase();
+    const label = typeof msg.label === 'string' ? msg.label.trim() : '';
+    const message = typeof msg.message === 'string' ? msg.message.trim() : '';
+    const banner = label || message;
+    if (state === 'pending'){
+      researchActive = true;
+      showResearchStatus(banner || 'Researching…');
+      setStatus('research', banner || message || 'Researching…');
+      return;
+    }
+    if (state === 'ready'){
+      researchActive = false;
+      hideResearchStatus();
+      if (banner) setStatus('ready', banner);
+      return;
+    }
+    if (state === 'complete'){
+      researchActive = false;
+      hideResearchStatus();
+      if (banner){
+        setStatus('ready', banner);
+      } else if (!recording && !streamActive){
+        setStatus('processing');
+      }
+      return;
+    }
+    if (state === 'error'){
+      researchActive = false;
+      showResearchStatus('Research konnte nicht abgeschlossen werden.');
+      if (!streamActive) setStatus('processing');
+      setTimeout(() => { if (!researchActive) hideResearchStatus(); }, 2000);
+      return;
+    }
+    researchActive = false;
+    hideResearchStatus();
   }
 
   function handleTypedSubmit(evt){
@@ -428,21 +482,36 @@
     }
   }
 
+  function showResearchStatus(message){
+    if (!researchStatusEl) return;
+    const text = (typeof message === 'string' && message.trim()) ? message.trim() : 'Researching…';
+    researchStatusEl.textContent = text;
+    researchStatusEl.classList.remove('hidden');
+  }
+
+  function hideResearchStatus(){
+    if (!researchStatusEl) return;
+    researchStatusEl.textContent = '';
+    researchStatusEl.classList.add('hidden');
+  }
+
   function setLoading(isLoading){
     if (!progressEl) return;
     progressEl.classList.toggle('hidden', !isLoading);
     if (isLoading){
-      if (!recording) setStatus('processing');
+      if (!recording) {
+        setStatus(researchActive ? 'research' : 'processing');
+      }
     } else if (!recording){
-      setStatus('ready');
+      setStatus(researchActive ? 'research' : 'ready');
     }
   }
 
-  function setStatus(state){
+  function setStatus(state, labelOverride){
     if (!statusBadge) return;
-    const label = STATUS_LABELS[state] || state;
+    const label = labelOverride || STATUS_LABELS[state] || state;
     statusBadge.textContent = label;
-    statusBadge.classList.remove('ready', 'listening', 'processing', 'playing', 'error');
+    statusBadge.classList.remove('ready', 'listening', 'processing', 'playing', 'error', 'research');
     switch (state){
       case 'ready':
         statusBadge.classList.add('ready');
@@ -452,6 +521,9 @@
         break;
       case 'processing':
         statusBadge.classList.add('processing');
+        break;
+      case 'research':
+        statusBadge.classList.add('research');
         break;
       case 'playing':
         statusBadge.classList.add('playing');

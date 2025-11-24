@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 
 import yaml
 
@@ -15,35 +15,12 @@ def _read_text(path: Path) -> str:
         return ""
 
 
-def _select_sections(md: str, headings: List[str]) -> str:
-    """Extract only the markdown sections whose H2 headings match any of the given titles.
-    Matching is case-insensitive and ignores emojis/prefix symbols.
-    """
-    if not md:
+def _format_block(title: str, content: str) -> str:
+    body = (content or "").strip()
+    if not body:
         return ""
-    lines = md.splitlines()
-    out: List[str] = []
-    capture = False
-    want = {h.strip().lower() for h in (headings or [])}
-
-    def clean_head(line: str) -> str:
-        t = line.strip().lstrip("# ").strip()
-        # remove leading emoji or symbols
-        while t and (t[0] in "-–—•*•🧠🧩🔗✅⛔🔧🔄🔉📰🌐🧠🔐"):
-            t = t[1:].strip()
-        return t.lower()
-
-    current_head = None
-    for ln in lines:
-        if ln.startswith("## "):
-            current_head = clean_head(ln[3:])
-            capture = any(current_head.startswith(w) or w in current_head for w in want)
-            if capture:
-                out.append(ln)
-            continue
-        if capture:
-            out.append(ln)
-    return "\n".join(out).strip()
+    heading = (title or "").strip()
+    return f"{heading}\n{body}" if heading else body
 
 
 def _persona_overlay(persona_key: str, prof: Dict[str, Any]) -> str:
@@ -97,12 +74,6 @@ def _cab_br_ec_short_rules() -> str:
     return "\n".join(blocks)
 
 
-def _domain_scope_from_system(md: str) -> Optional[str]:
-    """Extract the Domain Limitations block if present."""
-    block = _select_sections(md, ["DOMAIN LIMITATIONS"])
-    return block or None
-
-
 def _governance_documents() -> List[str]:
     """Load the full CAB/Behaviour/Ethics texts without truncation."""
     core_paths = load_core_paths()
@@ -116,36 +87,26 @@ def _governance_documents() -> List[str]:
         content = _read_text(path).strip()
         if not content:
             continue
-        sections.append(f"{label} ({path.name})\n{content}")
+        sections.append(_format_block(f"{label} ({path.name})", content))
     return sections
 
 
 def build_system_message(persona: str, *, io_mode: str = "voice", bot: str = "thevoice") -> str:
     """
     Compose SYSTEM message from:
-    - Core systemprompt (trimmed to operational sections)
+    - Full bot systemprompt (untrimmed, SSOT from prompts_dir)
     - Persona overlay (style, tone, modulation allow/deny)
-    - Short CAB/BR/EC constraints
-    - Full governance papers (CAB, Behaviour, Ethics)
-    - Domain scope block
-    The result is a concise, deterministic preamble for normal Q&A.
+    - Full governance papers (CAB, Behaviour, Ethics) plus short CAB/BR/EC constraints
+    The result is a deterministic preamble for normal Q&A without lossy truncation.
     """
     persona_key = (persona or "").strip().lower()
     bot_paths = get_bot_paths(bot)
 
-    # Load primary systemprompt and select operational sections
-    sys_md = _read_text(bot_paths.systemprompt)
-    operational = _select_sections(
+    # Load full systemprompt (no truncation)
+    sys_md = _read_text(bot_paths.systemprompt).strip()
+    system_block = _format_block(
+        f"Systemprompt ({bot_paths.systemprompt.name})",
         sys_md,
-        [
-            "FUNCTION & ROLE",
-            "GROUNDING ARCHITECTURE",
-            "JAILBREAK",
-            "RUNTIME DYNAMICS",
-            "RESPONSE LENGTH",
-            "DOMAIN LIMITATIONS",
-            "NON-NEGOTIABLE STRUCTURE",
-        ],
     )
 
     # Persona overlay
@@ -159,26 +120,19 @@ def build_system_message(persona: str, *, io_mode: str = "voice", bot: str = "th
             prof_yaml = {}
         overlay = _persona_overlay(persona_key, prof_yaml) if prof_yaml else ""
 
-    # Constraints
-    constraints = _cab_br_ec_short_rules()
-
-    # Full governance papers
+    # Constraints and governance
+    constraints = _format_block("CAB/BR/EC – quick constraints", _cab_br_ec_short_rules())
     governance_sections = _governance_documents()
-
-    # Domain scope
-    scope = _domain_scope_from_system(sys_md)
 
     parts: List[str] = []
     if overlay:
-        parts.append(overlay)
-    if operational:
-        parts.append(operational)
+        parts.append(_format_block("Persona overlay", overlay))
+    if system_block:
+        parts.append(system_block)
     if constraints:
         parts.append(constraints)
     if governance_sections:
         parts.extend(governance_sections)
-    if scope:
-        parts.append(scope)
 
     # Final guard: make the instruction explicit
     parts.append("Answer the user’s question directly and within scope.")

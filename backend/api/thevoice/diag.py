@@ -15,7 +15,8 @@ def diag_rag(
     top_k: int = Query(6, ge=1, le=20),
 ):
     try:
-        q = embedding_guard(question)
+        guard_result = embedding_guard(question, bot="thevoice")
+        q = guard_result.text or (question or "").strip()
         info = embeddings.debug_retrieve(q, persona, top_k=top_k)
         return info
     except Exception as e:

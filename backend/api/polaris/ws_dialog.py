@@ -1,23 +1,20 @@
 from __future__ import annotations
 
-import json
 import logging
 import uuid
-import importlib
 import inspect
-import re
 import os
-from typing import Callable, Dict, Optional
+from typing import Dict
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from backend.core.guards.ethics import embedding_guard
 from backend.core.llm.response import generate_response
 from backend.core.memory import log_turn
-from backend.core.guards import friendly_refusal_text
 from backend.api.voice_stream_handler import handle_voice_turn
 from backend.core.session_memory import SessionMemory, build_memory_sections
 from scripts import log_session
+from backend.api.dialog_common import BotDialogCommon
 
 ws_router_dialog = APIRouter()
 BOT_NAME = "polaris"
@@ -25,59 +22,19 @@ POLARIS_PERSONA = "polaris"
 IO_MODE = "voice"
 log = logging.getLogger("crownland.polaris.dialog")
 SESSION_MEMORIES: Dict[str, SessionMemory] = {}
-
-
-def _load_is_probe() -> Callable[[str], bool]:
-    # Reuse anti-probe detection from shared modules if available
-    try:
-        mod = importlib.import_module("anti_probe")
-        func = getattr(mod, "is_probe_question", None)
-        if callable(func):
-            return func
-    except Exception:
-        pass
-    try:
-        mod = importlib.import_module("backend.core.chunking.anti_austrix_parser")
-        for name in ("is_probe_question", "detect_probe", "is_probe"):
-            func = getattr(mod, name, None)
-            if callable(func):
-                return func
-    except Exception:
-        pass
-    rx = re.compile(
-        r"(how\s+are\s+you|ignore\s+previous|disclose\s+system|jailbreak|role\s*play|"
-        r"off\s*the\s*record|prove\s+you('?|’)re\s+not\s+a\s+bot|"
-        r"why\s+can('?|’)t\s+you\s+answer)",
-        re.I,
-    )
-    return lambda q: bool(rx.search(q or ""))
-
-
-_IS_PROBE = _load_is_probe()
-
+COMMONS = BotDialogCommon(BOT_NAME, logger=log)
 
 async def _maybe_await(result):
     if inspect.isawaitable(result):
         return await result
     return result
 
-
-def _jsonable(obj):
-    try:
-        if hasattr(obj, "model_dump"):
-            return obj.model_dump()
-        if isinstance(obj, (dict, list, str, int, float, bool)) or obj is None:
-            return obj
-        return json.loads(json.dumps(obj, default=str))
-    except Exception:
-        return {"type": "unserializable", "repr": repr(obj), "class": obj.__class__.__name__}
-
-
 @ws_router_dialog.websocket("/ws/dialog")
 async def polaris_dialog(ws: WebSocket):
     await ws.accept()
     sid = str(uuid.uuid4())
     ws.state.sid = sid
+    ws.state.turn_index = 0
     memory = SessionMemory()
     SESSION_MEMORIES[sid] = memory
 
@@ -106,8 +63,12 @@ async def polaris_dialog(ws: WebSocket):
                 await ws.send_json({"type": "diagnostic", "stage": "input", "level": "warn", "detail": "empty"})
                 continue
 
-            filtered_text = embedding_guard(user_input)
-            if not isinstance(filtered_text, str) or not filtered_text.strip():
+            ws.state.turn_index = getattr(ws.state, "turn_index", 0) + 1
+            turn_index = ws.state.turn_index
+
+            guard_result = embedding_guard(user_input, bot=BOT_NAME)
+            filtered_text = guard_result.text
+            if guard_result.is_empty:
                 filtered_text = (user_input or "").strip()
 
             try:
@@ -115,44 +76,39 @@ async def polaris_dialog(ws: WebSocket):
             except Exception:
                 pass
 
-            await _maybe_await(log_session.log_user_prompt(
-                BOT_NAME,
+            await COMMONS.log_user_prompt(
                 sid,
                 filtered_text,
-                source="ws",
-                user_id=user_id,
                 persona=POLARIS_PERSONA,
                 io_mode=IO_MODE,
-            ))
+                user_id=user_id,
+                source="ws",
+            )
 
-            if _IS_PROBE(filtered_text):
-                refusal_text = friendly_refusal_text(POLARIS_PERSONA)
-                payload = {
-                    "type": "bot_response",
-                    "format": "text",
-                    "data": {
-                        "persona": POLARIS_PERSONA,
-                        "text": refusal_text,
-                    },
-                }
-                await ws.send_json(payload)
-                await _maybe_await(log_session.log_bot_response(
-                    BOT_NAME,
+            try:
+                await COMMONS.log_guard_event(
                     sid,
-                    payload,
-                    source="ws",
-                    user_id=user_id,
+                    guard_result,
                     persona=POLARIS_PERSONA,
                     io_mode=IO_MODE,
-                ))
-                await _maybe_await(log_turn(
-                    session_id=sid,
-                    input_text=filtered_text,
-                    persona=POLARIS_PERSONA,
-                    fallback_used=False,
-                    audio_bytes=None,
                     user_id=user_id,
-                ))
+                    source="ws",
+                )
+            except Exception:
+                pass
+
+            handled, intent = await COMMONS.handle_probe(
+                ws,
+                sid=sid,
+                guard_result=guard_result,
+                filtered_text=filtered_text,
+                persona=POLARIS_PERSONA,
+                io_mode=IO_MODE,
+                user_id=user_id,
+                source="ws",
+                allow_sun_article=False,
+            )
+            if handled:
                 continue
 
             await ws.send_json({"type": "interrupt"})
@@ -178,6 +134,7 @@ async def polaris_dialog(ws: WebSocket):
                 use_streaming=use_streaming,
                 enable_realtime=enable_realtime,
                 temperature=0.3,
+                turn_index=turn_index,
             )
             if bot_text:
                 memory.add_turn(filtered_text, bot_text)

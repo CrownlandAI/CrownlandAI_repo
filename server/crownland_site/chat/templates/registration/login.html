@@ -20,6 +20,12 @@
       <input type="hidden" name="next" value="{{ next }}">
       <button class="btn btn-primary auth-submit" type="submit">{% trans 'Sign in' %}</button>
     </form>
+    <div class="auth-discovery">
+      <p>{% trans "New to CrownlandAI? Preview what we build before logging in." %}</p>
+      <a class="btn btn-tertiary" href="{% url 'crownland_overview' %}">
+        {% trans "Discover CrownlandAI" %}
+      </a>
+    </div>
   </div>
 </section>
 {% endblock %}

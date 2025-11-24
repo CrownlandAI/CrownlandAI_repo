@@ -1,0 +1,15 @@
+personas:
+  default:
+    display_name: "Template Bot"
+    description: "Reference persona used to scaffold new bots."
+    style: "Concise, direct, friendly."
+    language: "en"
+    locale: "en-US"
+    allow_web_search: false
+    research_notice: "Let me check the latest info and get back to you."
+    research_status_label: "Researching"
+    voice_id: "voice-id-placeholder"
+    tts_provider: "elevenlabs"
+    safety_notes:
+      - "Do not guess when unsure; request clarification."
+      - "Follow CAB/behaviour/ethics documents."

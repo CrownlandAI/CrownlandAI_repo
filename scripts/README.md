@@ -5,7 +5,7 @@ helpers stay discoverable:
 
 - `scripts/ops/` – production-facing tasks. Includes the systemd preflight
   gate (`preflight.sh`), telemetry logger (`log_session.py`), FAISS/embedding
-  builders (`build_faiss_*.py`), ElevenLabs asset generators, and the AZM
+  builder (`build_faiss.py`), ElevenLabs asset generators, and the AZM
   watchdog utilities. These scripts assume access to real credentials and
   production paths.
 - `scripts/dev/` – local inspection helpers. Useful for debugging FastAPI

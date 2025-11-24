@@ -24,6 +24,7 @@
 | Interrupt | Press mic while audio plays | Playback stops, `interrupt` event sent, server responds with `{ "type": "interrupt" }`. |
 | Text fallback | Toggle text mode via footer button | `Text Chat` → `Voice Input` label swap, consent banner re-appears when re-enabling voice. |
 | Privacy messaging | Verify banner + consent copy | `privacy-banner` visible, consent copy mentions OpenAI Whisper. |
+| Web research indicator | Ask current-events question with `ENABLE_OPENAI_WEB_SEARCH=1` (Voice + Polaris overlays) | WebSocket emits `web_research` frames; “Researching…” banner/status badge appears and clears after `state=complete/error`. |
 
 ## ASR & Whisper Validation
 - Upload <5 s and >60 s recordings (WebM/Opus) → check Whisper chunk logging (`[ASR] prepared X Whisper chunk(s)`).
@@ -35,8 +36,10 @@
 - Run burst test: `python tests/manual/ws_smoke.py --turns 5 --persona altman` (ensures repeated WS sessions remain stable).
 - Long-form test: speak für ~90 s; confirm text stream events gefolgt von Audio (`audio_stream_start` → `audio_stream_end`); bei Text-Only-Override dürfen keine Audio-Frames kommen.
 - Simuliere schlechte Netzbedingungen (DevTools: 300 ms Latenz, 2 % Packet-Loss) → Playback trotzdem komplett, Statusbanner aktualisiert, kein Client-Crash.
-- Prüfe `latency_breakdown` im Session-Log: `stages.guard + stages.rag + stages.llm + stages.tts` < 1800 ms, `first_text_delta_ms` < 400 ms. Abweichungen dokumentieren.
-- Tracke `crownland_rag_latency_seconds` und `crownland_tts_fallback_total` via Prometheus nach dem Testlauf (neue Alerts in Prometheus-Regeln berücksichtigen).
+- Prüfe `latency_breakdown` im Session-Log: `first_text_delta_ms` ≤ 1500 ms (gpt-4o Voice) und `total_latency_ms` ≤ 9000 ms (inkl. TTS). `latency_status` muss `ok` bleiben, `latency_breaches` leer; passe `LATENCY_FIRST_TOKEN_TARGET_MS` / `LATENCY_TOTAL_TARGET_MS` an, wenn du GPT-5 benchst (z. B. 26 000 ms / 35 000 ms).
+- Führe A/B-Benchmarks für den GPT-4o-Rollback durch: einmal mit `OPENAI_MODEL=gpt-4o` und einmal mit `OPENAI_MODEL=gpt-5` jeweils `python tests/manual/ws_batch_questions.py --turns 10 --persona altman --sleep 0` laufen lassen. Danach `python3 scripts/ops/benchmark_sessions.py --bot thevoice --root var/sessions --since <start>` ausführen; Ergebnisse + Prometheus-Screenshots im QA-Protokoll ablegen.
+- Aktueller Snapshot (Sessions ≥2025-11-01): gpt-4o first_token p50/p95 ≈ 1.2 s/1.3 s, total p50/p95 ≈ 7.5 s/9.1 s; gpt-5 first_token p50/p95 ≈ 12.4 s/25.6 s, total p50/p95 ≈ 19.5 s/34.8 s. ASR Ø $0.0015/Turn (p50/p95 1.5 s/5.4 s). Nutze die Werte für die Alert-Schwellen.
+- Tracke `crownland_rag_latency_seconds` und `crownland_tts_fallback_total` via Prometheus nach dem Testlauf (neue Alerts in Prometheus-Regeln berücksichtigen); P95 für ASR sollte unter 1.2 s liegen, bei RAG unter 0.6 s.
 
 ## Logging & Privacy Checks
 - Verify consent decisions recorded: `log_session.log_event(... "type": "consent", ...)` (add instrumentation if absent).

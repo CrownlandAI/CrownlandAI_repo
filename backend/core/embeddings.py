@@ -302,12 +302,267 @@ def _infer_category_from_filename(path: Path) -> str:
     return clean.lower() or "general"
 
 
+def _normalize_persona(value: Any) -> str:
+    """Normalize persona identifiers; fall back to 'all' for unknown/empty entries."""
+    try:
+        text = str(value or "").strip()
+    except Exception:
+        text = ""
+    low = text.lower()
+    if not low or low in {"unknown", "null", "none"}:
+        return "all"
+    return low
+
+
+def _resolve_source_path(raw: str, embeddings_dir: Path, index_dir: Path) -> Path:
+    """
+    Resolve a source path, preferring the embeddings directory and falling back
+    to paths relative to the embedding index file.
+    """
+    path = Path(raw)
+    if not path.is_absolute():
+        candidate = embeddings_dir / raw
+        if candidate.exists():
+            return candidate
+        path = (index_dir / raw).resolve()
+    return path
+
+
+def _relative_source(path: Path) -> str:
+    try:
+        return str(path.relative_to(ROOT))
+    except Exception:
+        return str(path)
+
+
+def _read_text_file(path: Path) -> str:
+    """Best-effort text reader with latin-1 fallback."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        try:
+            return path.read_text(encoding="latin-1")
+        except Exception:
+            return ""
+    except Exception:
+        return ""
+
+
+def _load_index_entries(index_path: Path) -> List[Dict[str, Any]]:
+    """Load embedding index entries from the SSOT file."""
+    try:
+        import yaml
+
+        data = yaml.safe_load(index_path.read_text(encoding="utf-8")) or {}
+    except Exception as exc:
+        log.warning("[embeddings] failed to read embedding index %s: %s", index_path, exc)
+        return []
+    if not isinstance(data, dict):
+        return []
+    for key in ("embeddings", "embedding_index", "stores"):
+        entries = data.get(key)
+        if isinstance(entries, list):
+            return [entry for entry in entries if isinstance(entry, dict)]
+    return []
+
+
+def _iter_index_sources(
+    bot: str,
+    index_path: Path,
+    source_dir: Path,
+    categories: Optional[Iterable[str]] = None,
+    exclude_categories: Optional[Iterable[str]] = None,
+) -> List[tuple[Path, Dict[str, Any], str]]:
+    allowed = {c.strip().lower() for c in (categories or []) if c}
+    excluded = {c.strip().lower() for c in (exclude_categories or []) if c}
+    sources: list[tuple[Path, Dict[str, Any], str]] = []
+
+    entries = _load_index_entries(index_path)
+    if not entries:
+        return sources
+
+    index_dir = index_path.parent
+    for entry in entries:
+        category = str(entry.get("category") or "").strip().lower() or _infer_category_from_filename(
+            Path(entry.get("file") or entry.get("path") or "")
+        )
+        if allowed and category not in allowed:
+            continue
+        if excluded and category in excluded:
+            continue
+
+        if entry.get("file"):
+            path = _resolve_source_path(str(entry["file"]), source_dir, index_dir)
+            sources.append((path, entry, category))
+            continue
+
+        raw_path = entry.get("path")
+        if not raw_path:
+            continue
+        base = _resolve_source_path(str(raw_path), source_dir, index_dir)
+        if not base.exists() or not base.is_dir():
+            continue
+        for ext in (".md", ".markdown", ".txt"):
+            for file_path in sorted(base.rglob(f"*{ext}")):
+                if file_path.is_file():
+                    sources.append((file_path, entry, category))
+
+    return sources
+
+
+def _parse_anti_austrix_scenarios(text: str, base_meta: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Parse anti-Austrix scenario files into discrete text blocks with metadata.
+    """
+    scenarios: List[Dict[str, Any]] = []
+    buffer: List[str] = []
+    meta: Dict[str, Any] = {}
+
+    def _flush() -> None:
+        content = "\n".join(buffer).strip()
+        if content:
+            merged = dict(base_meta)
+            merged.update({k: v for k, v in meta.items() if v not in (None, "")})
+            scenarios.append({"text": content, "metadata": merged})
+        buffer.clear()
+
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.lower().startswith("intent_class:"):
+            _flush()
+            meta = {"intent_class": stripped.split(":", 1)[1].strip()}
+            continue
+        if ":" in stripped and not buffer:
+            key, val = stripped.split(":", 1)
+            meta[key.strip()] = val.strip()
+            continue
+        buffer.append(line.rstrip())
+    _flush()
+    return scenarios
+
+
+def build_store_from_index(
+    bot: str,
+    index_path: Path,
+    source_dir: Path,
+    store_dir: Path,
+    *,
+    categories: Optional[Iterable[str]] = None,
+    exclude_categories: Optional[Iterable[str]] = None,
+) -> tuple[bool, int]:
+    """
+    Build a FAISS store from the SSOT embedding index.
+    Returns (success, item_count).
+    """
+    if not index_path.exists():
+        return False, 0
+
+    bot_key = (bot or "thevoice").strip().casefold()
+    sources = _iter_index_sources(bot_key, index_path, source_dir, categories, exclude_categories)
+    if not sources:
+        return False, 0
+
+    items: List[Dict[str, Any]] = []
+    for path, entry, category in sources:
+        if not path.exists() or not path.is_file():
+            log.warning("[embeddings] skipping missing source %s for bot=%s", path, bot_key)
+            continue
+        text = _read_text_file(path)
+        if not text.strip():
+            continue
+
+        base_meta = {
+            "bot": bot_key,
+            "persona": _normalize_persona(entry.get("persona")),
+            "category": category,
+            "format": entry.get("format"),
+            "status": entry.get("status"),
+            "date_valid": entry.get("date_valid"),
+            "file": path.name,
+            "source": _relative_source(path),
+        }
+        if entry.get("id"):
+            base_meta["id"] = entry.get("id")
+        if entry.get("intent_class"):
+            base_meta["intent_class"] = entry.get("intent_class")
+
+        if category == "anti-austrix":
+            scenarios = _parse_anti_austrix_scenarios(text, base_meta)
+            for idx, scenario in enumerate(scenarios):
+                meta = dict(scenario["metadata"])
+                meta["chunk_index"] = idx
+                items.append({"text": scenario["text"], "metadata": meta})
+            continue
+
+        for idx, chunk in enumerate(chunk_markdown(text)):
+            norm = chunk.strip()
+            if not norm:
+                continue
+            meta = dict(base_meta)
+            meta["chunk_index"] = idx
+            items.append({"text": norm, "metadata": meta})
+
+    if not items:
+        return False, 0
+
+    vectors = []
+    for item in items:
+        vec = embed_query(item["text"], bot=bot_key)
+        vectors.append(
+            {
+                "text": item["text"],
+                "embedding": vec.astype(np.float32).tolist(),
+                "metadata": item["metadata"],
+            }
+        )
+
+    try:
+        store_dir.mkdir(parents=True, exist_ok=True)
+        store = FaissStore(store_dir)
+        store.add(vectors)
+        store.save()
+    except Exception as exc:
+        log.error("[embeddings] unable to persist FAISS store for bot=%s at %s: %s", bot_key, store_dir, exc)
+        return False, 0
+    log.info("[embeddings] built FAISS store for bot=%s at %s with %d items", bot_key, store_dir, len(vectors))
+    return True, len(vectors)
+
+
 def _build_store_from_sources(bot: str, store_dir: Path) -> bool:
     """
-    Fallback: baut einen FAISS-Store aus den Markdown-Quellen unter /bots,
-    falls kein persistenter Index vorhanden ist.
+    Build a FAISS store either from the declared embedding index or, as a
+    fallback, by scanning the embedding source directory. Anti-Austrix
+    documents are excluded here because they are handled in a dedicated store.
     """
-    source_dir = _resolve_embedding_source_dir(bot)
+
+    bot_key = (bot or "thevoice").strip().casefold()
+    try:
+        source_dir = _resolve_embedding_source_dir(bot_key)
+    except Exception:
+        source_dir = None
+    if source_dir is None:
+        try:
+            source_dir = ROOT / "data" / "embeddings" / get_bot_paths(bot_key).name
+        except Exception:
+            source_dir = ROOT / "data" / "embeddings" / bot_key
+
+    # Prefer the SSOT embedding index if present
+    try:
+        built, _ = build_store_from_index(
+            bot_key,
+            get_embedding_index_path(bot_key),
+            source_dir,
+            store_dir,
+            exclude_categories={"anti-austrix"},
+        )
+        if built:
+            return True
+    except Exception:
+        if CROWN_DEBUG:
+            log.exception("[embeddings] index-based build failed for bot=%s", bot)
+
+    # Fallback: baut einen FAISS-Store aus den Markdown-Quellen unter /bots,
+    # falls kein persistenter Index vorhanden ist.
     if not source_dir:
         log.warning("[embeddings] No embedding source directory found for bot=%s", bot)
         return False
@@ -337,6 +592,10 @@ def _build_store_from_sources(bot: str, store_dir: Path) -> bool:
 
         chunks = chunk_markdown(text)
         category = _infer_category_from_filename(doc)
+        category_norm = category.replace("-", " ").replace("_", " ").strip().lower()
+        if category_norm.startswith("anti austrix"):
+            # handled in dedicated builder
+            continue
         for idx, chunk in enumerate(chunks):
             normalized = chunk.strip()
             if not normalized:
@@ -386,6 +645,64 @@ def _ensure_store(bot: str) -> FaissStore:
             raise RuntimeError(f"Failed to load FAISS store after build at: {store_dir}")
     _STORE_CACHE[key] = store
     return store
+
+
+def _clear_store_files(store_dir: Path) -> None:
+    """Remove persisted index/meta files to force a rebuild."""
+    for name in ("faiss.index", "meta.json"):
+        try:
+            target = store_dir / name
+            if target.exists():
+                target.unlink()
+        except Exception:
+            if CROWN_DEBUG:
+                log.debug("[embeddings] unable to clear %s", store_dir / name)
+
+
+def build_anti_austrix_store(bot: str = "thevoice", *, force: bool = False) -> tuple[bool, int]:
+    """Build the dedicated anti-Austrix store for the given bot."""
+    bot_key = (bot or "thevoice").strip().casefold()
+    base_dir = get_embeddings_dir(bot_key)
+    store_dir = base_dir / "anti-austrix"
+    try:
+        source_dir = _resolve_embedding_source_dir(bot_key)
+    except Exception:
+        source_dir = None
+    if source_dir is None:
+        try:
+            source_dir = ROOT / "data" / "embeddings" / get_bot_paths(bot_key).name
+        except Exception:
+            source_dir = ROOT / "data" / "embeddings" / bot_key
+    if force:
+        _clear_store_files(store_dir)
+    try:
+        result = build_store_from_index(
+            bot_key,
+            get_embedding_index_path(bot_key),
+            source_dir,
+            store_dir,
+            categories={"anti-austrix"},
+            exclude_categories=None,
+        )
+    except Exception:
+        if CROWN_DEBUG:
+            log.exception("[embeddings] anti-austrix build failed for bot=%s", bot_key)
+        return False, 0
+    return result
+
+
+def rebuild_store(bot: str = "thevoice", *, include_anti_austrix: bool = False) -> bool:
+    """
+    Force a rebuild of the main FAISS store (and optionally the anti-Austrix store).
+    """
+    bot_key = (bot or "thevoice").strip().casefold()
+    store_dir = _get_store_persona_dir(bot_key, "all")
+    _STORE_CACHE.pop(bot_key, None)
+    _clear_store_files(store_dir)
+    ok = _build_store_from_sources(bot_key, store_dir)
+    if include_anti_austrix:
+        build_anti_austrix_store(bot_key, force=True)
+    return ok
 
 
 def _allowed_categories_from_env() -> Optional[List[str]]:

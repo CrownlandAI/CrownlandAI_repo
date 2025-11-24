@@ -1,4 +1,4 @@
-import os
+from datetime import date, timedelta
 
 from backend.core.llm.web_search import evaluate_web_search
 
@@ -7,12 +7,27 @@ def test_web_search_disabled(monkeypatch):
     monkeypatch.delenv("ENABLE_OPENAI_WEB_SEARCH", raising=False)
     decision = evaluate_web_search(
         "What is happening today in Vancouver?",
-        "Altman",
+        "polaris",
         [],
         rag_attempted=True,
+        bot="polaris",
     )
     assert decision.should_search is False
     assert decision.reasons == []
+
+
+def test_web_search_blocked_without_capability(monkeypatch):
+    monkeypatch.setenv("ENABLE_OPENAI_WEB_SEARCH", "1")
+    decision = evaluate_web_search(
+        "Latest breaking news about the AI safety summit today?",
+        "Altman",
+        [],
+        rag_attempted=True,
+        bot="thevoice",
+    )
+    assert decision.should_search is False
+    assert "capability_missing" in decision.reasons
+    assert decision.metadata.get("reason") == "capability_missing"
 
 
 def test_web_search_triggers_on_current_events(monkeypatch):
@@ -20,9 +35,10 @@ def test_web_search_triggers_on_current_events(monkeypatch):
     monkeypatch.delenv("OPENAI_WEB_SEARCH_LOCATION", raising=False)
     decision = evaluate_web_search(
         "Latest breaking news about the AI safety summit today?",
-        "Altman",
+        "polaris",
         [],
         rag_attempted=False,
+        bot="polaris",
     )
     assert decision.should_search is True
     assert "current_events_language" in decision.reasons
@@ -34,9 +50,10 @@ def test_web_search_triggers_on_rag_empty(monkeypatch):
     monkeypatch.delenv("OPENAI_WEB_SEARCH_LOCATION", raising=False)
     decision = evaluate_web_search(
         "Give me the government briefing for this year",
-        "Altman",
+        "polaris",
         [],
         rag_attempted=True,
+        bot="polaris",
     )
     assert decision.should_search is True
     assert "rag_empty" in decision.reasons
@@ -47,9 +64,10 @@ def test_web_search_includes_location_when_configured(monkeypatch):
     monkeypatch.setenv("OPENAI_WEB_SEARCH_LOCATION", "country=CA,region=BC,city=Vancouver")
     decision = evaluate_web_search(
         "Any recent wildfire alerts this week?",
-        "Altman",
+        "polaris",
         [],
         rag_attempted=True,
+        bot="polaris",
     )
     assert decision.should_search
     location = decision.options.get("user_location", {})
@@ -58,3 +76,40 @@ def test_web_search_includes_location_when_configured(monkeypatch):
     assert approx.get("country") == "CA"
     assert approx.get("region") == "BC"
     assert approx.get("city") == "Vancouver"
+
+
+def test_web_search_triggers_on_stale_vectorstore(monkeypatch):
+    from backend.core import llm
+
+    monkeypatch.setenv("ENABLE_OPENAI_WEB_SEARCH", "1")
+    stale_days = 90
+
+    def _fake_meta(bot: str):
+        return llm.web_search._VectorMetaSummary(
+            latest_date=date.today() - timedelta(days=stale_days),
+            days_since_latest=stale_days,
+        )
+
+    monkeypatch.setattr(llm.web_search, "_vector_meta_summary", _fake_meta)
+    decision = evaluate_web_search(
+        "Any breaking news today about climate change?",
+        "polaris",
+        ["stub chunk"],
+        rag_attempted=True,
+        bot="polaris",
+    )
+    assert decision.should_search is True
+    assert "stale_vectorstore" in decision.reasons
+
+
+def test_web_search_triggers_on_explicit_request(monkeypatch):
+    monkeypatch.setenv("ENABLE_OPENAI_WEB_SEARCH", "1")
+    decision = evaluate_web_search(
+        "Please Google the current situation and give me an update.",
+        "polaris",
+        [],
+        rag_attempted=False,
+        bot="polaris",
+    )
+    assert decision.should_search is True
+    assert "user_requested_search" in decision.reasons

@@ -1,0 +1,9 @@
+overlays:
+  smalltalk:
+    description: "Tone-down overlay for chit-chat"
+    prepend: |
+      Keep answers short and informal. Avoid unsolicited advice.
+  safety_review:
+    description: "Strict safety overlay"
+    prepend: |
+      Double-check all facts and refuse when information is missing or unsafe.

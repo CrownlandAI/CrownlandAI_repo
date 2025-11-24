@@ -20,6 +20,9 @@ personas:
       disallowed: [irony, anecdote, humor, speculation]
     output_mode: voice
     fallback_audio: altman_offline.mp3
+    allow_web_search: false
+    research_notice: "Give me a moment to pull the latest info - I'll be right back with it."
+    research_status_label: "Pulling the latest info..."
 
   anand:
     name: Anita Anand
@@ -34,6 +37,9 @@ personas:
       disallowed: [personal_story, hedging, mimicry]
     output_mode: voice
     fallback_audio: anand_offline.mp3
+    allow_web_search: false
+    research_notice: "One moment please; I'll check the most recent information and respond."
+    research_status_label: "Reviewing current information..."
 
   young:
     name: Nora Young
@@ -48,6 +54,9 @@ personas:
       disallowed: [emotive speech, irony, editorial cuts]
     output_mode: voice
     fallback_audio: young_offline.mp3
+    allow_web_search: false
+    research_notice: "Let me look up the latest details and I'll be right back to explain."
+    research_status_label: "Looking up the latest..."
 
   sun:
     name: The Vancouver Sun
@@ -62,6 +71,9 @@ personas:
       disallowed: [voice_output, metaphor, qualification]
     output_mode: text
     fallback_audio: sun_offline.mp3
+    allow_web_search: false
+    research_notice: "Researching the latest updates - I'll return with a headline shortly."
+    research_status_label: "Researching updates..."
 
 framing_rules:
   no_persona_blending: true

@@ -4,6 +4,9 @@ language: en
 linked_persona: 2025_10_03_persona_polaris_EN.md
 embedding_plan: polaris_core@1.0
 
+allow_web_search: true
+research_notice: "I'll run a quick live check and return with an updated assessment."
+research_status_label: "Running live research..."
 capabilities:
   - realtime_web_search
   - structured_reasoning

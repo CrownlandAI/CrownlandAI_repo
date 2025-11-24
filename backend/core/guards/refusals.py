@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
-from typing import Dict, Any, Iterable
+from typing import Dict, Any, Iterable, Optional
 
 import yaml
 
@@ -23,6 +23,9 @@ _FRIENDLY_FALLBACKS: Dict[str, str] = {
         "I'm in -- suggest a concrete goal and we'll iterate."),
     "young": (
         "Not my lane. Rephrase with a clear objective and I'll help with a crisp plan."),
+    "polaris": (
+        "I won't step outside protocol. Keep the request incident-focused and I will assess it."
+    ),
     "default": (
         "Let's skip that. Aim for something factual and actionable, and I'll help."),
 }
@@ -51,6 +54,7 @@ _PERSONA_KEYS = {
     "vancouver sun": "sun",
     "the vancouver sun": "sun",
     "sun": "sun",
+    "polaris": "polaris",
 }
 
 
@@ -85,26 +89,83 @@ def _load_config(locale: str = "en") -> Dict[str, Any]:
     return {}
 
 
+def _normalise_key(value: Optional[str]) -> str:
+    return (value or "").strip().lower()
+
+
+def _select_persona_text(node: Any, persona_key: str) -> Optional[str]:
+    if isinstance(node, str):
+        text = node.strip()
+        return text or None
+    if not isinstance(node, dict):
+        return None
+
+    if persona_key in node and isinstance(node[persona_key], str) and node[persona_key].strip():
+        return node[persona_key].strip()
+
+    default_text = node.get("default")
+    if isinstance(default_text, str) and default_text.strip():
+        return default_text.strip()
+    return None
+
+
+def _intent_refusal_text(intent: Optional[str], persona_key: str, config: Dict[str, Any]) -> Optional[str]:
+    """Return intent-specific refusal text if configured."""
+    if not intent:
+        return None
+    intents = config.get("intents")
+    if not isinstance(intents, dict):
+        return None
+
+    normalized = _normalise_key(intent)
+    for key, node in intents.items():
+        if not isinstance(key, str):
+            continue
+        if _normalise_key(key) != normalized:
+            continue
+        return _select_persona_text(node, persona_key)
+    return None
+
+
+def _friendly_config_text(persona_key: str, config: Dict[str, Any]) -> Optional[str]:
+    friendly_cfg = config.get("friendly", {})
+    if isinstance(friendly_cfg, dict):
+        if persona_key in friendly_cfg and isinstance(friendly_cfg[persona_key], str):
+            text = friendly_cfg[persona_key].strip()
+            if text:
+                return text
+        default_text = friendly_cfg.get("default")
+        if isinstance(default_text, str) and default_text.strip():
+            return default_text.strip()
+    return None
+
+
 def _friendly_fallback(persona_key: str) -> str:
     return _FRIENDLY_FALLBACKS.get(persona_key) or _FRIENDLY_FALLBACKS["default"]
 
 
-def friendly_refusal_text(persona: str, locale: str = "en") -> str:
+def friendly_refusal_text(
+    persona: str,
+    locale: str = "en",
+    *,
+    intent: Optional[str] = None,
+    response_hint: Optional[str] = None,
+) -> str:
     """Return persona-specific refusal text (EN).
 
-    Falls back to defaults when config is missing or incomplete.
+    Prefer intent-specific sample texts (detection_class/response_hint) and
+    fall back to persona defaults when the config is missing or incomplete.
     """
     persona_key = _persona_key(persona)
-    config = _load_config(locale).get("friendly", {})
-    if isinstance(config, dict):
-        if persona_key in config and isinstance(config[persona_key], str):
-            text = config[persona_key].strip()
-            if text:
-                return text
-        # fall back to default entry within config if present
-        default_text = config.get("default")
-        if isinstance(default_text, str) and default_text.strip():
-            return default_text.strip()
+    config = _load_config(locale)
+
+    text = _intent_refusal_text(intent, persona_key, config)
+    if not text and response_hint:
+        text = _intent_refusal_text(response_hint, persona_key, config)
+    if not text:
+        text = _friendly_config_text(persona_key, config)
+    if text:
+        return text
     return _friendly_fallback(persona_key)
 
 

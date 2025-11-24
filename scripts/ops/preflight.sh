@@ -2,12 +2,36 @@
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
-  echo "Usage: $0 <bot-name>" >&2
+  echo "Usage: $0 <bot-name|all>" >&2
   exit 64
 fi
 
 BOT="$1"
 PROJECT_ROOT="/home/ubuntu/CrownlandAI_new"
+
+# Support bulk validation across all bots defined in system_map.yaml
+if [[ "$BOT" == "all" || "$BOT" == "--all" ]]; then
+  PYTHON_BIN="$PROJECT_ROOT/venv/bin/python"
+  if [[ ! -x "$PYTHON_BIN" ]]; then
+    PYTHON_BIN="$(command -v python3)"
+  fi
+  mapfile -t BOT_LIST < <("$PYTHON_BIN" - <<'PY'
+from backend.core.paths import list_bot_names
+for name in list_bot_names():
+    print(name)
+PY
+)
+  if [[ ${#BOT_LIST[@]} -eq 0 ]]; then
+    echo "[FAIL] No bots discovered in system_map.yaml" >&2
+    exit 65
+  fi
+  for b in "${BOT_LIST[@]}"; do
+    echo "[PRE] Running preflight for bot: $b"
+    "$0" "$b"
+  done
+  exit 0
+fi
+
 export TARGET_BOT="$BOT"
 PYTHON_BIN="$PROJECT_ROOT/venv/bin/python"
 if [[ ! -x "$PYTHON_BIN" ]]; then
@@ -41,6 +65,8 @@ paths = {
     "EMBEDDING_PLAN": bp.embedding_plan,
     "VECTORSTORE_DIR": vec_dir,
     "STATUS_FILE": bp.prompts_dir.parent / ".status",
+    "FALLBACKS_DIR": bp.fallbacks_dir,
+    "PRELOADS_DIR": bp.preloads_dir,
 }
 for key, value in paths.items():
     if value is None:
@@ -62,10 +88,51 @@ except PackageNotFoundError:
     print("[FAIL] openai package not installed; run `pip install -e .[prod]` or `pip install -e .[dev]` to pull in openai>=2.6.0.", file=sys.stderr)
     sys.exit(15)
 if installed < required:
-    print(f"[FAIL] openai package version {installed} detected; upgrade to openai>={required} to unlock GPT-5 support.", file=sys.stderr)
+    print(f"[FAIL] openai package version {installed} detected; upgrade to openai>={required} to ensure Responses/GPT-5 compatibility.", file=sys.stderr)
     sys.exit(15)
 print(f"[preflight] openai package version OK ({installed})")
 PY
+
+"$PYTHON_BIN" - <<'PY'
+import os, sys
+from backend.core.bots.blueprint import BlueprintValidationError, load_bot_blueprint
+
+bot = os.environ["TARGET_BOT"]
+try:
+    bp = load_bot_blueprint(bot, require_ready=True, check_files=True)
+    print(f"[preflight] blueprint validated for {bp.slug}")
+except BlueprintValidationError as exc:
+    print(f"[FAIL] {exc}", file=sys.stderr)
+    sys.exit(11)
+PY
+
+TARGET_MODEL="$("$PYTHON_BIN" - <<'PY'
+import sys, yaml
+from pathlib import Path
+
+path = Path("runbook/model_target.yaml")
+if not path.exists():
+    print("[FAIL] runbook/model_target.yaml missing", file=sys.stderr)
+    sys.exit(17)
+data = yaml.safe_load(path.read_text()) or {}
+expected = str(data.get("expected_model", "")).strip()
+if not expected:
+    print("[FAIL] expected_model missing in runbook/model_target.yaml", file=sys.stderr)
+    sys.exit(17)
+sys.stdout.write(expected)
+PY
+)"
+
+ENV_MODEL="${OPENAI_MODEL:-}"
+if [[ -z "$ENV_MODEL" ]]; then
+  echo "[FAIL] OPENAI_MODEL is not set but runbook expects '$TARGET_MODEL'." >&2
+  exit 17
+fi
+if [[ "$ENV_MODEL" != "$TARGET_MODEL" ]]; then
+  echo "[FAIL] OPENAI_MODEL mismatch: env='$ENV_MODEL' runbook/model_target.yaml='$TARGET_MODEL'" >&2
+  exit 17
+fi
+echo "[preflight] model check OK (OPENAI_MODEL=$ENV_MODEL)"
 
 PIDFILE="/run/crownland/$BOT.pid"
 
@@ -79,15 +146,6 @@ fi
 export PORT
 
 echo "[PRE] Starting preflight for bot: $BOT"
-
-if [[ ! -f "$STATUS_FILE" ]]; then
-  echo "[FAIL] .status file not found – aborting."
-  exit 1
-fi
-if [[ "$(tr -d '\r\n' < "$STATUS_FILE")" != "ready" ]]; then
-  echo "[FAIL] .status is not 'ready' – aborting."
-  exit 1
-fi
 
 PIDS=$(lsof -ti TCP:$PORT || true)
 if [[ -n "$PIDS" ]]; then
@@ -114,11 +172,25 @@ check_file() {
   fi
 }
 
+check_dir_if_set() {
+  local path="$1"
+  local label="$2"
+  if [[ -z "${path:-}" ]]; then
+    return
+  fi
+  if [[ ! -d "$path" ]]; then
+    echo "[FAIL] Required directory missing: $path (${label})"
+    exit 1
+  fi
+}
+
 check_file "$SYSTEM_PROMPT"
 check_file "$PERSONA_PROFILE"
 check_file "$EMBEDDINGS_INDEX"
 check_file "$VOICE_MAP"
 check_file "$HASH_FILE"
+check_dir_if_set "${FALLBACKS_DIR:-}" "fallbacks_dir"
+check_dir_if_set "${PRELOADS_DIR:-}" "preloads_dir"
 
 "$PYTHON_BIN" - <<'PY'
 import os, sys, yaml, hashlib

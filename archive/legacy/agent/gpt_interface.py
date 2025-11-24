@@ -1,4 +1,4 @@
-# CrownlandAI GPT-Interface – GPT-5 (configurable)
+# CrownlandAI GPT-Interface – GPT-4o default (configurable)
 # Location: agent/gpt_interface.py
 # Purpose: Unified, strict wrapper for OpenAI GPT calls with deterministic parsing.
 # Dependencies: openai>=2.6.0, python>=3.11
@@ -53,7 +53,7 @@ class GPTResult:
     python_code: Optional[str] = None
     json_obj: Optional[Dict[str, Any]] = None
     raw: str = ""
-    model: str = "gpt-5"
+    model: str = "gpt-4o"
     finish_reason: Optional[str] = None
     prompt_tokens: Optional[int] = None
     completion_tokens: Optional[int] = None
@@ -163,7 +163,7 @@ def build_messages(task_id: str, botname: str, runbook_text: str, task_context: 
         task_context=(task_context or "").strip(),
         runbook_text=(runbook_text or "—")
     )
-    model = os.getenv("OPENAI_MODEL", "gpt-5")
+    model = os.getenv("OPENAI_MODEL", "gpt-4o")
     messages = [
         {"role": "system", "content": system_msg},
         {"role": "user", "content": user_msg},

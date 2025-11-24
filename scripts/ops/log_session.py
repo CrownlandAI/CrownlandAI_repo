@@ -64,6 +64,14 @@ try:
     _WHISPER_CHUNK_SECONDS = int(os.getenv("WHISPER_CHUNK_SECONDS", "18") or 18)
 except ValueError:
     _WHISPER_CHUNK_SECONDS = 18
+try:
+    _LATENCY_FIRST_TOKEN_TARGET_MS = int(os.getenv("LATENCY_FIRST_TOKEN_TARGET_MS", "1500") or 1500)
+except ValueError:
+    _LATENCY_FIRST_TOKEN_TARGET_MS = 1500
+try:
+    _LATENCY_TOTAL_TARGET_MS = int(os.getenv("LATENCY_TOTAL_TARGET_MS", "9000") or 9000)
+except ValueError:
+    _LATENCY_TOTAL_TARGET_MS = 9000
 
 
 def _utc_now_iso() -> str:
@@ -348,6 +356,45 @@ def _ensure_asr_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     return data
 
 
+def _annotate_latency_breakdown(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Enrich latency breakdown events with totals, targets, and breach status.
+    """
+    data = dict(payload)
+    stages = data.get("stages") or {}
+
+    total_latency_ms: Optional[int] = None
+    if isinstance(stages, dict):
+        total = 0
+        for value in stages.values():
+            if isinstance(value, (int, float)):
+                total += int(value)
+        total_latency_ms = total if total > 0 else None
+
+    targets = {
+        "first_text_delta_ms": _LATENCY_FIRST_TOKEN_TARGET_MS,
+        "total_latency_ms": _LATENCY_TOTAL_TARGET_MS,
+    }
+
+    breaches: list[str] = []
+    first_delta = data.get("first_text_delta_ms")
+    if isinstance(first_delta, (int, float)) and targets["first_text_delta_ms"]:
+        if first_delta > targets["first_text_delta_ms"]:
+            breaches.append("first_text_delta_ms")
+
+    if total_latency_ms is not None and targets["total_latency_ms"]:
+        if total_latency_ms > targets["total_latency_ms"]:
+            breaches.append("total_latency_ms")
+
+    data["total_latency_ms"] = total_latency_ms
+    data["targets"] = targets
+    data["latency_status"] = "breach" if breaches else "ok"
+    if breaches:
+        data["latency_breaches"] = breaches
+
+    return data
+
+
 def log_user_prompt(*args, **kwargs) -> None:
     """Flexible signature to keep BC.
 
@@ -388,6 +435,7 @@ def log_bot_response(*args, **kwargs) -> None:
     New: log_bot_response(session_id, payload, meta={...})
     Legacy: log_bot_response(bot, session_id, payload, source=..., user_id=...)
     """
+    intent = kwargs.pop("intent", None)
     if len(args) >= 3:
         # legacy
         session_id = args[1]
@@ -413,6 +461,8 @@ def log_bot_response(*args, **kwargs) -> None:
         "source": meta.get("source") or "ws",
         "payload": payload,
     }
+    if intent:
+        rec["intent"] = intent
     _write_record(session_id, rec)
 
 
@@ -441,6 +491,8 @@ def log_event(*args, **kwargs) -> None:
 
     if payload.get("type") == "asr_result":
         payload = _ensure_asr_payload(payload)
+    elif payload.get("type") == "latency_breakdown":
+        payload = _annotate_latency_breakdown(payload)
 
     rec = {
         "ts": _utc_now_iso(),
@@ -462,6 +514,10 @@ def log_web_research_pending(
     reasons: Any,
     options: Any,
     question_preview: str,
+    persona_notice: Optional[str] = None,
+    status_label: Optional[str] = None,
+    research_turn: Optional[int] = None,
+    tool_call_id: Optional[str] = None,
     source: Optional[str] = None,
     io_mode: Optional[str] = None,
 ) -> None:
@@ -475,6 +531,14 @@ def log_web_research_pending(
         "reasons": reasons,
         "options": options,
     }
+    if persona_notice:
+        payload["notice"] = persona_notice
+    if status_label:
+        payload["status_label"] = status_label
+    if research_turn is not None:
+        payload["research_turn"] = research_turn
+    if tool_call_id:
+        payload["tool_call_id"] = tool_call_id
     log_event(
         bot,
         session_id,
@@ -495,6 +559,11 @@ def log_web_research_released(
     response_preview: str,
     reasons: Any,
     options: Any,
+    persona_notice: Optional[str] = None,
+    status_label: Optional[str] = None,
+    research_turn: Optional[int] = None,
+    tool_call_id: Optional[str] = None,
+    result_age_ms: Optional[int] = None,
     source: Optional[str] = None,
     io_mode: Optional[str] = None,
 ) -> None:
@@ -507,6 +576,17 @@ def log_web_research_released(
         "reasons": reasons,
         "options": options,
     }
+    age_ms = result_age_ms if result_age_ms is not None else duration_ms
+    if persona_notice:
+        payload["notice"] = persona_notice
+    if status_label:
+        payload["status_label"] = status_label
+    if research_turn is not None:
+        payload["research_turn"] = research_turn
+    if tool_call_id:
+        payload["tool_call_id"] = tool_call_id
+    if age_ms is not None:
+        payload["result_age_ms"] = age_ms
     log_event(
         bot,
         session_id,

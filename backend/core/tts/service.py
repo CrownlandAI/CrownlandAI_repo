@@ -43,12 +43,28 @@ DEF_SPEAKER_BOOST    = os.getenv("ELEVEN_SPEAKER_BOOST", "true").strip().lower()
 # Optional: prefer official SDK for streaming
 ELEVEN_USE_SDK = os.getenv("ELEVEN_USE_SDK", "").strip().lower() in {"1","true","yes","on"}
 
+# Application-level keepalive for ElevenLabs realtime WebSocket (seconds).
+# The service closes with 1008 if no new text is received for a while.
+# Keep this comfortably below the provider-side inactivity timeout.
+ELEVEN_KEEPALIVE_SECS = float(os.getenv("ELEVEN_KEEPALIVE_SECS", "8.0"))
+
 def _env_int(name: str, default: int) -> int:
     raw = os.getenv(name)
     if raw is None:
         return default
     try:
         value = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = float(raw)
     except (TypeError, ValueError):
         return default
     return value if value > 0 else default
@@ -392,9 +408,50 @@ async def realtime_tts_stream_for_persona(
                 "generation_config": {"chunk_length_schedule": list(schedule)},
             }
             await ws.send(json.dumps(warmup))
-            async for chunk in _async_text_chunker(text_stream):
-                payload = {"text": chunk, "try_trigger_generation": True}
-                await ws.send(json.dumps(payload))
+
+            # Producer: turn incoming fragments into speech-friendly chunks and feed a queue.
+            queue: asyncio.Queue[Optional[str]] = asyncio.Queue(maxsize=32)
+
+            async def produce_chunks() -> None:
+                try:
+                    async for chunk in _async_text_chunker(text_stream):
+                        # Backpressure-aware put; drop empty chunks defensively
+                        if chunk:
+                            await queue.put(chunk)
+                finally:
+                    # Signal completion
+                    await queue.put(None)
+
+            producer_task = asyncio.create_task(produce_chunks())
+
+            # Application-level keepalive loop: if no real text within interval, send a space
+            keepalive = max(3.0, _env_float("ELEVEN_KEEPALIVE_SECS", ELEVEN_KEEPALIVE_SECS))
+            last_send = asyncio.get_running_loop().time()
+
+            try:
+                while True:
+                    timeout = max(0.1, keepalive - (asyncio.get_running_loop().time() - last_send))
+                    try:
+                        item = await asyncio.wait_for(queue.get(), timeout=timeout)
+                    except asyncio.TimeoutError:
+                        # Send application-level keepalive to prevent provider inactivity close
+                        await ws.send(json.dumps({"text": " ", "try_trigger_generation": False}))
+                        last_send = asyncio.get_running_loop().time()
+                        continue
+
+                    if item is None:
+                        break
+
+                    payload = {"text": item, "try_trigger_generation": True}
+                    await ws.send(json.dumps(payload))
+                    last_send = asyncio.get_running_loop().time()
+            finally:
+                if not producer_task.done():
+                    producer_task.cancel()
+                    try:
+                        await producer_task
+                    except asyncio.CancelledError:
+                        pass
         except ConnectionClosedError as exc:
             log.warning("Realtime TTS sender connection closed: %s", exc)
         except Exception:

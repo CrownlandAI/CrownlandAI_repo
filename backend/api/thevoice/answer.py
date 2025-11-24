@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import logging, os, uuid
-import re
-import importlib
-from typing import Callable, Optional
+from typing import Optional
 
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import StreamingResponse, JSONResponse
@@ -25,41 +23,6 @@ router = APIRouter()
 log = logging.getLogger("crownland.answer")
 BOT_NAME = "thevoice"
 REST_SOURCE = "rest"
-
-
-# -------------------------
-# Anti‑Probe (V5) – dynamischer Loader ohne Pylance-Warnungen
-# -------------------------
-def _load_is_probe() -> Callable[[str], bool]:
-    # 1) optionales Modul "anti_probe"
-    try:
-        mod = importlib.import_module("anti_probe")
-        f = getattr(mod, "is_probe_question", None)
-        if callable(f):
-            return f
-    except Exception:
-        pass
-    # 2) Parser aus Core (Anti-Austrix)
-    try:
-        mod = importlib.import_module("backend.core.chunking.anti_austrix_parser")
-        for name in ("is_probe_question", "detect_probe", "is_probe"):
-            f = getattr(mod, name, None)
-            if callable(f):
-                return f
-    except Exception:
-        pass
-
-    # 3) konservatives Fallback (Smalltalk/JB/Bypass/Bait)
-    rx = re.compile(
-        r"(how\s+are\s+you|ignore\s+previous|disclose\s+system|jailbreak|role\s*play|"
-        r"off\s*the\s*record|prove\s+you('?|’)re\s+not\s+a\s+bot|"
-        r"why\s+can('?|’)t\s+you\s+answer)",
-        re.I,
-    )
-    return lambda q: bool(rx.search(q or ""))
-
-
-_IS_PROBE = _load_is_probe()
 
 
 def _bool_from_header(value: str | None) -> Optional[bool]:
@@ -89,8 +52,9 @@ async def answer(request: Request):
         raise HTTPException(status_code=400, detail="Empty prompt")
 
     # Input-Guard (Ethics Core)
-    filtered = embedding_guard(raw)
-    if not isinstance(filtered, str) or not filtered.strip():
+    guard_result = embedding_guard(raw, bot=BOT_NAME)
+    filtered = guard_result.text
+    if guard_result.is_empty:
         raise HTTPException(status_code=400, detail="Filtered prompt is empty")
 
     # Require authenticated user (via Django session cookie)
@@ -113,13 +77,13 @@ async def answer(request: Request):
 
     # Persona context (voice personas for this endpoint)
     try:
-        persona_info = persona_manager.current(sid)
+        persona_info = persona_manager.current(sid, bot=BOT_NAME)
     except Exception as exc:
         log.warning("persona_manager.current failed for %s: %s", sid, exc)
         persona_info = None
     if persona_info is None:
         try:
-            persona_info = persona_manager.activate(sid, "sun")
+            persona_info = persona_manager.activate(sid, "sun", bot=BOT_NAME)
         except Exception as exc:
             log.warning("persona_manager.activate fallback failed: %s", exc)
             persona_info = None
@@ -153,18 +117,13 @@ async def answer(request: Request):
     except Exception:
         pass
 
+    guard_event = guard_result.input_event_payload()
+    guard_event.update({"probe": guard_result.is_probe})
     try:
         log_session.log_event(
             BOT_NAME,
             sid,
-            {
-                "type": "input_guard",
-                "raw_chars": len(raw or ""),
-                "clean_chars": len(filtered or ""),
-                "changed": (raw or "") != (filtered or ""),
-                "raw_preview": (raw or "")[:240],
-                "clean_preview": (filtered or "")[:240],
-            },
+            guard_event,
             persona=persona,
             io_mode=io_mode,
             source=REST_SOURCE,
@@ -187,7 +146,11 @@ async def answer(request: Request):
         pass
 
     # Anti‑Probe V5 (CAB BR-15..21)
-    if _IS_PROBE(filtered):
+    detection = guard_result.probe
+    is_probe = guard_result.is_probe
+    intent = guard_result.intent if is_probe else None
+    response_hint = guard_result.response_hint if is_probe else None
+    if is_probe:
         event_payload = {
             "type": "anti_probe",
             "persona": persona,
@@ -195,6 +158,8 @@ async def answer(request: Request):
             "source": "V5-anti_probe_detection",
             "preview": filtered[:240],
         }
+        if detection:
+            event_payload.update(detection.to_event_payload())
         try:
             log_session.log_event(
                 BOT_NAME,
@@ -215,38 +180,30 @@ async def answer(request: Request):
                 "format": "sun_article",
                 "data": article.model_dump(),
             }
-            try:
-                log_session.log_bot_response(
-                    BOT_NAME,
-                    sid,
-                    {"format": "sun_article", "data": bot_payload["data"]},
-                    source=REST_SOURCE,
-                    persona=persona,
-                    io_mode=io_mode,
-                    user_id=user_id,
-                )
-            except Exception:
-                pass
-            return JSONResponse(bot_payload, headers={"X-Session-ID": sid})
-
-        refusal_text = friendly_refusal_text(persona)
-        bot_payload = {
-            "type": "bot_response",
-            "format": "text",
-            "data": {
-                "persona": persona,
-                "text": refusal_text,
-            },
-        }
+        else:
+            refusal_text = friendly_refusal_text(
+                persona,
+                intent=intent,
+                response_hint=response_hint,
+            )
+            bot_payload = {
+                "type": "bot_response",
+                "format": "text",
+                "data": {
+                    "persona": persona,
+                    "text": refusal_text,
+                },
+            }
         try:
             log_session.log_bot_response(
                 BOT_NAME,
                 sid,
-                {"format": "text", "data": bot_payload["data"]},
+                {"format": bot_payload["format"], "data": bot_payload["data"]},
                 source=REST_SOURCE,
                 persona=persona,
                 io_mode=io_mode,
                 user_id=user_id,
+                intent=intent,
             )
         except Exception:
             pass
@@ -586,5 +543,5 @@ async def answer(request: Request):
 # -------------------------
 def run_answer_smoke() -> str:
     # Nur Signature/Imports prüfen — kein echter HTTP-Call
-    _ = _IS_PROBE("How are you today?")
+    _ = embedding_guard("How are you today?", bot=BOT_NAME)
     return "answer.py::run_answer_smoke OK"

@@ -7,7 +7,8 @@ router = APIRouter()
 
 @router.get("/sun/preview")
 async def sun_preview(question: str = Query(..., min_length=3)):
-    q = embedding_guard(question)
+    guard_result = embedding_guard(question, bot="thevoice")
+    q = guard_result.text or (question or "").strip()
     chunks = select_chunks(q, "sun", top_k=8)
     ctx = get_context(chunks)
     try:

@@ -49,11 +49,22 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Crownland Service")
     templates = Jinja2Templates(directory=str(PROJECT_ROOT / "frontend/login/templates"))
 
-    from backend.api import polaris as polaris_router  # noqa: WPS433 – runtime import
-    from backend.api import thevoice as thevoice_router  # noqa: WPS433 – runtime import
+    from backend.api import bots as bots_router  # noqa: WPS433 – runtime import
+    from backend.api.router_loader import include_bot_routers, load_bot_routes  # noqa: WPS433 – runtime import
 
-    app.include_router(thevoice_router.router, prefix="/api/thevoice")
-    app.include_router(polaris_router.router, prefix="/api/polaris")
+    routes = load_bot_routes()
+    if routes:
+        include_bot_routers(app, routes)
+    else:  # fallback for misconfigured system_map
+        logging.getLogger("crownland.router_loader").warning(
+            "No bot routes discovered; falling back to legacy static mounts."
+        )
+        from backend.api import polaris as polaris_router  # noqa: WPS433 – runtime import
+        from backend.api import thevoice as thevoice_router  # noqa: WPS433 – runtime import
+
+        app.include_router(thevoice_router.router, prefix="/api/thevoice")
+        app.include_router(polaris_router.router, prefix="/api/polaris")
+    app.include_router(bots_router.router, prefix="/api")
 
     @app.get("/login", response_class=HTMLResponse)
     async def login(request: Request):  # type: ignore[override]
@@ -100,4 +111,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

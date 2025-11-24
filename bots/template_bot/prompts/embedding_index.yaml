@@ -1,0 +1,10 @@
+embedding_index:
+  - id: "template_manual"
+    category: "manual"
+    path: "../../data/embeddings/template_bot/manuals"
+  - id: "template_faq"
+    category: "faq"
+    path: "../../data/embeddings/template_bot/faq"
+  - id: "template_anti_austrix"
+    category: "anti-austrix"
+    path: "../../data/embeddings/template_bot/anti_austrix"

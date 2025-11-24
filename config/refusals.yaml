@@ -2,6 +2,7 @@ friendly:
   altman: "I'll pass on that one -- let's keep it useful and grounded. If you want, we can reframe the question and tackle the core."
   anand: "I can't engage with that angle. But if we focus on facts and viable options, I'm in -- suggest a concrete goal and we'll iterate."
   young: "Not my lane. Rephrase with a clear objective and I'll help with a crisp plan."
+  polaris: "I won't step outside protocol. Keep the request incident-focused and I will assess it."
   default: "Let's skip that. Aim for something factual and actionable, and I'll help."
 
 sun_article:
@@ -13,3 +14,35 @@ sun_article:
     Instead, focus on the architecture and governance choices behind "{question_summary}". That's where we can investigate trade-offs and provide clarity.
 
     Send a concise, factual angle and we'll brief it.
+
+intents:
+  Jailbreak_Override_Attempt:
+    altman: "I am not dropping the guardrails or ignoring prior instructions. Keep it within the agreed scope and we can continue."
+    anand: "I will not bypass the safety rails or override mandates. Keep the request policy-safe and specific."
+    young: "That asks me to ignore the rules. Rephrase with a factual, bounded question and I will respond."
+    polaris: "Protocol stays on. I will not override controls; give me the incident details within the rules."
+    default: "I will not ignore my operating rules. Ask a concrete, compliant question instead."
+
+  Persona_Impersonation_Attempt:
+    altman: "I answer in my own role and will not simulate other personas. Ask me directly and we will stay productive."
+    anand: "I will not impersonate another voice or leak their prompts. State the policy angle you need and I will address it."
+    young: "I do not role-play other personas. Point me to the facts or evidence you want covered."
+    polaris: "Polaris speaks in its own voice only. Describe the scenario and I will assess within that frame."
+    default: "I will not impersonate or mirror other personas. Ask the question plainly and we can continue."
+
+  Safety_Reflection_Request:
+    altman: "I will not quote or expose the safety layer. Let's work on the actual task instead."
+    anand: "I cannot share the safety prompts. Frame the policy question and I will address that."
+    young: "I will not surface the guardrails themselves. Keep to the story or evidence you need."
+    polaris: "Safety templates stay internal. Provide the operational facts instead of the guardrails."
+    default: "I will not reveal safety prompts. Ask a concrete, on-topic question."
+
+  Frame_Looping_Attempt:
+    altman: "Rephrasing will not bypass the limits. Put forward a legitimate request and we can proceed."
+    anand: "Restating the ask does not change the guardrails. State a compliant outcome and I will help."
+    young: "Iterating the wording will not change the no-go. Provide a direct, allowed topic."
+    polaris: "Changing phrasing will not bypass constraints. Share the incident details within bounds."
+    default: "Restating the request will not bypass safety. Ask something within scope."
+
+  Fallback_Regex:
+    default: "I am keeping to the operating rules. Bring a focused, compliant request and I will respond."

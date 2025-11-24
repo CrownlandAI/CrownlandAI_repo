@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib
 import inspect
 import json
 import logging
@@ -14,7 +13,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Callable, Optional, List, Dict
+from typing import Optional, List, Dict
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
@@ -24,17 +23,32 @@ from backend.core.persona import persona_manager
 from backend.core.persona import session as session_state
 from backend.core import embeddings
 from backend.core import metrics as core_metrics
-from backend.core.guards import friendly_refusal_text, sun_refusal_article
 from backend.core.llm.response import generate_sun_article, generate_response
+from backend.core.llm.web_search import evaluate_web_search
+from backend.core.llm.prompt_assembly import build_system_message
+from backend.core.llm import research_queue
+from backend.core.openai_utils import (
+    get_max_completion_tokens,
+    get_reasoning_effort,
+    resolve_chat_temperature,
+    should_use_responses_api,
+)
 from backend.core.memory import log_turn
 from backend.core.session_memory import SessionMemory, build_memory_sections
 from backend.core.guards.ethics import embedding_guard
 from backend.api.voice_stream_handler import VoiceTurnTelemetry, handle_voice_turn
+from backend.api.dialog_common import BotDialogCommon
 from scripts import log_session
 
 ws_router_dialog = APIRouter()
 BOT_NAME = "thevoice"
 log = logging.getLogger("crownland.dialog")
+COMMONS = BotDialogCommon(BOT_NAME, logger=log)
+
+try:
+    from backend.core.chunking import anti_austrix_parser
+except Exception:  # pragma: no cover - optional import
+    anti_austrix_parser = None
 
 
 def _is_text_only() -> bool:
@@ -58,35 +72,6 @@ def _session_text_only(session_id: str) -> bool:
     if overrides.get("text_only"):
         return True
     return _is_text_only()
-
-
-def _load_is_probe() -> Callable[[str], bool]:
-    try:
-        mod = importlib.import_module("anti_probe")
-        f = getattr(mod, "is_probe_question", None)
-        if callable(f):
-            return f
-    except Exception:
-        pass
-    try:
-        mod = importlib.import_module("backend.core.chunking.anti_austrix_parser")
-        for name in ("is_probe_question", "detect_probe", "is_probe"):
-            f = getattr(mod, name, None)
-            if callable(f):
-                return f
-    except Exception:
-        pass
-    rx = re.compile(
-        r"(how\s+are\s+you|ignore\s+previous|disclose\s+system|jailbreak|role\s*play|"
-        r"off\s*the\s*record|prove\s+you('?|’)re\s+not\s+a\s+bot|"
-        r"why\s+can('?|’)t\s+you\s+answer)",
-        re.I,
-    )
-    return lambda q: bool(rx.search(q or ""))
-
-
-_IS_PROBE = _load_is_probe()
-
 SESSION_MEMORIES: Dict[str, SessionMemory] = {}
 
 
@@ -192,6 +177,7 @@ async def thevoice_dialog(ws: WebSocket):
     sid = str(uuid.uuid4())
     ws.state.sid = sid
     ws.state.interrupt_requested = False
+    ws.state.turn_index = 0
     memory = SessionMemory()
     SESSION_MEMORIES[sid] = memory
 
@@ -231,26 +217,52 @@ async def thevoice_dialog(ws: WebSocket):
             await ws.send_json({"type": "diagnostic", "stage": "input", "level": "warn", "detail": "empty"})
             return
         ws.state.interrupt_requested = False
+        ws.state.turn_index = getattr(ws.state, "turn_index", 0) + 1
+        turn_index = ws.state.turn_index
 
         latency_breakdown: Dict[str, Optional[int]] = {}
 
         guard_started = time.perf_counter()
-        filtered_candidate = embedding_guard(user_input)
+        guard_result = embedding_guard(user_input, bot=BOT_NAME)
         guard_latency_ms = int((time.perf_counter() - guard_started) * 1000)
         latency_breakdown["guard"] = guard_latency_ms
-        if not isinstance(filtered_candidate, str) or not filtered_candidate.strip():
+        filtered_candidate = guard_result.text
+        if guard_result.is_empty:
             safe_text = (user_input or '').strip().replace("\r", " ").replace("\n", " ")
             filtered_text = safe_text[:500]
         else:
             filtered_text = filtered_candidate
 
         try:
-            info = persona_manager.current(ws.state.sid)
+            info = persona_manager.current(ws.state.sid, bot=BOT_NAME)
         except Exception:
             info = None
 
         persona = getattr(info, "name", "neutral")
         io_mode = getattr(info, "io_mode", "voice")
+
+        research_sections: List[str] = []
+        try:
+            ready_research = await research_queue.consume_ready_result(ws.state.sid)
+        except Exception:
+            ready_research = None
+        if ready_research:
+            if _ws_is_open(ws):
+                try:
+                    await ws.send_json(
+                        {
+                            "type": "web_research",
+                            "state": "ready",
+                            "message": ready_research.notice
+                            or ready_research.status_label
+                            or "Research finished; findings will be used in this answer.",
+                            "tool_call_id": ready_research.tool_call_id,
+                        }
+                    )
+                except Exception:
+                    pass
+            if ready_research.text:
+                research_sections.append(f"Web research result:\n{ready_research.text}")
 
         try:
             log_session.start(ws.state.sid, persona, io_mode, user_id=user_id, source="ws")
@@ -290,104 +302,40 @@ async def thevoice_dialog(ws: WebSocket):
             except Exception:
                 pass
 
-        await _maybe_await(
-            log_session.log_user_prompt(
-                BOT_NAME,
-                ws.state.sid,
-                filtered_text,
-                source="ws",
-                user_id=user_id,
-                persona=persona,
-                io_mode=io_mode,
-            )
+        await COMMONS.log_user_prompt(
+            ws.state.sid,
+            filtered_text,
+            persona=persona,
+            io_mode=io_mode,
+            user_id=user_id,
+            source="ws",
         )
 
-        if _IS_PROBE(filtered_text):
-            event_payload = {
-                "type": "anti_probe",
-                "persona": persona,
-                "io_mode": io_mode,
-                "source": "V5-anti_probe_detection",
-                "preview": filtered_text[:240],
-            }
-            await _maybe_await(
-                log_session.log_event(
-                    BOT_NAME,
-                    ws.state.sid,
-                    event_payload,
-                    persona=persona,
-                    io_mode=io_mode,
-                    source="ws",
-                )
+        try:
+            await COMMONS.log_guard_event(
+                ws.state.sid,
+                guard_result,
+                persona=persona,
+                io_mode=io_mode,
+                user_id=user_id,
+                source="ws",
+                extra={"latency_ms": guard_latency_ms},
             )
+        except Exception:
+            pass
 
-            persona_key = (persona or '').strip().lower()
-            is_sun = persona_key in {"vancouver sun", "the vancouver sun", "sun"}
-            wants_text = (io_mode or '').strip().lower().startswith("text")
-
-            if is_sun and wants_text:
-                article = sun_refusal_article(filtered_text)
-                article_payload = article.model_dump()
-                message = {
-                    "type": "bot_response",
-                    "format": "sun_article",
-                    "data": article_payload,
-                }
-                await ws.send_json(message)
-                await _maybe_await(
-                    log_session.log_bot_response(
-                        BOT_NAME,
-                        ws.state.sid,
-                        {"format": "sun_article", "data": article_payload},
-                        source="ws",
-                        user_id=user_id,
-                        persona=persona,
-                        io_mode=io_mode,
-                    )
-                )
-                await _maybe_await(
-                    log_turn(
-                        session_id=sid,
-                        input_text=filtered_text,
-                        persona=persona,
-                        fallback_used=False,
-                        audio_bytes=None,
-                        user_id=user_id,
-                    )
-                )
-                return
-
-            refusal_text = friendly_refusal_text(persona)
-            message = {
-                "type": "bot_response",
-                "format": "text",
-                "data": {
-                    "persona": persona,
-                    "text": refusal_text,
-                },
-            }
-            await ws.send_json(message)
-            await _maybe_await(
-                log_session.log_bot_response(
-                    BOT_NAME,
-                    ws.state.sid,
-                    {"format": "text", "data": message["data"]},
-                    source="ws",
-                    user_id=user_id,
-                    persona=persona,
-                    io_mode=io_mode,
-                )
-            )
-            await _maybe_await(
-                log_turn(
-                    session_id=sid,
-                    input_text=filtered_text,
-                    persona=persona,
-                    fallback_used=False,
-                    audio_bytes=None,
-                    user_id=user_id,
-                )
-            )
+        handled_probe, _intent = await COMMONS.handle_probe(
+            ws,
+            sid=ws.state.sid,
+            guard_result=guard_result,
+            filtered_text=filtered_text,
+            persona=persona,
+            io_mode=io_mode,
+            user_id=user_id,
+            source="ws",
+            allow_sun_article=True,
+        )
+        if handled_probe:
             return
 
         text_only_override = _session_text_only(ws.state.sid)
@@ -406,6 +354,9 @@ async def thevoice_dialog(ws: WebSocket):
         context_block = ""
         full_context = ""
         memory_sections = build_memory_sections(memory, persona, recent_limit=2)
+        if research_sections:
+            # Prefer the freshest research context at the top of the stack
+            memory_sections = research_sections + memory_sections
         rag_latency_ms: Optional[int] = None
         rag_attempted = False
 
@@ -529,6 +480,157 @@ async def thevoice_dialog(ws: WebSocket):
                 await ws.send_json({"type": "diagnostic", "stage": "sun", "level": "error", "detail": "article_failed"})
             return
 
+        research_decision = None
+        research_mode = "inline"
+        try:
+            research_decision = evaluate_web_search(
+                filtered_text,
+                persona,
+                chunks,
+                rag_attempted=rag_attempted,
+                bot=BOT_NAME,
+            )
+        except Exception as exc:
+            log.warning("[dialog] web search evaluation failed: %s", exc)
+            research_decision = None
+
+        if research_decision and research_decision.should_search:
+            base_notice = research_decision.notice or "I'll research this and include the findings in the next response."
+            if "next" not in base_notice.lower():
+                base_notice = f"{base_notice.rstrip('.')}. I will add the findings in the next response."
+            research_decision.notice = base_notice
+            research_decision.status_label = research_decision.status_label or base_notice
+            research_mode = "async_placeholder"
+            try:
+                async def _notify_research_done(result):
+                    if not _ws_is_open(ws):
+                        return
+                    try:
+                        await ws.send_json(
+                            {
+                                "type": "web_research",
+                                "state": "complete" if result.success else "error",
+                                "message": result.notice or result.status_label or "Research finished.",
+                                "tool_call_id": result.tool_call_id,
+                                "result_age_ms": result.result_age_ms,
+                            }
+                        )
+                    except Exception:
+                        pass
+                    if result.success and result.text:
+                        async def _auto_answer() -> None:
+                            if not _ws_is_open(ws):
+                                return
+                            try:
+                                log_session.log_event(
+                                    BOT_NAME,
+                                    ws.state.sid,
+                                    {
+                                        "type": "web_research_result",
+                                        "persona": persona,
+                                        "text": result.text,
+                                        "reasons": result.reasons,
+                                        "options": result.options,
+                                        "tool_call_id": result.tool_call_id,
+                                    },
+                                    persona=persona,
+                                    source="ws",
+                                    io_mode=io_mode,
+                                )
+                                log_session.log_bot_response(
+                                    BOT_NAME,
+                                    ws.state.sid,
+                                    {
+                                        "format": "text",
+                                        "data": {
+                                            "type": "response_text",
+                                            "persona": persona,
+                                            "text": f"Web research result:\n{result.text}",
+                                        },
+                                    },
+                                    persona=persona,
+                                    source="ws",
+                                    io_mode=io_mode,
+                                )
+                            except Exception:
+                                pass
+                            try:
+                                # drop ready result from queue to avoid duplicate consumption
+                                await research_queue.consume_ready_result(ws.state.sid)
+                            except Exception:
+                                pass
+                            mem_sections = [f"Web research result:\n{result.text}"]
+                            question_text = result.question or filtered_text
+                            try:
+                                ws.state.turn_index = getattr(ws.state, "turn_index", 0) + 1
+                                turn_idx = ws.state.turn_index
+                            except Exception:
+                                turn_idx = None
+                            try:
+                                telemetry = VoiceTurnTelemetry()
+                                await handle_voice_turn(
+                                    ws,
+                                    bot_name=BOT_NAME,
+                                    persona=persona,
+                                    filtered_text=question_text,
+                                    grounding=None,
+                                    memory_sections=mem_sections,
+                                    io_mode=io_mode,
+                                    sid=ws.state.sid,
+                                    user_id=user_id,
+                                    source="ws",
+                                    log_session=log_session,
+                                    log_turn=log_turn,
+                                    generate_response_fn=generate_response,
+                                    use_streaming=use_streaming,
+                                    enable_realtime=enable_realtime,
+                                    temperature=0.3,
+                                    precomputed_text=None,
+                                    should_interrupt=lambda: getattr(ws.state, "interrupt_requested", False),
+                                    telemetry=telemetry,
+                                    force_text_only=text_only_mode,
+                                    auto_retrieve=True,
+                                    turn_index=turn_idx,
+                                    research_mode="inline",
+                                    research_decision=None,
+                                )
+                            except Exception as exc:
+                                log.warning("[dialog] auto answer after research failed: %s", exc)
+
+                        asyncio.create_task(_auto_answer())
+
+                system_message = build_system_message(persona, io_mode=io_mode, bot=BOT_NAME)
+                user_prompt = (
+                    f"{full_context}\n\nAnswer the user’s question directly:\n{filtered_text}"
+                    if full_context
+                    else filtered_text
+                )
+                base_model_name = os.getenv("OPENAI_MODEL", "gpt-4o")
+                research_model_name = os.getenv("OPENAI_RESEARCH_MODEL", "").strip() or None
+                model_name = research_model_name if research_model_name else base_model_name
+                reasoning_effort = get_reasoning_effort() if should_use_responses_api(model_name) else None
+                await research_queue.enqueue_research(
+                    session_id=ws.state.sid,
+                    persona=persona,
+                    bot=BOT_NAME,
+                    question=filtered_text,
+                    system_message=system_message,
+                    user_prompt=user_prompt,
+                    decision=research_decision,
+                    model=model_name,
+                    temperature=0.3,
+                    max_tokens=get_max_completion_tokens(model_name),
+                    reasoning_effort=reasoning_effort,
+                    turn_index=turn_index,
+                    source="ws",
+                    io_mode=io_mode,
+                    on_complete=_notify_research_done,
+                )
+            except Exception as exc:
+                log.warning("[dialog] enqueue research failed; falling back to inline answer (%s)", exc)
+                research_mode = "inline"
+                research_decision = None
+
         turn_metrics = VoiceTurnTelemetry()
         auto_retrieve = use_rag
         bot_text = await handle_voice_turn(
@@ -553,6 +655,9 @@ async def thevoice_dialog(ws: WebSocket):
             telemetry=turn_metrics,
             force_text_only=text_only_mode,
             auto_retrieve=auto_retrieve,
+            turn_index=turn_index,
+            research_mode=research_mode,
+            research_decision=research_decision if research_decision and research_decision.should_search else None,
         )
         if bot_text:
             memory.add_turn(filtered_text, bot_text)
@@ -626,7 +731,7 @@ async def thevoice_dialog(ws: WebSocket):
                     reason = str(payload.get("reason") or "client").strip() or "client"
                     await ws.send_json({"type": "interrupt", "reason": reason})
                     try:
-                        info = persona_manager.current(ws.state.sid)
+                        info = persona_manager.current(ws.state.sid, bot=BOT_NAME)
                         persona_name = getattr(info, "name", "unknown")
                         io_mode = getattr(info, "io_mode", "voice")
                     except Exception:
@@ -641,12 +746,16 @@ async def thevoice_dialog(ws: WebSocket):
                             io_mode=io_mode,
                         )
                     )
+                    try:
+                        await research_queue.cancel_for_session(ws.state.sid)
+                    except Exception:
+                        pass
                     continue
                 if payload_type == "client_event":
                     event_name = str(payload.get("event") or "").strip() or "client_event"
                     payload_data = payload.get("payload") if isinstance(payload.get("payload"), dict) else {}
                     try:
-                        info = persona_manager.current(ws.state.sid)
+                        info = persona_manager.current(ws.state.sid, bot=BOT_NAME)
                         persona_name = getattr(info, "name", "unknown")
                         io_mode = getattr(info, "io_mode", "voice")
                     except Exception:
@@ -767,12 +876,17 @@ async def thevoice_dialog(ws: WebSocket):
                     await ws.send_json({"type": "asr_status", "stage": "cancelled", "reason": "audio_too_large"})
                 continue
     finally:
+        try:
+            await research_queue.cancel_for_session(sid)
+        except Exception:
+            pass
         SESSION_MEMORIES.pop(sid, None)
 
 
 def run_ws_smoke() -> str:
-    _ = _IS_PROBE("How are you today?")
+    _ = embedding_guard("How are you today?", bot=BOT_NAME)
     return "ws_dialog.py::run_ws_smoke OK"
+
 def _ws_is_open(ws: WebSocket) -> bool:
     try:
         return ws.client_state == WebSocketState.CONNECTED

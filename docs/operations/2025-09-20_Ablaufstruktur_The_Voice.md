@@ -24,7 +24,7 @@ Stand: 2025-10 — Dieses Markdown-Dokument ersetzt die ältere LibreOffice-Fass
 - **Kontextaufbereitung**: `backend/core/embeddings.get_context()` konsolidiert die Top-K Chunks und liefert sie an die LLM-Schicht.
 
 ## 5. LLM-Orchestrierung (GPT-5)
-- **System Stack**: `backend/core/llm/prompt_assembly.build_system_message()` zieht Systemprompt, Persona-Profil und Governance-Dokumente (CAB/Behaviour/Ethics) zusammen.
+- **System Stack**: `backend/core/llm/prompt_assembly.build_system_message()` zieht den vollständigen Systemprompt (ohne Abschnitts-Filter), Persona-Profil und komplette Governance-Dokumente (CAB/Behaviour/Ethics) vor jeder LLM-Anfrage zusammen.
 - **Responses API**: GPT-5 läuft über `AsyncOpenAI.responses.stream(...)` bzw. `OpenAI.responses.create(...)` mit `OPENAI_REASONING_EFFORT` (`light|medium|heavy`) und dynamischem Token-Limit (`OPENAI_MAX_COMPLETION_TOKENS`, default 4096).
 - **Temperatursteuerung**: `backend/core/openai_utils.resolve_chat_temperature()` sendet keinen Temperature-Wert für GPT-5 (locked defaults), ältere Modelle behalten konfigurierbare Temperaturen.
 - **Sun-Modus**: Persona „Sun“ erzeugt strukturierte Editorials (`SunArticle`) – fällt bei Probe-Erkennung auf deterministische HTML-Blöcke zurück.

@@ -243,7 +243,7 @@ def _llm_build_sun_article(question: str, grounding: Optional[Any], *, session_i
             f"Question:\n{question}\n\nReturn JSON now."
         )
 
-        model_name = get_env("OPENAI_MODEL", default="gpt-5") or "gpt-5"
+        model_name = get_env("OPENAI_MODEL", default="gpt-4o") or "gpt-4o"
         send_temp, effective_temp = resolve_chat_temperature(model_name, 0.4)
         if send_temp is None and effective_temp != 0.4:
             log.debug(
@@ -502,6 +502,9 @@ def generate_response(
                     response_preview=preview,
                     reasons=web_search_decision.reasons,
                     options=web_search_decision.options,
+                    persona_notice=research_notice or None,
+                    status_label=web_search_decision.status_label,
+                    result_age_ms=duration_ms,
                     io_mode=mode,
                 )
             except Exception:
@@ -532,6 +535,8 @@ def generate_response(
                     reasons=web_search_decision.reasons,
                     options=web_search_decision.options,
                     question_preview=q[:500],
+                    persona_notice=research_notice or None,
+                    status_label=web_search_decision.status_label,
                     io_mode=mode,
                 )
             except Exception:
@@ -550,7 +555,12 @@ def generate_response(
                 full_prompt = q
 
             system_message = build_system_message(p, io_mode=mode, bot=bot_name)
-            model_name = os.getenv("OPENAI_MODEL", "gpt-5")
+            base_model_name = os.getenv("OPENAI_MODEL", "gpt-4o")
+            research_model_name = os.getenv("OPENAI_RESEARCH_MODEL", "").strip() or None
+            model_name = base_model_name
+            if web_search_decision.should_search and research_model_name:
+                # Route web-search prompts to the dedicated research model (supports web_search_options).
+                model_name = research_model_name
             send_temp, effective_temp = resolve_chat_temperature(model_name, temperature)
             if send_temp is None and temperature is not None and effective_temp != temperature:
                 log.debug(
@@ -616,7 +626,10 @@ def generate_response(
                 if send_temp is not None:
                     request_payload["temperature"] = send_temp
                 if web_search_decision.should_search and web_search_decision.options:
-                    request_payload["web_search_options"] = web_search_decision.options
+                    log.debug(
+                        "[response] skipping web_search_options for model %s (chat.completions does not support it)",
+                        model_name,
+                    )
 
                 resp = client.chat.completions.create(**request_payload)
                 choice = resp.choices[0]

@@ -137,14 +137,15 @@ async def thevoice_dialog(ws: WebSocket):
             continue
 
         # Guard + Normalisierung
-        filtered_text = embedding_guard(user_input)
-        if not isinstance(filtered_text, str) or not filtered_text.strip():
+        guard_result = embedding_guard(user_input, bot=BOT_NAME)
+        filtered_text = guard_result.text
+        if guard_result.is_empty:
             safe_text = (user_input or "").strip().replace("\r", " ").replace("\n", " ")
             filtered_text = safe_text[:500]
 
         # Persona der Session
         try:
-            info = persona_manager.current(ws.state.sid)
+            info = persona_manager.current(ws.state.sid, bot=BOT_NAME)
         except Exception:
             info = None
 
@@ -161,9 +162,22 @@ async def thevoice_dialog(ws: WebSocket):
         await _maybe_await(log_session.log_user_prompt(
             BOT_NAME, ws.state.sid, filtered_text, source="ws", user_id=user_id, persona=persona, io_mode=io_mode
         ))
+        guard_event = guard_result.input_event_payload()
+        guard_event.update({"probe": guard_result.is_probe})
+        await _maybe_await(
+            log_session.log_event(
+                BOT_NAME,
+                ws.state.sid,
+                guard_event,
+                persona=persona,
+                io_mode=io_mode,
+                source="ws",
+            )
+        )
 
         # Anti-Probe (V5)
-        if _IS_PROBE(filtered_text):
+        is_probe = guard_result.is_probe or _IS_PROBE(filtered_text)
+        if is_probe:
             event_payload = {
                 "type": "anti_probe",
                 "persona": persona,
@@ -171,6 +185,8 @@ async def thevoice_dialog(ws: WebSocket):
                 "source": "V5-anti_probe_detection",
                 "preview": filtered_text[:240],
             }
+            if guard_result.probe:
+                event_payload.update(guard_result.probe.to_event_payload())
             await _maybe_await(log_session.log_event(
                 BOT_NAME,
                 ws.state.sid,
@@ -371,5 +387,5 @@ async def thevoice_dialog(ws: WebSocket):
 
 
 def run_ws_smoke() -> str:
-    _ = _IS_PROBE("How are you today?")
+    _ = embedding_guard("How are you today?", bot=BOT_NAME)
     return "ws_dialog.py::run_ws_smoke OK"

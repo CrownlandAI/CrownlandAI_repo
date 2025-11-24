@@ -5,6 +5,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from backend.core.persona import get_active_persona
 from backend.core.fallback import load_fallback
 from backend.core.memory import log_turn
+from backend.core.guards import friendly_refusal_text
 from backend.core.guards.ethics import embedding_guard
 from backend.core.tts import generate_tts_audio_for_persona
 from backend.core.auth_django import get_user_id_from_websocket
@@ -50,19 +51,52 @@ async def stream(ws: WebSocket):
         except Exception:
             pass
 
-        filtered_text = embedding_guard(user_input)
-        # Telemetry: input guard
+        guard_result = embedding_guard(user_input, bot=BOT_NAME)
+        filtered_text = guard_result.text or ""
+        if guard_result.is_empty:
+            filtered_text = (user_input or "").strip()
+
+        guard_event = guard_result.input_event_payload()
+        guard_event.update({"probe": guard_result.is_probe})
         try:
-            log_session.log_event(BOT_NAME, BOT_NAME, {
-                "name": "input_guard",
-                "raw_chars": len(user_input or ""),
-                "clean_chars": len(filtered_text or ""),
-                "changed": (user_input or "") != (filtered_text or ""),
-                "raw_preview": (user_input or "")[:240],
-                "clean_preview": (filtered_text or "")[:240],
-            }, persona=persona, io_mode=persona_info.io_mode, source="ws-stream")
+            log_session.log_event(
+                BOT_NAME,
+                BOT_NAME,
+                guard_event,
+                persona=persona,
+                io_mode=persona_info.io_mode,
+                source="ws-stream",
+            )
         except Exception:
             pass
+
+        if guard_result.is_probe:
+            event_payload = {
+                "type": "anti_probe",
+                "persona": persona,
+                "io_mode": persona_info.io_mode,
+                "source": "V5-anti_probe_detection",
+                "preview": filtered_text[:240],
+            }
+            if guard_result.probe:
+                event_payload.update(guard_result.probe.to_event_payload())
+            try:
+                log_session.log_event(
+                    BOT_NAME,
+                    BOT_NAME,
+                    event_payload,
+                    persona=persona,
+                    io_mode=persona_info.io_mode,
+                    source="ws-stream",
+                )
+            except Exception:
+                pass
+            refusal_text = friendly_refusal_text(
+                persona,
+                intent=guard_result.intent,
+                response_hint=guard_result.response_hint,
+            )
+            filtered_text = refusal_text
 
         # Persona → Voice-ID erfolgt intern
         audio_data = generate_tts_audio_for_persona(filtered_text, persona)

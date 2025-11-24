@@ -9,3 +9,6 @@ personas:
       disallowed: [hedging, neutrality, anecdotal_filler]
     output_mode: voice
     fallback_audio: polaris_offline.mp3
+    allow_web_search: true
+    research_notice: "One moment, I'll review current sources and return with a concise readout."
+    research_status_label: "Researching current sources..."

@@ -1,0 +1,8 @@
+systemprompt_sha256: "REPLACE_WITH_SHA256"
+persona_profile_sha256: "REPLACE_WITH_SHA256"
+voice_map_sha256: "REPLACE_WITH_SHA256"
+embedding_index_sha256: "REPLACE_WITH_SHA256"
+embedding_plan_sha256: "REPLACE_WITH_SHA256"
+anti_austrix_rules_sha256: "REPLACE_WITH_SHA256"
+notes:
+  - "Run scripts to recompute hashes once content is final."

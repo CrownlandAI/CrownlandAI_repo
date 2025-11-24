@@ -91,8 +91,7 @@ def create_app() -> Starlette:
     return Starlette(
         routes=[
             Route("/metrics", endpoint=_metrics_endpoint),
-            Mount("/api/thevoice", app=PathPrefixer(fastapi_app, "/api/thevoice")),
-            Mount("/api/polaris", app=PathPrefixer(fastapi_app, "/api/polaris")),
+            Mount("/api", app=PathPrefixer(fastapi_app, "/api")),
             Mount("/static", app=StaticFiles(directory=STATIC_DIR), name="static"),
             Mount("/", app=django_asgi_app),
         ]

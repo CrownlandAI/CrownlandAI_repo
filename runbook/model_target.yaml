@@ -1,8 +1,8 @@
-expected_model: gpt-5
-version_label: GPT-5 Core Reasoning
+expected_model: gpt-4o
+version_label: GPT-4o Latency Default
 comment: >
-  Dieses Modell ist das aktuelle Standard-LLM für alle Text-Interaktionen.
-  Falls ein neues Modell verwendet werden soll, passe expected_model und die ENV-Variable
+  Dieses Modell ist das aktuelle Standard-LLM für alle Text-Interaktionen (ChatCompletions).
+  Falls ein Upgrade auf GPT-5 getestet wird, passe expected_model und die ENV-Variable
   OPENAI_MODEL konsistent an und dokumentiere in README.md, wie ein Rollback auf gpt-4o erfolgt.
 whisper:
   model: gpt-4o-mini-transcribe
@@ -28,12 +28,45 @@ web_search:
   toggle_env: ENABLE_OPENAI_WEB_SEARCH
   context_size_default: low
   optional_location_env: OPENAI_WEB_SEARCH_LOCATION
+  opt_in:
+    persona_flag: allow_web_search (bots/<bot>/prompts/*persona_profile*.yaml, default false)
+    bot_flag: allow_web_search (botprofile)
+    capability: realtime_web_search
   heuristics:
     - current_events_language
     - rag_empty
+    - rag_empty_streak>=2
+    - stale_vectorstore>30d
+  flow:
+    mode: two_phase_async
+    first_turn: >
+      Persona streams only the research notice + web_research_pending; the LLM call does
+      not include web_search_options inline.
+    next_turn: >
+      Background job (OpenAI Responses/ChatCompletions) writes the result to session storage,
+      emits web_research_released, and the next user turn injects "Web research result: …"
+      into the prompt; UI receives web_research ready/complete to clear the banner.
   logging:
     pending_event: web_research_pending
     release_event: web_research_released
+    fields:
+      - reasons
+      - options
+      - notice
+      - status_label
+      - research_turn
+      - tool_call_id
+      - result_age_ms
+    sink: data/sessions/<bot>/<date>/*.jsonl
   ui_feedback:
     banner: Researching…
     audio_notice: Persona speaks short “Ich recherchiere …” message before response
+prompt_assembly:
+  systemprompt: bots/thevoice/prompts/thevoice_1.0_systemprompt.md
+  governance:
+    - docs/governance/CAB_1.2_EN.txt
+    - docs/governance/Crownbot-Behaviour_1.2_EN.txt
+    - docs/governance/crownland-ethics-core_EN.txt
+  notes: >
+    System message injection now includes the full systemprompt (no section filtering)
+    and the complete CAB/Behaviour/Ethics documents on every LLM call to prevent drift.

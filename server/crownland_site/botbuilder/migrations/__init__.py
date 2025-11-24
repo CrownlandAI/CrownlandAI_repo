@@ -1,0 +1,1 @@
+# Migrations for botbuilder app.

@@ -43,13 +43,21 @@ groups:
   - name: crownland_voice_latency
     rules:
       - alert: CrownlandVoiceHighASRLatencyP95
-        expr: histogram_quantile(0.95, sum(rate(crownland_asr_latency_seconds_bucket[5m])) by (le)) > 3
+        expr: histogram_quantile(0.95, sum(rate(crownland_asr_latency_seconds_bucket[5m])) by (le)) > 1.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Crownland Voice ASR latency P95 above 1.2s"
+          description: "ASR wall-clock latency P95 stayed above 1.2 seconds for the last 5 minutes."
+      - alert: CrownlandVoiceRAGLatencyHigh
+        expr: max_over_time(crownland_rag_latency_seconds[5m]) > 0.6
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: "Crownland Voice ASR latency P95 above 3s"
-          description: "ASR wall-clock latency P95 stayed above 3 seconds for the last 10 minutes."
+          summary: "Crownland Voice RAG latency above 600ms"
+          description: "Retrieval gauge exceeded 0.6 seconds for at least 10 minutes (check vectorstore/FAISS health)."
   - name: crownland_voice_errors
     rules:
       - alert: CrownlandVoiceASRErrorsSpike
@@ -62,7 +70,7 @@ groups:
           description: "Error rate exceeded 5/min on backend {{ $labels.backend }} (model {{ $labels.model | default \"unknown\" }})."
 ```
 
-Tune thresholds as the production baselines stabilise. Pair these alerts with existing logging dashboards for quicker debugging.
+Tune thresholds as the production baselines stabilise. Pair these alerts mit den JSONL-Latenzfeldern aus `scripts/ops/log_session.py` (`latency_status`, `latency_breaches`, `total_latency_ms`) to confirm, dass der GPT-4o-Rollback die First-Token-/Gesamt-Latenz unter 1.2 s bzw. 1.6 s hält.
 
 ## 4. Maintenance Checklist
 - Rotate `PROMETHEUS_METRICS_TOKEN` alongside other service secrets; update the Prometheus token file at the same time.

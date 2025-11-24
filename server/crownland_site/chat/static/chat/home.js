@@ -4,8 +4,8 @@
 
   // Endpoints
   const WS_ORIGIN  = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
-  const WS_DIALOG  = `${WS_ORIGIN}/api/thevoice/ws/dialog`;
-  const WS_PRELOAD = `${WS_ORIGIN}/api/thevoice/ws/preload`;
+  let WS_DIALOG  = `${WS_ORIGIN}/api/thevoice/ws/dialog`;
+  let WS_PRELOAD = `${WS_ORIGIN}/api/thevoice/ws/preload`;
 
   // State
   let ws = null;
@@ -61,7 +61,9 @@
   let askUI, askBtn, askBtnText, micIcon;
   let typedForm, typedInput, suggestionsBox, statusBadge, progressEl, researchStatusEl;
   let sunOutput, sunHeadline, sunSubheadline, sunBody, sunHistoryList, articleStatus;
-  let liveTextEl, speakingSunEl;
+  let liveTextEl, speakingSunEl, liveTextSlot, visualizerSlot;
+  let liveTextMode = null;
+  let liveTextBuffer = '';
   let sunHistory = [];
 
   // Reusable “speaking sun” visualizer instances
@@ -83,11 +85,15 @@
   let startBtnLabelBusy = '';
   const VOICE_PREF_KEY = 'crownland.voice.pref';
   const PERSONA_PREF_KEY = 'crownland.voice.persona';
+  const BOT_PREF_KEY = 'crownland.voice.bot';
   const TEXT_UI_PREF_KEY = 'crownland.voice.text_ui';
   const PRIVACY_BANNER_KEY = 'crownland.privacy.dismissed';
   const VOICE_PREF_DEFAULT = { mode: 'voice', granted: false };
   let voicePrefState = { ...VOICE_PREF_DEFAULT };
   let defaultPersona = 'altman';
+  let botsCatalog = [];
+  let botIndex = {};
+  let activeBot = null;
   let autoListen = false;
   let autoResumeTimer = null;
   let userInterrupted = false;
@@ -106,6 +112,130 @@
   function $(s, root){ return (root||document).querySelector(s); }
   function $all(s, root){ return Array.from((root||document).querySelectorAll(s)); }
 
+  function loadBotCatalog(){
+    const script = document.getElementById('bot-catalog-data');
+    if (!script) {
+      botsCatalog = [];
+      botIndex = {};
+      return;
+    }
+    try {
+      botsCatalog = JSON.parse(script.textContent || '[]') || [];
+    } catch (err) {
+      console.warn('[Voice] bot catalog parse failed', err);
+      botsCatalog = [];
+    }
+    // Only surface The Voice in the hero launch area; Polaris stays on the lower card.
+    botsCatalog = botsCatalog.filter((bot) => (bot?.slug || '').toLowerCase() === 'thevoice');
+    botIndex = {};
+    botsCatalog.forEach((bot) => {
+      const key = (bot?.slug || '').toLowerCase();
+      if (key) botIndex[key] = bot;
+    });
+  }
+
+  function resolveBot(slug){
+    const key = (slug || '').toLowerCase();
+    return botIndex[key] || null;
+  }
+
+  function getActiveBot(){
+    return activeBot || (botsCatalog.length ? botsCatalog[0] : null);
+  }
+
+  function personaPrefKey(){
+    const bot = getActiveBot();
+    return `${PERSONA_PREF_KEY}.${bot ? bot.slug : 'thevoice'}`;
+  }
+
+  function computeDialogUrl(bot){
+    const base = String(bot?.ws_prefix || `/api/${bot?.slug || 'thevoice'}/ws/`).replace(/\/+$/, '');
+    return `${WS_ORIGIN}${base}/dialog`;
+  }
+
+  function computePreloadUrl(bot){
+    const base = String(bot?.ws_prefix || `/api/${bot?.slug || 'thevoice'}/ws/`).replace(/\/+$/, '');
+    return `${WS_ORIGIN}${base}/preload`;
+  }
+
+  function personaEndpoint(){
+    const bot = getActiveBot();
+    const slug = bot ? bot.slug : 'thevoice';
+    return `/api/${slug}/persona`;
+  }
+
+  function getPersonaMeta(slug){
+    const bot = getActiveBot();
+    if (!bot || !Array.isArray(bot.personas)) return null;
+    const key = (slug || '').toLowerCase();
+    return bot.personas.find((p) => (p.slug || p.name || '').toLowerCase() === key) || null;
+  }
+
+  function renderBotLaunchButtons(){
+    const container = document.getElementById('bot-launch-buttons');
+    if (!container) return;
+    container.innerHTML = '';
+    if (!botsCatalog.length) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary js-open-voice';
+      btn.textContent = 'Launch The Voice';
+      btn.addEventListener('click', () => openOverlayForBot('thevoice'));
+      container.appendChild(btn);
+      return;
+    }
+    botsCatalog.forEach((bot) => {
+      if (bot.status && bot.status !== 'ready') return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary bot-launch-btn js-open-voice';
+      btn.dataset.bot = bot.slug;
+      btn.textContent = bot.slug === 'thevoice' ? 'Launch The Voice' : `Launch ${bot.slug}`;
+      btn.addEventListener('click', () => openOverlayForBot(bot.slug));
+      container.appendChild(btn);
+    });
+  }
+
+  function renderPersonasForBot(bot){
+    if (!personaControls) return;
+    if (!bot || !Array.isArray(bot.personas) || !bot.personas.length) {
+      return; // keep static fallback cards
+    }
+    personaControls.innerHTML = '';
+    bot.personas.forEach((persona) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'persona-card persona-btn';
+      btn.dataset.persona = (persona.slug || persona.name || '').toLowerCase();
+      const label = persona.name || persona.slug;
+      const mode = (persona.output_mode || persona.io_mode || '').toLowerCase();
+      const modeLabel = mode && mode.startsWith('text') ? 'Text persona' : 'Voice persona';
+      btn.innerHTML = `<h3 class="font-bold text-xl">${label}</h3><p class="text-gray-400">${modeLabel}</p>`;
+      btn.addEventListener('click', () => handlePersonaSelection(btn, { persona: btn.dataset.persona }));
+      personaControls.appendChild(btn);
+    });
+  }
+
+  function openOverlayForBot(slug){
+    const candidate = resolveBot(slug) || botsCatalog.find((b) => (b.slug || '').toLowerCase() === String(slug || '').toLowerCase());
+    const chosen = candidate || getActiveBot();
+    if (chosen) {
+      activeBot = chosen;
+      WS_DIALOG = computeDialogUrl(chosen);
+      WS_PRELOAD = computePreloadUrl(chosen);
+      if (chosen.slug) localStorage.setItem(BOT_PREF_KEY, chosen.slug);
+      renderPersonasForBot(chosen);
+      defaultPersona = resolveDefaultPersona();
+      updateActivePersonaDisplay(currentPersona || defaultPersona);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try { ws.close(); } catch {}
+        ws = null;
+        SID = null;
+      }
+    }
+    openOverlay();
+  }
+
   function initUI(){
     // Map view containers
     startScreen       = $('#start-screen');
@@ -122,6 +252,17 @@
     personaControls   = $('#persona-controls');
     backToPersonaBtn  = $('#back-to-persona');
     activePersonaDisplay = $('#active-persona-display');
+    loadBotCatalog();
+    const storedBot = localStorage.getItem(BOT_PREF_KEY);
+    activeBot = resolveBot(storedBot) || botsCatalog.find((b) => (b.status || '').toLowerCase() === 'ready') || botsCatalog[0] || null;
+    if (activeBot) {
+      WS_DIALOG = computeDialogUrl(activeBot);
+      WS_PRELOAD = computePreloadUrl(activeBot);
+    }
+    if (personaControls && activeBot) {
+      renderPersonasForBot(activeBot);
+    }
+    defaultPersona = resolveDefaultPersona();
 
     askUI             = $('#ask-ui');
     askBtn            = $('#askBtn');
@@ -143,6 +284,8 @@
     articleStatus     = $('#article-status');
     liveTextEl        = $('#live-text');
     speakingSunEl     = $('#speaking-sun');
+    liveTextSlot      = liveTextEl ? liveTextEl.closest('.live-text-slot') : null;
+    visualizerSlot    = speakingSunEl ? speakingSunEl.closest('.visualizer-slot') : null;
 
     authGreetingEl        = $('.auth-greeting');
     greetingSunEl         = $('#greeting-visual');
@@ -171,6 +314,7 @@
     }
 
     ensureSunVisualizers();
+    renderBotLaunchButtons();
     voiceOverlay           = $('#voice-overlay');
     voiceOverlayPanel      = voiceOverlay ? $('.voice-overlay__panel', voiceOverlay) : null;
     overlayCloseBtn        = $('#voice-overlay-close');
@@ -222,6 +366,7 @@
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
       try { window.lucide.createIcons(); } catch (err) { console.warn('[UI] lucide render failed', err); }
     }
+    clearLiveText();
   }
 
   function ensureSunVisualizers(){
@@ -271,7 +416,8 @@
     let label = PERSONA_LABELS[key];
     if (!label && key) label = key.charAt(0).toUpperCase() + key.slice(1);
     if (!label) label = '—';
-    activePersonaDisplay.textContent = `Persona: ${label}`;
+    const botLabel = getActiveBot()?.slug ? getActiveBot().slug : 'Bot';
+    activePersonaDisplay.textContent = `${botLabel}: ${label}`;
   }
 
   function setSuggestionsVisible(on){
@@ -301,10 +447,7 @@
       if (parent) parent.classList.add('hidden');
     }
     if (sunOutput) sunOutput.classList.add('hidden');
-    if (liveTextEl) {
-      liveTextEl.textContent = '';
-      liveTextEl.classList.add('hidden');
-    }
+    clearLiveText();
     if (articleStatus) {
       articleStatus.textContent = '';
       articleStatus.classList.add('hidden');
@@ -462,10 +605,7 @@
     setSuggestionsVisible(false);
     showInteractionScreen();
     updateVisualizerState();
-    if (liveTextEl) {
-      liveTextEl.textContent = 'Connecting to the persona…';
-      liveTextEl.classList.remove('hidden');
-    }
+    setLiveText('Connecting to the persona…', 'status');
 
     try {
       await waitForSid();
@@ -479,10 +619,7 @@
         const parent = sunHistoryList.parentElement;
         if (parent) parent.classList.add('hidden');
       }
-      if (liveTextEl) {
-        liveTextEl.textContent = '';
-        liveTextEl.classList.add('hidden');
-      }
+      clearLiveText('status');
       if (persona === 'sun') {
         prepareSunView();
         if (!textChatVisible) {
@@ -509,10 +646,7 @@
       updateVisualizerState();
       showPersonaScreen();
       updateActivePersonaDisplay('');
-      if (liveTextEl) {
-        liveTextEl.textContent = '';
-        liveTextEl.classList.add('hidden');
-      }
+      clearLiveText('status');
     } finally {
       setLoading(false, { skipStatus: hadError });
       if (hadError) {
@@ -597,13 +731,14 @@
         showArticleStatus(true);
         researchActive = false;
         hideResearchStatus();
-        if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); }
+        clearLiveText();
         return;
       }
       if (msg?.type === 'text_stream_start'){
         userInterrupted = false;
         manualInterruptRequested = false;
-        if (liveTextEl){ liveTextEl.textContent=''; liveTextEl.classList.add('hidden'); }
+        clearLiveText('input');
+        setLiveText('', 'output');
         setLoading(true);
         if (researchActive) {
           researchActive = false;
@@ -611,8 +746,18 @@
         }
         return;
       }
-      if (msg?.type === 'text_stream_delta'){ /* intentionally hidden: no text UI */ return; }
+      if (msg?.type === 'text_stream_delta'){
+        const delta = typeof msg.delta === 'string' ? msg.delta : '';
+        appendLiveText(delta, 'output');
+        return;
+      }
       if (msg?.type === 'text_stream_end'){ setLoading(false); return; }
+      if (msg?.type === 'response_text'){
+        if (typeof msg.text === 'string' && msg.text.trim()) {
+          setLiveText(msg.text.trim(), 'output');
+        }
+        return;
+      }
       if (msg?.type === 'sun_progress') {
         if (articleStatus) articleStatus.textContent = msg.message || 'Writing…';
         showArticleStatus(true);
@@ -643,7 +788,6 @@
           streamCodec = DEFAULT_AUDIO_MIME;
           return;
         }
-        if (liveTextEl){ liveTextEl.classList.add('hidden'); }
         setLoading(false); // stop progress when speaking starts
         streamCodec = (msg.codec && typeof msg.codec === 'string') ? msg.codec : DEFAULT_AUDIO_MIME;
         beginStreamPlayback(streamCodec);
@@ -705,7 +849,7 @@
     }
     if (stage === 'cancelled') {
       setLoading(false);
-      if (liveTextEl){ liveTextEl.textContent = ''; liveTextEl.classList.add('hidden'); }
+      clearLiveText('input');
       const reason = String(msg.reason || '');
       if (reason && reason !== 'already_active') {
         setStatus('error');
@@ -723,7 +867,7 @@
     if (stage === 'complete') {
       if (!isSpeaking) setStatus(currentPersona ? 'ready' : 'offline');
       if (!msg.text_present) {
-        if (liveTextEl){ liveTextEl.textContent = ''; liveTextEl.classList.add('hidden'); }
+        clearLiveText('input');
       }
       setLoading(false);
       if (autoListen && !recording && !isSpeaking) {
@@ -733,30 +877,37 @@
   }
 
   function handleAsrTranscript(msg){
-    if (!liveTextEl) return;
     const text = typeof msg.text === 'string' ? msg.text.trim() : '';
     if (!text){
-      liveTextEl.textContent = '';
-      liveTextEl.classList.add('hidden');
+      clearLiveText('input');
       return;
     }
-    liveTextEl.textContent = text;
-    liveTextEl.classList.remove('hidden');
+    setLiveText(text, 'input');
   }
 
   function handleWebResearch(msg){
     const state = String(msg.state || '').toLowerCase();
+    const label = typeof msg.label === 'string' ? msg.label.trim() : '';
     const message = typeof msg.message === 'string' ? msg.message.trim() : '';
+    const banner = label || message;
     if (state === 'pending') {
       researchActive = true;
-      showResearchStatus(message);
-      setStatus('research', message || 'Researching…');
+      showResearchStatus(banner || 'Researching…');
+      setStatus('research', banner || message || 'Researching…');
+      return;
+    }
+    if (state === 'ready') {
+      researchActive = false;
+      hideResearchStatus();
+      if (banner) setStatus('ready', banner);
       return;
     }
     if (state === 'complete') {
       researchActive = false;
       hideResearchStatus();
-      if (!recording && !isSpeaking) {
+      if (banner) {
+        setStatus('ready', banner);
+      } else if (!recording && !isSpeaking) {
         setStatus('processing');
       }
       return;
@@ -778,9 +929,15 @@
   // Persona ACK
   async function setPersona(p){
     if (!SID) throw new Error('No SID');
-    const r = await fetch('/api/thevoice/persona', {
+    const bot = getActiveBot();
+    const endpoint = personaEndpoint();
+    const r = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Session-ID': SID },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Session-ID': SID,
+        'X-Bot': bot?.slug || 'thevoice',
+      },
       body: JSON.stringify({ persona: p })
     });
     if (!r.ok) throw new Error('persona ack failed');
@@ -803,6 +960,11 @@
     if (greetingTimeout) clearTimeout(greetingTimeout);
     greetingTimeout = setTimeout(() => completeGreetingSequence(true), 30000);
 
+    const botSlug = getActiveBot()?.slug || 'thevoice';
+    if (!WS_PRELOAD || botSlug !== 'thevoice') {
+      completeGreetingSequence(true);
+      return;
+    }
     const preloadWS = new WebSocket(WS_PRELOAD);
     const preloadChunks = [];
     preloadWS.binaryType = 'arraybuffer';
@@ -1204,7 +1366,7 @@
       voicePrefState = { ...VOICE_PREF_DEFAULT };
     }
     autoListen = voicePrefState.mode === 'voice' && voicePrefState.granted;
-    const storedPersona = readPref(PERSONA_PREF_KEY);
+    const storedPersona = readPref(personaPrefKey());
     if (storedPersona) {
       defaultPersona = String(storedPersona).trim().toLowerCase() || defaultPersona;
     }
@@ -1252,7 +1414,7 @@
   function persistPersonaPreference(persona){
     if (!persona) return;
     defaultPersona = String(persona).trim().toLowerCase() || defaultPersona;
-    writePref(PERSONA_PREF_KEY, defaultPersona);
+    writePref(personaPrefKey(), defaultPersona);
   }
 
   function persistTextChatState(){
@@ -1281,9 +1443,13 @@
       textChatToggleBtn.textContent = textChatVisible ? hideLabel : showLabel;
       textChatToggleBtn.setAttribute('aria-pressed', String(!!textChatVisible));
     }
+    updateLiveTextView(liveTextBuffer);
   }
 
   function personaSupportsVoice(name){
+    const meta = getPersonaMeta(name);
+    const mode = (meta && (meta.output_mode || meta.io_mode || '') || '').toLowerCase();
+    if (mode && mode.startsWith('text')) return false;
     return (String(name || '').trim().toLowerCase() !== 'sun');
   }
 
@@ -1310,6 +1476,7 @@
       clearAutoRecordingTimer();
       setStatus('offline');
       updateVisualizerState();
+      updateLiveTextView(liveTextBuffer);
       return;
     }
 
@@ -1319,6 +1486,7 @@
       clearAutoRecordingTimer();
       setStatus('ready');
       updateVisualizerState();
+      updateLiveTextView(liveTextBuffer);
       return;
     }
 
@@ -1328,6 +1496,7 @@
       showVoiceConsent('disabled');
       setStatus('ready');
       updateVisualizerState();
+      updateLiveTextView(liveTextBuffer);
       return;
     }
 
@@ -1337,6 +1506,7 @@
       showVoiceConsent('request');
       setStatus('offline');
       updateVisualizerState();
+      updateLiveTextView(liveTextBuffer);
       return;
     }
 
@@ -1345,6 +1515,7 @@
     if (!recording && !isSpeaking) {
       maybeStartRecording({ delay: 220 });
     }
+    updateLiveTextView(liveTextBuffer);
   }
 
   function showVoiceConsent(mode){
@@ -1464,11 +1635,16 @@
   }
 
   function resolveDefaultPersona(){
+    const stored = readPref(personaPrefKey());
+    if (stored) return stored.toLowerCase();
     if (currentPersona) return currentPersona;
-    if (personaSupportsVoice(defaultPersona)) return defaultPersona;
+    const bot = getActiveBot();
+    if (bot && Array.isArray(bot.personas) && bot.personas.length) {
+      return (bot.personas[0].slug || bot.personas[0].name || defaultPersona || 'altman').toLowerCase();
+    }
     const fallback = personaControls && personaControls.querySelector('.persona-btn');
     if (fallback && fallback.dataset.persona) return fallback.dataset.persona.toLowerCase();
-    return 'altman';
+    return defaultPersona || 'altman';
   }
 
   function sendClientEvent(name, payload){
@@ -1571,6 +1747,62 @@
     researchStatusEl.classList.add('hidden');
   }
 
+  function shouldShowLiveText(text){
+    const content = typeof text === 'string' ? text : '';
+    if (!content.trim()) return false;
+    const personaKey = (currentPersona || '').toLowerCase();
+    if (personaKey === 'sun') return true;
+    if (voicePrefState.mode === 'text') return true;
+    return !!textChatVisible;
+  }
+
+  function updateLiveTextView(text){
+    if (!liveTextEl) return;
+    const content = typeof text === 'string' ? text : '';
+    const hasContent = content.trim().length > 0;
+    const shouldRender = hasContent && shouldShowLiveText(content);
+    liveTextEl.textContent = content;
+    liveTextEl.classList.toggle('hidden', !shouldRender);
+    liveTextEl.setAttribute('aria-hidden', shouldRender ? 'false' : 'true');
+    if (liveTextMode) {
+      liveTextEl.dataset.mode = liveTextMode;
+    } else if (liveTextEl.dataset) {
+      delete liveTextEl.dataset.mode;
+    }
+    const slot = liveTextSlot || (liveTextEl.parentElement || null);
+    if (slot) {
+      slot.classList.toggle('has-content', !!shouldRender);
+    }
+  }
+
+  function setLiveText(text, mode){
+    if (mode && mode !== liveTextMode) {
+      liveTextBuffer = '';
+      liveTextMode = mode;
+    } else if (mode) {
+      liveTextMode = mode;
+    }
+    liveTextBuffer = typeof text === 'string' ? text : '';
+    updateLiveTextView(liveTextBuffer);
+  }
+
+  function appendLiveText(delta, mode){
+    const nextMode = mode || liveTextMode || 'status';
+    if (nextMode !== liveTextMode) {
+      liveTextBuffer = '';
+      liveTextMode = nextMode;
+    }
+    liveTextBuffer = (liveTextBuffer || '') + (typeof delta === 'string' ? delta : '');
+    updateLiveTextView(liveTextBuffer);
+  }
+
+  function clearLiveText(mode){
+    if (mode && liveTextMode !== mode) return;
+    liveTextMode = null;
+    liveTextBuffer = '';
+    updateLiveTextView('');
+  }
+
   // UI State Helpers
   function setStatus(state, labelOverride){
     if (!statusBadge) return;
@@ -1661,6 +1893,9 @@
       speakingSunEl.classList.toggle('is-idle', !!idle);
       speakingSunEl.classList.toggle('thinking', !!hasPersona && !isSpeaking && !recording);
     }
+    if (visualizerSlot) {
+      visualizerSlot.classList.toggle('is-active', !!hasPersona);
+    }
   }
 
   function setSpeaking(on){
@@ -1699,7 +1934,8 @@
         btn.addEventListener('click', (evt) => {
           evt.preventDefault();
           lastOverlayTrigger = evt.currentTarget;
-          openOverlay();
+          const targetBot = btn.dataset.bot || 'thevoice';
+          openOverlayForBot(targetBot);
         });
       });
     }

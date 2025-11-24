@@ -15,8 +15,8 @@
         </div>
       </div>
     {% endif %}
-    <div class="hero-actions">
-      <button class="btn btn-primary btn-launch js-open-voice">{% trans "Launch The Voice" %}</button>
+    <div class="hero-actions" id="bot-launch-actions" data-has-polaris-access="{{ has_polaris_access|yesno:'true,false' }}">
+      <div id="bot-launch-buttons" class="bot-launch-buttons"></div>
       <a href="#contact" class="btn btn-secondary">{% trans "Talk to Us" %}</a>
     </div>
     <div class="hero-terminal">
@@ -358,29 +358,35 @@
                 </button>
               </div>
             </section>
-            <main id="output-container" class="output-container">
-              <div id="suggestions" class="suggestions">
-                <h3 class="suggestions-title">{% trans "Try one of these questions:" %}</h3>
-                <div class="suggestions-grid">
-                  <button class="suggestion">{% trans "What are your data sources?" %}</button>
-                  <button class="suggestion">{% trans "Explain your safety and audit model." %}</button>
-                  <button class="suggestion">{% trans "How would you brief a minister on AI risk?" %}</button>
+            <main id="output-container" class="output-container output-container--voice">
+              <div class="output-scroll" id="output-scroll">
+                <div id="suggestions" class="suggestions">
+                  <h3 class="suggestions-title">{% trans "Try one of these questions:" %}</h3>
+                  <div class="suggestions-grid">
+                    <button class="suggestion">{% trans "What are your data sources?" %}</button>
+                    <button class="suggestion">{% trans "Explain your safety and audit model." %}</button>
+                    <button class="suggestion">{% trans "How would you brief a minister on AI risk?" %}</button>
+                  </div>
+                </div>
+                <div class="live-text-slot">
+                  <div id="live-text" class="live-text hidden" aria-hidden="true"></div>
+                </div>
+                <div id="sun-output" class="hidden">
+                  <div id="article-status" class="hidden">{% trans "Writing…" %}</div>
+                  <article class="sun-article-content">
+                    <h1 class="headline" id="sun-headline"></h1>
+                    <h2 class="subheadline" id="sun-subheadline"></h2>
+                    <div class="article-body" id="sun-body"></div>
+                  </article>
+                  <aside id="sun-history" class="hidden">
+                    <h4 class="font-semibold mb-2">{% trans "History" %}</h4>
+                    <ul id="sun-history-list"></ul>
+                  </aside>
                 </div>
               </div>
-              <div id="live-text" class="live-text hidden" aria-hidden="true"></div>
-              {% translate 'Speaking…' as speaking_label %}
-              {% include 'chat/components/sun_visualizer.html' with element_id='speaking-sun' extra_classes='hidden' aria_live='polite' aria_label=speaking_label %}
-              <div id="sun-output" class="hidden">
-                <div id="article-status" class="hidden">{% trans "Writing…" %}</div>
-                <article class="sun-article-content">
-                  <h1 class="headline" id="sun-headline"></h1>
-                  <h2 class="subheadline" id="sun-subheadline"></h2>
-                  <div class="article-body" id="sun-body"></div>
-                </article>
-                <aside id="sun-history" class="hidden">
-                  <h4 class="font-semibold mb-2">{% trans "History" %}</h4>
-                  <ul id="sun-history-list"></ul>
-                </aside>
+              <div class="visualizer-slot">
+                {% translate 'Speaking…' as speaking_label %}
+                {% include 'chat/components/sun_visualizer.html' with element_id='speaking-sun' extra_classes='hidden' aria_live='polite' aria_label=speaking_label %}
               </div>
             </main>
             <div id="research-status" class="research-indicator hidden" role="status" aria-live="polite"></div>
@@ -433,7 +439,7 @@
             </svg>
           </div>
           <h1 class="text-5xl md:text-6xl font-black tracking-tight header-glow">Polaris</h1>
-          <p class="mt-4 text-lg md:text-xl text-gray-300">{% trans "Structured crisis analysis with a single, fixed persona." %}</p>
+          <p class="mt-4 text-lg md:text-xl text-gray-300">{% trans "Structured crisis analysis with a dedicated Polaris bot." %}</p>
           <div class="onboarding mt-12 mb-8">
             <div class="onboard-step"><span>1</span> {% trans "Press Start to connect to Polaris." %}</div>
             <div class="onboard-step"><span>2</span> {% trans "Ask by microphone or keyboard." %}</div>
@@ -450,12 +456,13 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg>
               <span>{% trans "Close" %}</span>
             </button>
-            <div class="active-persona-display">{% trans "Persona: Polaris" %}</div>
+            <div class="active-persona-display">{% trans "Polaris Bot" %}</div>
             <span id="polaris-status" class="status-badge">{% trans "Offline" %}</span>
           </header>
           <main class="output-container">
             <ul id="polaris-transcript" class="transcript-list" aria-live="polite"></ul>
           </main>
+          <div id="polaris-research-status" class="research-indicator hidden" role="status" aria-live="polite"></div>
           <div id="polaris-progress" class="progress hidden"><div class="bar"></div></div>
           <footer class="input-area">
             <form id="polaris-typed-form" class="typed-form">
@@ -477,4 +484,5 @@
 <button class="scroll-to-top" id="scrollToTopBtn" aria-label="{% trans 'Scroll to top' %}">
   <i data-lucide="arrow-up"></i>
 </button>
+<script id="bot-catalog-data" type="application/json">{{ bot_catalog_json|default:"[]"|safe }}</script>
 {% endblock %}

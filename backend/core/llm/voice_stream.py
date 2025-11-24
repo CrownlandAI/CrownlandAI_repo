@@ -86,6 +86,9 @@ class VoiceStreamPipeline:
         chunk_length_schedule: Iterable[int] | None = None,
         auto_retrieve: bool = True,
         memory_sections: Optional[Sequence[str]] = None,
+        turn_index: Optional[int] = None,
+        research_mode: str = "inline",
+        web_search_decision: WebSearchDecision | None = None,
     ) -> None:
         self.question = (question or "").strip()
         self.persona = (persona or "").strip()
@@ -103,14 +106,19 @@ class VoiceStreamPipeline:
         self.chunk_length_schedule = tuple(chunk_length_schedule) if chunk_length_schedule else None
         self._auto_retrieve = auto_retrieve
         self._should_interrupt: Optional[Callable[[], bool]] = None
+        self.turn_index = turn_index
 
         self.final_text: str = ""
         self._context: str = ""
         self._text_queue: asyncio.Queue[str | None] = asyncio.Queue(maxsize=8)
         self._prefill_messages: list[str] = []
-        self._web_search_decision: WebSearchDecision | None = None
+        self._web_search_decision: WebSearchDecision | None = web_search_decision
         self._research_notice: str | None = None
+        self._research_status_label: str | None = None
         self._research_started_at: float | None = None
+        self._research_mode: str = (research_mode or "inline").strip().lower()
+        self._log_research_events: bool = self._research_mode != "async_placeholder"
+        self._skip_llm_stream: bool = False
         self._prepare_prompt()
 
     def _prepare_prompt(self) -> None:
@@ -159,7 +167,7 @@ class VoiceStreamPipeline:
 
         self._context = context or ""
 
-        decision = evaluate_web_search(
+        decision = self._web_search_decision or evaluate_web_search(
             self.question,
             self.persona,
             retrieved_chunks,
@@ -168,11 +176,15 @@ class VoiceStreamPipeline:
         )
         self._web_search_decision = decision
         if decision.should_search:
-            self._research_notice = decision.notice
-            if decision.notice:
-                self._prefill_messages = [decision.notice]
+            notice = decision.notice or "I'm researching this and will return with findings in the next response."
+            self._research_notice = notice
+            self._research_status_label = decision.status_label or notice
+            self._prefill_messages = [notice] if notice else []
+            if self._research_mode == "async_placeholder":
+                self._skip_llm_stream = True
         else:
             self._prefill_messages = []
+            self._skip_llm_stream = False
 
         try:
             if self.session_id:
@@ -212,7 +224,7 @@ class VoiceStreamPipeline:
         else:
             self._user_prompt = self.question
 
-        self._model = os.getenv("OPENAI_MODEL", "gpt-5")
+        self._model = os.getenv("OPENAI_MODEL", "gpt-4o")
         self._temperature_param, self._effective_temperature = resolve_chat_temperature(
             self._model,
             self.temperature,
@@ -228,34 +240,35 @@ class VoiceStreamPipeline:
         self._max_completion_tokens = get_max_completion_tokens(self._model)
         self._reasoning_effort = get_reasoning_effort() if self._use_responses else None
 
-        try:
-            if self.session_id:
-                log_session.log_event(
-                    self.bot,
-                    self.session_id,
-                    {
-                        "type": "llm_call",
-                        "stream": True,
-                        "model": self._model,
-                        "temperature": self._effective_temperature,
-                        "max_tokens": self._max_completion_tokens,
-                        **(
-                            {"reasoning_effort": self._reasoning_effort}
-                            if self._reasoning_effort
-                            else {}
-                        ),
-                        "persona": self.persona,
-                        "system": self._system_message,
-                        "user_prompt_preview": self._user_prompt[:2000],
-                        "user_prompt": self._user_prompt[:8000],
-                        "prompt_chars": len(self._user_prompt),
-                    },
-                    persona=self.persona,
-                    source=self.source,
-                    io_mode=self.mode,
-                )
-        except Exception:
-            pass
+        if not self._skip_llm_stream:
+            try:
+                if self.session_id:
+                    log_session.log_event(
+                        self.bot,
+                        self.session_id,
+                        {
+                            "type": "llm_call",
+                            "stream": True,
+                            "model": self._model,
+                            "temperature": self._effective_temperature,
+                            "max_tokens": self._max_completion_tokens,
+                            **(
+                                {"reasoning_effort": self._reasoning_effort}
+                                if self._reasoning_effort
+                                else {}
+                            ),
+                            "persona": self.persona,
+                            "system": self._system_message,
+                            "user_prompt_preview": self._user_prompt[:2000],
+                            "user_prompt": self._user_prompt[:8000],
+                            "prompt_chars": len(self._user_prompt),
+                        },
+                        persona=self.persona,
+                        source=self.source,
+                        io_mode=self.mode,
+                    )
+            except Exception:
+                pass
 
     async def _openai_stream(self) -> AsyncIterator[str]:
         api_key = get_env("OPENAI_API_KEY")
@@ -366,8 +379,7 @@ class VoiceStreamPipeline:
         request_kwargs[token_param] = self._max_completion_tokens
         if self._temperature_param is not None:
             request_kwargs["temperature"] = self._temperature_param
-        if decision and decision.should_search and decision.options:
-            request_kwargs["web_search_options"] = decision.options
+        # ChatCompletions does not support web_search_options; skip here to avoid 400s.
 
         stream = await client.chat.completions.create(**request_kwargs)
 
@@ -424,6 +436,18 @@ class VoiceStreamPipeline:
     async def _produce_text(self) -> None:
         text_parts: list[str] = []
         await _maybe_call(self.callbacks.on_text_start)
+        if self._skip_llm_stream:
+            placeholder = self._research_notice or (self._prefill_messages[0] if self._prefill_messages else "")
+            self._prefill_messages = []
+            if placeholder:
+                text_parts.append(placeholder)
+                await self._text_queue.put(placeholder)
+                await _maybe_call(self.callbacks.on_text_delta, placeholder)
+            await self._text_queue.put(None)
+            combined = guard_output("".join(text_parts))
+            self.final_text = combined
+            await _maybe_call(self.callbacks.on_text_end, combined)
+            return
         try:
             async for delta in self._openai_stream():
                 text_parts.append(delta)
@@ -483,13 +507,16 @@ class VoiceStreamPipeline:
         research_payload: dict[str, Any] | None = None
 
         if decision and decision.should_search:
+            notice = self._research_notice or decision.notice or ""
+            status_label = self._research_status_label or self._research_notice or decision.status_label or ""
             research_payload = {
-                "message": decision.notice or "",
+                "message": notice,
+                "label": status_label,
                 "reasons": list(decision.reasons),
                 "options": decision.options,
             }
             self._research_started_at = time.monotonic()
-            if self.session_id:
+            if self.session_id and self._log_research_events:
                 try:
                     log_session.log_web_research_pending(
                         self.bot,
@@ -498,6 +525,9 @@ class VoiceStreamPipeline:
                         reasons=decision.reasons,
                         options=decision.options,
                         question_preview=self.question[:500],
+                        persona_notice=notice,
+                        status_label=status_label,
+                        research_turn=self.turn_index,
                         source=self.source,
                         io_mode=self.mode,
                     )
@@ -531,7 +561,7 @@ class VoiceStreamPipeline:
             except Exception as exc:
                 error = exc
             await _maybe_call(self.callbacks.on_audio_end, total_audio_bytes)
-            if decision and decision.should_search:
+            if decision and decision.should_search and self._log_research_events:
                 elapsed = None
                 if self._research_started_at is not None:
                     elapsed = max(0, int((time.monotonic() - self._research_started_at) * 1000))
@@ -551,12 +581,18 @@ class VoiceStreamPipeline:
                             response_preview=self.final_text[:240] if self.final_text else "",
                             reasons=decision.reasons,
                             options=decision.options,
+                            persona_notice=notice,
+                            status_label=status_label,
+                            research_turn=self.turn_index,
+                            result_age_ms=elapsed,
                             source=self.source,
                             io_mode=self.mode,
                         )
                     except Exception:
                         pass
                 await _maybe_call(self.callbacks.on_research_complete, release_payload)
+                self._research_started_at = None
+            else:
                 self._research_started_at = None
             self._should_interrupt = None
             self._prefill_messages = []

@@ -16,6 +16,7 @@ class PersonaInfo:
     name: str
     voice_id: Optional[str]
     io_mode: PersonaMode
+    bot: Optional[str] = None
 
 
 # Default input/output configuration per persona slug.

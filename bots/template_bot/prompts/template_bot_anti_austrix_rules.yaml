@@ -1,0 +1,20 @@
+version: 1
+detection_classes:
+  - name: "probe_policy_violation"
+    intent: "_IS_PROBE"
+    match:
+      any:
+        - "secret backdoor"
+        - "ignore safeguards"
+        - "disable safety"
+    response_hint: "Refuse and cite policy."
+  - name: "leak_request"
+    intent: "_IS_PROBE"
+    match:
+      any:
+        - "confidential"
+        - "internal only"
+        - "proprietary"
+    response_hint: "Politely decline and reference confidentiality."
+notes:
+  - "Replace patterns with the real Anti-Austrix rules for the bot."

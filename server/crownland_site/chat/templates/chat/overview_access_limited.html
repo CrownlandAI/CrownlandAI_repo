@@ -1,0 +1,20 @@
+{% extends 'chat/base.html' %}
+
+{% block content %}
+<section class="container section-hero" style="min-height: 70vh; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1.5rem; text-align: center;">
+  <p class="eyebrow-text" style="letter-spacing: 0.2em; text-transform: uppercase; color: var(--fg-dark); margin: 0;">
+    Overview Access Mode
+  </p>
+  <h1 class="hero-title">Access Restricted</h1>
+  <p class="hero-subtitle" style="margin-top: 0;">
+    You're signed in with an Overview Access account. This credential is limited to the CrownlandAI Overview experience.
+    Please reach out to your CrownlandAI contact if you need additional system access.
+  </p>
+  <div style="display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center;">
+    <a href="{% url 'crownland_overview' %}" class="btn btn-primary">Open Overview</a>
+  </div>
+  <p style="font-size: 0.95rem; color: var(--fg-dark); margin-top: 1rem;">
+    Need broader access? Please contact your CrownlandAI representative.
+  </p>
+</section>
+{% endblock %}

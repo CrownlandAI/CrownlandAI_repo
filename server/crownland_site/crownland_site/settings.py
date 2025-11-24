@@ -1,7 +1,8 @@
 import os
 from pathlib import Path
 
-from backend.core.paths import VAR_ROOT
+from backend.core.paths import ROOT as CROWN_ROOT
+from backend.core.paths import SYSTEM_MAP, VAR_ROOT
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -21,6 +22,8 @@ INSTALLED_APPS = [
     "server.crownland_site.chat",
     # Telemetry / admin logging of conversations
     "server.crownland_site.telemetry",
+    # Bot blueprint wizard
+    "server.crownland_site.botbuilder",
 ]
 
 MIDDLEWARE = [
@@ -29,6 +32,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "server.crownland_site.chat.middleware.OverviewAccessRestrictionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -84,3 +88,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/accounts/login/"
+
+# Bot builder defaults
+BOTBUILDER_ROOT = Path(os.environ.get("BOTBUILDER_ROOT") or CROWN_ROOT)
+BOTBUILDER_SYSTEM_MAP = Path(os.environ.get("BOTBUILDER_SYSTEM_MAP") or SYSTEM_MAP)

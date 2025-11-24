@@ -1,0 +1,20 @@
+sources:
+  - id: "template_manual"
+    path: "../../data/embeddings/template_bot/manuals/*.md"
+    category: "manual"
+    chunk_size: 800
+    chunk_overlap: 120
+  - id: "template_faq"
+    path: "../../data/embeddings/template_bot/faq/*.md"
+    category: "faq"
+    chunk_size: 600
+    chunk_overlap: 80
+anti_austrix:
+  - id: "template_guardrails"
+    path: "../../data/embeddings/template_bot/anti_austrix/*.md"
+    category: "anti-austrix"
+    chunk_size: 400
+    chunk_overlap: 40
+notes:
+  - "Adjust chunk sizes once real documents are known."
+  - "Keep anti-austrix material separate for traceability."
