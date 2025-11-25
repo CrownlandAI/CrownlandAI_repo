@@ -36,6 +36,7 @@
   let startButton; let closeButton; let sessionCloseButton;
   let statusBadge; let transcriptList; let progressEl; let researchStatusEl;
   let typedForm; let typedInput; let recordButton;
+  let viewVisualBtn; let viewTextBtn; let visualWrapper; let visualizerEl;
 
   let ws = null;
   let sid = null;
@@ -56,6 +57,9 @@
   let streamTextBuffer = '';
   let streamEnded = false;
   let researchActive = false;
+  let researchLock = false;
+  let inputsEnabled = false;
+  let viewMode = 'visual';
 
   document.addEventListener('DOMContentLoaded', init);
 
@@ -75,6 +79,10 @@
     typedForm = document.getElementById('polaris-typed-form');
     typedInput = document.getElementById('polaris-typed-input');
     recordButton = document.getElementById('polaris-record');
+    viewVisualBtn = document.getElementById('polaris-view-visual');
+    viewTextBtn = document.getElementById('polaris-view-text');
+    visualWrapper = document.getElementById('polaris-visual-wrapper');
+    visualizerEl = document.getElementById('polaris-visual');
 
     const openButtons = document.querySelectorAll('.js-open-polaris');
     openButtons.forEach(btn => btn.addEventListener('click', openOverlay));
@@ -85,6 +93,8 @@
     if (startButton) startButton.addEventListener('click', beginSession);
     if (typedForm) typedForm.addEventListener('submit', handleTypedSubmit);
     if (recordButton) recordButton.addEventListener('click', toggleRecording);
+    if (viewVisualBtn) viewVisualBtn.addEventListener('click', () => setViewMode('visual'));
+    if (viewTextBtn) viewTextBtn.addEventListener('click', () => setViewMode('text'));
 
     overlay.addEventListener('keydown', (evt) => {
       if (evt.key === 'Escape') {
@@ -123,16 +133,21 @@
     ensureConnection();
     enableInputs(false);
     appendSystemMessage('Session initialised. Preparing Polaris.');
+    setViewMode('visual');
   }
 
   function resetUi(){
     if (transcriptList) transcriptList.innerHTML = '';
     if (typedInput) typedInput.value = '';
     researchActive = false;
+    researchLock = false;
     hideResearchStatus();
     enableInputs(false);
     setLoading(false);
     setStatus('offline');
+    setViewMode('visual');
+    setVisualizerState({ speaking: false, listening: false, thinking: false });
+    stopVisualizerAudio();
   }
 
   function showStartScreen(){
@@ -158,6 +173,7 @@
     ws.onclose = () => {
       sid = null;
       researchActive = false;
+      researchLock = false;
       hideResearchStatus();
       setStatus('offline');
       enableInputs(false);
@@ -205,8 +221,10 @@
           if (msg.delta) streamTextBuffer += msg.delta;
           break;
         case 'text_stream_end':
-          setLoading(false);
-          break;
+      setLoading(false);
+      setResearchLock(false);
+      setVisualizerState({ speaking: false, listening: false, thinking: false });
+      break;
         case 'audio_stream_start':
           streamCodec = msg.codec || DEFAULT_AUDIO_MIME;
           beginStreamPlayback(streamCodec);
@@ -276,6 +294,7 @@
     const banner = label || message;
     if (state === 'pending'){
       researchActive = true;
+      setResearchLock(true);
       showResearchStatus(banner || 'Researching…');
       setStatus('research', banner || message || 'Researching…');
       return;
@@ -301,10 +320,12 @@
       showResearchStatus('Research konnte nicht abgeschlossen werden.');
       if (!streamActive) setStatus('processing');
       setTimeout(() => { if (!researchActive) hideResearchStatus(); }, 2000);
+      setResearchLock(false);
       return;
     }
     researchActive = false;
     hideResearchStatus();
+    setResearchLock(false);
   }
 
   function handleTypedSubmit(evt){
@@ -318,6 +339,7 @@
   }
 
   function toggleRecording(){
+    if (researchLock) return;
     if (recording){
       stopRecording();
     } else {
@@ -329,7 +351,7 @@
   }
 
   async function startRecording(){
-    if (recording) return;
+    if (recording || researchLock) return;
     try {
       const codec = selectCodec();
       if (!codec){
@@ -363,6 +385,7 @@
       recording = true;
       if (recordButton) recordButton.classList.add('recording');
       setStatus('listening');
+      setVisualizerState({ speaking: false, listening: true, thinking: false });
       startSilenceDetector(mediaStream, mediaRecorder);
     } catch (err){
       cleanupStream();
@@ -450,6 +473,10 @@
       return;
     }
     lastSent = { norm, at: now };
+    if (researchLock) {
+      appendSystemMessage('Research in progress—please wait for the answer.');
+      return;
+    }
     ensureConnection();
     waitForSid().then(() => {
       if (!ws || ws.readyState !== WebSocket.OPEN){
@@ -473,12 +500,27 @@
   }
 
   function enableInputs(isEnabled){
+    inputsEnabled = !!isEnabled;
+    applyInputState();
+  }
+
+  function setResearchLock(lock){
+    researchLock = !!lock;
+    applyInputState();
+  }
+
+  function applyInputState(){
+    const canUse = inputsEnabled && !researchLock;
     if (typedInput){
-      typedInput.disabled = !isEnabled;
+      typedInput.disabled = !canUse;
+    }
+    if (typedForm){
+      const submitBtn = typedForm.querySelector('button[type=\"submit\"]');
+      if (submitBtn) submitBtn.disabled = !canUse;
     }
     if (recordButton){
-      recordButton.disabled = !isEnabled;
-      recordButton.classList.toggle('disabled', !isEnabled);
+      recordButton.disabled = !canUse;
+      recordButton.classList.toggle('disabled', !canUse);
     }
   }
 
@@ -515,21 +557,27 @@
     switch (state){
       case 'ready':
         statusBadge.classList.add('ready');
+        setVisualizerState({ speaking: false, listening: false, thinking: true });
         break;
       case 'listening':
         statusBadge.classList.add('listening');
+        setVisualizerState({ speaking: false, listening: true, thinking: false });
         break;
       case 'processing':
         statusBadge.classList.add('processing');
+        setVisualizerState({ speaking: false, listening: false, thinking: true });
         break;
       case 'research':
         statusBadge.classList.add('research');
+        setVisualizerState({ speaking: false, listening: false, thinking: true });
         break;
       case 'playing':
         statusBadge.classList.add('playing');
+        setVisualizerState({ speaking: true, listening: false, thinking: false });
         break;
       case 'error':
         statusBadge.classList.add('error');
+        setVisualizerState({ speaking: false, listening: false, thinking: false });
         break;
       default:
         break;
@@ -776,6 +824,24 @@
     } finally {
       setLoading(false);
     }
+  }
+
+  function setViewMode(mode){
+    const next = mode === 'text' ? 'text' : 'visual';
+    viewMode = next;
+    if (viewVisualBtn) viewVisualBtn.classList.toggle('active', next === 'visual');
+    if (viewTextBtn) viewTextBtn.classList.toggle('active', next === 'text');
+    if (visualWrapper) visualWrapper.classList.toggle('hidden', next !== 'visual');
+    if (transcriptList) transcriptList.classList.toggle('hidden', next !== 'text');
+  }
+
+  function setVisualizerState({ speaking, listening, thinking }){
+    if (!visualizerEl) return;
+    const level = speaking ? 0.9 : listening ? 0.3 : thinking ? 0.12 : 0.02;
+    visualizerEl.style.setProperty('--speak', level.toFixed(3));
+    visualizerEl.classList.toggle('is-speaking', !!speaking);
+    visualizerEl.classList.toggle('is-listening', !!listening);
+    visualizerEl.classList.toggle('thinking', !!thinking);
   }
 
   function stopAudioPlayback(){

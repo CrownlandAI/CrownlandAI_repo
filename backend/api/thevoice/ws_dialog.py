@@ -24,7 +24,7 @@ from backend.core.persona import session as session_state
 from backend.core import embeddings
 from backend.core import metrics as core_metrics
 from backend.core.llm.response import generate_sun_article, generate_response
-from backend.core.llm.web_search import evaluate_web_search
+from backend.core.llm.web_search import WebSearchDecision, evaluate_web_search
 from backend.core.llm.prompt_assembly import build_system_message
 from backend.core.llm import research_queue
 from backend.core.openai_utils import (
@@ -554,13 +554,20 @@ async def thevoice_dialog(ws: WebSocket):
                                 )
                             except Exception:
                                 pass
+                            # Re-use session memory + grounding when streaming the automatic answer.
+                            mem_sections = [f"Web research result:\n{result.text}"]
                             try:
-                                # drop ready result from queue to avoid duplicate consumption
-                                await research_queue.consume_ready_result(ws.state.sid)
+                                extra_mem = build_memory_sections(memory, persona, recent_limit=2)
+                                if extra_mem:
+                                    mem_sections.extend(extra_mem)
                             except Exception:
                                 pass
-                            mem_sections = [f"Web research result:\n{result.text}"]
                             question_text = result.question or filtered_text
+                            try:
+                                ws.state.interrupt_requested = False
+                                await ws.send_json({"type": "interrupt"})
+                            except Exception:
+                                pass
                             try:
                                 ws.state.turn_index = getattr(ws.state, "turn_index", 0) + 1
                                 turn_idx = ws.state.turn_index
@@ -573,7 +580,7 @@ async def thevoice_dialog(ws: WebSocket):
                                     bot_name=BOT_NAME,
                                     persona=persona,
                                     filtered_text=question_text,
-                                    grounding=None,
+                                    grounding=grounding_payload,
                                     memory_sections=mem_sections,
                                     io_mode=io_mode,
                                     sid=ws.state.sid,
@@ -592,8 +599,13 @@ async def thevoice_dialog(ws: WebSocket):
                                     auto_retrieve=True,
                                     turn_index=turn_idx,
                                     research_mode="inline",
-                                    research_decision=None,
+                                    research_decision=WebSearchDecision(should_search=False),
                                 )
+                                try:
+                                    # drop ready result after successful auto-answer to avoid duplicate reuse
+                                    await research_queue.consume_ready_result(ws.state.sid)
+                                except Exception:
+                                    pass
                             except Exception as exc:
                                 log.warning("[dialog] auto answer after research failed: %s", exc)
 
@@ -606,7 +618,7 @@ async def thevoice_dialog(ws: WebSocket):
                     else filtered_text
                 )
                 base_model_name = os.getenv("OPENAI_MODEL", "gpt-4o")
-                research_model_name = os.getenv("OPENAI_RESEARCH_MODEL", "").strip() or None
+                research_model_name = os.getenv("OPENAI_RESEARCH_MODEL", "").strip() or "gpt-5.1"
                 model_name = research_model_name if research_model_name else base_model_name
                 reasoning_effort = get_reasoning_effort() if should_use_responses_api(model_name) else None
                 await research_queue.enqueue_research(

@@ -21,6 +21,7 @@ from backend.core.openai_utils import (
     resolve_chat_temperature,
     should_use_responses_api,
 )
+from backend.core.llm.web_search import WebSearchDecision, build_web_search_tooling
 from .response import _collect_output_text
 
 log = logging.getLogger("crownland.research_queue")
@@ -185,6 +186,9 @@ async def _run_job(job: _ResearchJob) -> None:
                     bool(job.options),
                     (job.question or "")[:120],
                 )
+                search_payload = build_web_search_tooling(
+                    WebSearchDecision(should_search=bool(job.options), options=job.options)
+                )
                 if use_responses:
                     request_payload = {
                         "model": model_name,
@@ -197,8 +201,13 @@ async def _run_job(job: _ResearchJob) -> None:
                     }
                     if job.send_temperature is not None:
                         request_payload["temperature"] = job.send_temperature
-                    if job.options:
-                        request_payload["web_search_options"] = job.options
+                    # Responses API rejects `web_search_options`; pass only tooling.
+                    request_payload.update(
+                        build_web_search_tooling(
+                            WebSearchDecision(should_search=bool(job.options), options=job.options),
+                            include_options=False,
+                        )
+                    )
                     resp = await client.responses.create(**request_payload)
                     raw_text = _collect_output_text(resp)
                 else:
@@ -213,9 +222,9 @@ async def _run_job(job: _ResearchJob) -> None:
                     request_payload[token_param] = job.max_tokens
                     if job.send_temperature is not None:
                         request_payload["temperature"] = job.send_temperature
-                    if job.options:
+                    if search_payload:
                         log.debug(
-                            "Skipping web_search_options for research model %s (chat.completions does not support it)",
+                            "Skipping web search tooling for research model %s (chat.completions does not support it)",
                             model_name,
                         )
                     resp = await client.chat.completions.create(**request_payload)
@@ -228,7 +237,15 @@ async def _run_job(job: _ResearchJob) -> None:
             except Exception as exc:
                 last_exc = exc
                 message = str(exc).lower()
-                unsupported = "web search options not supported" in message
+                unsupported = any(
+                    snippet in message
+                    for snippet in (
+                        "web search options not supported",
+                        "web_search_options",
+                        "web search is not enabled",
+                        "type: web_search",
+                    )
+                )
                 log.warning(
                     "Research job %s failed on model %s (responses=%s): %s",
                     job.job_id,
@@ -238,18 +255,18 @@ async def _run_job(job: _ResearchJob) -> None:
                 )
                 if unsupported and model_name != fallback_model:
                     log.warning(
-                        "Research model %s rejected web_search_options; retrying with fallback %s",
+                        "Research model %s rejected web search tooling/options; retrying with fallback %s",
                         model_name,
                         fallback_model or "(none)",
                     )
                     continue
                 if unsupported and model_name == fallback_model:
                     log.warning(
-                        "Fallback research model %s still rejects web_search_options; retrying without web search.",
+                        "Fallback research model %s still rejects web search tooling/options; retrying without web search.",
                         model_name,
                     )
                     try:
-                        # Final graceful degradation: drop web_search_options to return a reply instead of empty.
+                        # Final graceful degradation: drop web_search to return a reply instead of empty.
                         if use_responses:
                             req = {
                                 "model": model_name,

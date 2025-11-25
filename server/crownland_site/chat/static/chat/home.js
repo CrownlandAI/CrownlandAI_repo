@@ -51,6 +51,7 @@
   let streamEnded = false;
   let isSpeaking = false;
   let researchActive = false;
+  let researchLock = false;
 
   // Simple dedup for rapid identical sends
   let _lastSent = { norm: '', t: 0 };
@@ -430,6 +431,7 @@
     const defaultView = (opts.defaultView || 'start').toLowerCase();
     currentPersona = null;
     pendingPersona = null;
+    setResearchLock(false);
     autoPersonaLaunch = null;
     userInterrupted = false;
     manualInterruptRequested = false;
@@ -457,6 +459,7 @@
       try { typedInput.disabled = true; } catch {}
     }
     if (askBtn) askBtn.disabled = true;
+    updateTextInputState();
     if (personaControls){
       personaControls.querySelectorAll('.persona-btn').forEach(btn => {
         btn.classList.remove('active');
@@ -581,9 +584,7 @@
     updateActivePersonaDisplay(persona);
 
     if (askBtn) askBtn.disabled = true;
-    if (typedInput) {
-      try { typedInput.disabled = false; } catch {}
-    }
+    updateTextInputState();
 
     if (personaControls){
       personaControls.querySelectorAll('.persona-btn').forEach((el) => {
@@ -613,6 +614,7 @@
       currentPersona = persona;
       pendingPersona = null;
       updateVisualizerState();
+      updateTextInputState();
       sunHistory = [];
       if (sunHistoryList) {
         sunHistoryList.innerHTML = '';
@@ -637,6 +639,7 @@
       persistPersonaPreference(persona);
       setStatus('ready');
       updateVoicePreferenceUI();
+      updateTextInputState();
     } catch (err) {
       console.warn('[Persona] ACK failed', err);
       targetBtn.classList.remove('active');
@@ -698,6 +701,7 @@
       userInterrupted = false;
       manualInterruptRequested = false;
       setStatus('offline');
+      setResearchLock(false);
     };
   }
 
@@ -716,6 +720,7 @@
       if (msg?.type === 'ready' && msg?.sid){
         SID = msg.sid;
         setStatus('ready');
+        setResearchLock(false);
         updateVoicePreferenceUI();
         researchActive = false;
         hideResearchStatus();
@@ -731,6 +736,7 @@
         showArticleStatus(true);
         researchActive = false;
         hideResearchStatus();
+        setResearchLock(false);
         clearLiveText();
         return;
       }
@@ -751,7 +757,11 @@
         appendLiveText(delta, 'output');
         return;
       }
-      if (msg?.type === 'text_stream_end'){ setLoading(false); return; }
+      if (msg?.type === 'text_stream_end'){
+        setLoading(false);
+        if (!streamActive) setResearchLock(false);
+        return;
+      }
       if (msg?.type === 'response_text'){
         if (typeof msg.text === 'string' && msg.text.trim()) {
           setLiveText(msg.text.trim(), 'output');
@@ -813,6 +823,7 @@
           setSpeaking(false);
           if (autoListen) maybeStartRecording({ delay: 220 });
         }
+        setResearchLock(false);
         return;
       }
       if (msg?.type === 'diagnostic'){ console.warn('[WS diag]', msg); return; }
@@ -885,6 +896,27 @@
     setLiveText(text, 'input');
   }
 
+  function setResearchLock(lockOn){
+    researchLock = !!lockOn;
+    if (researchLock) {
+      stopRecording();
+      clearAutoRecordingTimer();
+    }
+    updateVoicePreferenceUI();
+    updateTextInputState();
+  }
+
+  function updateTextInputState(){
+    const allow = !!(currentPersona || pendingPersona) && !researchLock;
+    if (typedInput) {
+      try { typedInput.disabled = !allow; } catch {}
+    }
+    if (typedForm){
+      const submitBtn = typedForm.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = !allow;
+    }
+  }
+
   function handleWebResearch(msg){
     const state = String(msg.state || '').toLowerCase();
     const label = typeof msg.label === 'string' ? msg.label.trim() : '';
@@ -892,6 +924,7 @@
     const banner = label || message;
     if (state === 'pending') {
       researchActive = true;
+      setResearchLock(true);
       showResearchStatus(banner || 'Researching…');
       setStatus('research', banner || message || 'Researching…');
       return;
@@ -919,11 +952,13 @@
       setTimeout(() => {
         if (!researchActive) hideResearchStatus();
       }, 2000);
+      setResearchLock(false);
       return;
     }
     // default: clear any banner
     researchActive = false;
     hideResearchStatus();
+    setResearchLock(false);
   }
 
   // Persona ACK
@@ -1024,6 +1059,7 @@
   }
 
   async function startRecording(){
+    if (researchLock) return;
     if (!canRecordVoice()) {
       if (voicePrefState.mode === 'voice' && !voicePrefState.granted) {
         showVoiceConsent('request');
@@ -1102,6 +1138,10 @@
   // Send typed text directly over dialog WS
   function sendText(text){
     if (!text || !SID || !currentPersona) return;
+    if (researchLock) {
+      setLiveText('Research in progress. Please wait for the answer.', 'status');
+      return;
+    }
 
     // Hide suggestions on first interaction
     setSuggestionsVisible(false);
@@ -1462,7 +1502,7 @@
     autoListen = consentGranted && voiceCapable && hasPersona;
 
     if (askBtn) {
-      const enabled = voiceCapable && wantsVoice && consentGranted && hasPersona;
+      const enabled = voiceCapable && wantsVoice && consentGranted && hasPersona && !researchLock;
       askBtn.disabled = !enabled;
       askBtn.setAttribute('aria-disabled', String(!enabled));
     }
@@ -1611,7 +1651,7 @@
   }
 
   function maybeStartRecording(opts = {}){
-    if (!autoListen || !canRecordVoice()) return;
+    if (!autoListen || !canRecordVoice() || researchLock) return;
     if (recording || isSpeaking) return;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     if (progressEl && !progressEl.classList.contains('hidden')) return;
@@ -1619,7 +1659,7 @@
     const delay = Math.max(0, Number.isFinite(opts.delay) ? Number(opts.delay) : 180);
     clearAutoRecordingTimer();
     autoResumeTimer = setTimeout(() => {
-      if (!autoListen || !canRecordVoice() || recording || isSpeaking) return;
+      if (!autoListen || !canRecordVoice() || recording || isSpeaking || researchLock) return;
       startRecording();
     }, delay);
   }

@@ -449,7 +449,7 @@
         </div>
       </section>
 
-      <section id="polaris-session" class="voice-view">
+          <section id="polaris-session" class="voice-view">
         <div class="view-content">
           <header class="interaction-header">
             <button id="polaris-close-session" class="btn btn-secondary back-button">
@@ -458,9 +458,18 @@
             </button>
             <div class="active-persona-display">{% trans "Polaris Bot" %}</div>
             <span id="polaris-status" class="status-badge">{% trans "Offline" %}</span>
+            <div class="view-toggle" role="group" aria-label="{% trans 'Toggle view' %}">
+              <button id="polaris-view-visual" class="btn btn-tertiary btn-compact active" type="button">{% trans "Animation" %}</button>
+              <button id="polaris-view-text" class="btn btn-tertiary btn-compact" type="button">{% trans "Transcript" %}</button>
+            </div>
           </header>
-          <main class="output-container">
-            <ul id="polaris-transcript" class="transcript-list" aria-live="polite"></ul>
+          <main class="output-container polaris-output">
+            <div id="polaris-visual-wrapper" class="visualizer-slot polaris-visual-wrapper">
+              {% translate 'Polaris animation' as polaris_visual_label %}
+              {% include 'chat/components/sun_visualizer.html' with element_id='polaris-visual' extra_classes='polaris-visualizer' aria_live='polite' aria_label=polaris_visual_label %}
+              <p class="view-hint">{% trans "Switch to Transcript if you prefer text." %}</p>
+            </div>
+            <ul id="polaris-transcript" class="transcript-list hidden" aria-live="polite"></ul>
           </main>
           <div id="polaris-research-status" class="research-indicator hidden" role="status" aria-live="polite"></div>
           <div id="polaris-progress" class="progress hidden"><div class="bar"></div></div>

@@ -133,24 +133,26 @@ def should_use_responses_api(model: Optional[str]) -> bool:
 def get_reasoning_effort(default: str = _DEFAULT_REASONING_EFFORT) -> str:
     """
     Read OPENAI_REASONING_EFFORT from the environment and normalise it to
-    `light`, `medium`, or `heavy`. Accepts synonyms such as low/high.
+    OpenAI-supported values for the Responses API: `none`, `low`, `medium`, `high`.
     """
     raw = (os.getenv("OPENAI_REASONING_EFFORT") or default or "").strip().lower()
     mapping = {
-        "low": "light",
-        "lite": "light",
-        "light": "light",
-        "minimal": "light",
-        "minimum": "light",
+        "none": "none",
+        "minimal": "low",
+        "minimum": "low",
+        "min": "low",
+        "low": "low",
+        "lite": "low",
+        "light": "low",
         "medium": "medium",
         "med": "medium",
         "standard": "medium",
-        "high": "heavy",
-        "heavy": "heavy",
-        "max": "heavy",
-        "intense": "heavy",
+        "high": "high",
+        "heavy": "high",
+        "max": "high",
+        "intense": "high",
     }
-    return mapping.get(raw, mapping.get(default, _DEFAULT_REASONING_EFFORT))
+    return mapping.get(raw, mapping.get(default, "low"))
 
 
 def get_max_completion_tokens(model: Optional[str]) -> int:
@@ -209,6 +211,8 @@ def get_web_search_location() -> dict[str, str]:
         v = value.strip()
         if not k or not v:
             continue
-        if k in {"country", "region", "city", "timezone"}:
+        if k in {"country", "region", "city", "timezone", "type"}:
             out[k] = v
+    if out and "type" not in out:
+        out["type"] = "approximate"
     return out

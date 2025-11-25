@@ -72,10 +72,10 @@ def test_web_search_includes_location_when_configured(monkeypatch):
     assert decision.should_search
     location = decision.options.get("user_location", {})
     assert location.get("type") == "approximate"
-    approx = location.get("approximate", {})
-    assert approx.get("country") == "CA"
-    assert approx.get("region") == "BC"
-    assert approx.get("city") == "Vancouver"
+    assert location.get("country") == "CA"
+    assert location.get("region") == "BC"
+    assert location.get("city") == "Vancouver"
+    assert "approximate" not in location
 
 
 def test_web_search_triggers_on_stale_vectorstore(monkeypatch):

@@ -69,8 +69,25 @@ def _build_default_options() -> Dict[str, Any]:
     opts: Dict[str, Any] = {"search_context_size": get_web_search_context_size()}
     location = get_web_search_location()
     if location:
-        opts["user_location"] = {"type": "approximate", "approximate": location}
+        loc = dict(location)
+        loc.setdefault("type", "approximate")
+        opts["user_location"] = loc
     return opts
+
+
+def build_web_search_tooling(decision: WebSearchDecision | None, *, include_options: bool = True) -> Dict[str, Any]:
+    """
+    Construct the payload fragments required to enable OpenAI web search.
+    Returns an empty dict when search is disabled or options are missing.
+    """
+    if not decision or not decision.should_search:
+        return {}
+    options = dict(decision.options or {}) if include_options else {}
+    return {
+        "tools": [{"type": "web_search"}],
+        "tool_choice": "auto",
+        **({"web_search_options": options} if options else {}),
+    }
 
 
 def _detect_current_events(question: str) -> bool:

@@ -37,6 +37,15 @@ web_search:
     - rag_empty
     - rag_empty_streak>=2
     - stale_vectorstore>30d
+  request_shape:
+    responses:
+      tools:
+        - type: web_search
+      tool_choice: auto
+      web_search_options:
+        - search_context_size
+        - user_location (type: approximate, country/region/city/timezone)
+    chat_completions: skip web_search tooling (unsupported)
   flow:
     mode: two_phase_async
     first_turn: >

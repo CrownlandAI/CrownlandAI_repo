@@ -28,7 +28,7 @@ from backend.core.openai_utils import (
 from backend.core.tts import ELEVEN_OUTPUT_FORMAT, realtime_tts_stream_for_persona
 from backend.core import embeddings
 from scripts import log_session
-from .web_search import evaluate_web_search, WebSearchDecision
+from .web_search import WebSearchDecision, build_web_search_tooling, evaluate_web_search
 
 log = logging.getLogger("crownland.voice_stream")
 
@@ -326,8 +326,7 @@ class VoiceStreamPipeline:
         }
         if self._temperature_param is not None:
             request_kwargs["temperature"] = self._temperature_param
-        if decision and decision.should_search and decision.options:
-            request_kwargs["web_search_options"] = decision.options
+        request_kwargs.update(build_web_search_tooling(decision, include_options=False))
 
         async with client.responses.stream(**request_kwargs) as stream:
             async for event in stream:
@@ -379,7 +378,7 @@ class VoiceStreamPipeline:
         request_kwargs[token_param] = self._max_completion_tokens
         if self._temperature_param is not None:
             request_kwargs["temperature"] = self._temperature_param
-        # ChatCompletions does not support web_search_options; skip here to avoid 400s.
+        # ChatCompletions does not support web search tooling; skip here to avoid 400s.
 
         stream = await client.chat.completions.create(**request_kwargs)
 

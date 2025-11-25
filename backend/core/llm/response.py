@@ -22,7 +22,7 @@ from backend.core.openai_utils import (
     completion_token_parameter,
 )
 from backend.core.paths import get_bot_paths
-from .web_search import evaluate_web_search, WebSearchDecision
+from .web_search import WebSearchDecision, build_web_search_tooling, evaluate_web_search
 
 
 try:
@@ -608,8 +608,7 @@ def generate_response(
                 }
                 if send_temp is not None:
                     request_payload["temperature"] = send_temp
-                if web_search_decision.should_search and web_search_decision.options:
-                    request_payload["web_search_options"] = web_search_decision.options
+                request_payload.update(build_web_search_tooling(web_search_decision, include_options=False))
 
                 resp = client.responses.create(**request_payload)
                 llm_output = _collect_output_text(resp)
@@ -627,7 +626,7 @@ def generate_response(
                     request_payload["temperature"] = send_temp
                 if web_search_decision.should_search and web_search_decision.options:
                     log.debug(
-                        "[response] skipping web_search_options for model %s (chat.completions does not support it)",
+                        "[response] skipping web search tooling/options for model %s (chat.completions does not support it)",
                         model_name,
                     )
 

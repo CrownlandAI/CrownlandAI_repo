@@ -134,6 +134,15 @@ if [[ "$ENV_MODEL" != "$TARGET_MODEL" ]]; then
 fi
 echo "[preflight] model check OK (OPENAI_MODEL=$ENV_MODEL)"
 
+WEB_SEARCH_TOGGLE="${ENABLE_OPENAI_WEB_SEARCH:-}"
+if [[ "${WEB_SEARCH_TOGGLE,,}" =~ ^(1|true|yes|on)$ ]]; then
+  RESPONSES_OVERRIDE="${OPENAI_USE_RESPONSES:-}"
+  SEARCH_MODEL="${OPENAI_RESEARCH_MODEL:-$ENV_MODEL}"
+  if [[ ! "${RESPONSES_OVERRIDE,,}" =~ ^(1|true|yes|on)$ && ! "${SEARCH_MODEL,,}" =~ ^gpt-5 ]]; then
+    echo "[WARN] Web search enabled but neither OPENAI_USE_RESPONSES=1 nor a GPT-5 research model is configured; requests may ignore web_search tooling." >&2
+  fi
+fi
+
 PIDFILE="/run/crownland/$BOT.pid"
 
 BOT_PORT_VAR="PORT_${BOT^^}"
