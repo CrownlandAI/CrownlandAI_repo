@@ -83,6 +83,13 @@ The `apps.gateway.asgi.PathPrefixer` wrapper keeps FastAPI routes working under 
 - **Bot-Metadaten fürs UI** – Der neue Endpoint `/api/bots/meta` liefert Slug, WS-Prefix, Unit und die Persona-Liste (`output_mode`, `allow_web_search`, Research-Notices). Damit kann das Frontend Bot-/Persona-Buttons dynamisch rendern, ohne YAMLs direkt zu parsen.
 - **Gateway-Routing & Katalog** – Das FastAPI-Gateway mountet zur Laufzeit alle Bots aus `env/system_map.yaml` (nur `.status == ready`). Der gleiche Katalog wird unter `/api/bots/meta?ready_only=1` ausgespielt und treibt die dynamischen Launch-Buttons/Persona-Kacheln im UI.
 
+### NeuroTrust (Standalone Bot)
+- Port/Unit: läuft separat auf Port 8004 via `crownland@neurotrust.service` (Drop-In `PORT_NEUROTRUST=8004`).
+- SSOT: Stimme/Persona in `bots/NeuroTrust 1.0/NeuroTrust System Files/voice_map.yaml` (aktuell ElevenLabs `voice_id: XrExE9yKIg1WjnnlVkGX`, Model `eleven_multilingual_v2`), Hashes in `neurotrust_1.0_hashes.yaml`.
+- UI: dedizierte Seite `/neurotrust/` (Gruppe „NeuroTrust Access“ nötig), Frontend-Streaming analog zu TheVoice/Polaris (`static/chat/neurotrust.js` nutzt MSE, fallback auf Buffer).
+- Routing: WebSocket `/api/neurotrust/ws/dialog`, ASR `/api/neurotrust/asr`; eingehängt via `env/system_map.yaml` und `backend/api/neurotrust`.
+- Assets: Fallback/Preload unter `data/fallbacks/neurotrust/` und `data/preloads/neurotrust/`; Vectorstore unter `data/vectorstore/neurotrust/all/`.
+
 ## How The Voice Reaches the Django Front-End
 1. **Authenticated entry point** – Users sign in via Django (`/accounts/login`). The `chat.home` view (`server/crownland_site/chat/views.py`) renders `home.html` with the user’s name.
 2. **Static assets** – `home.html` loads compiled CSS/JS from `server/crownland_site/chat/static/chat/`. The JS bundle (`home.js`) defines the client runtime.

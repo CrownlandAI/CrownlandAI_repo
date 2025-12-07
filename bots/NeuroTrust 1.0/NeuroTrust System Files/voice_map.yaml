@@ -1,0 +1,9 @@
+personas:
+  neurotrust:
+    provider: elevenlabs
+    voice_id: XrExE9yKIg1WjnnlVkGX
+    required: true
+
+defaults:
+  persona: neurotrust
+  strict: true

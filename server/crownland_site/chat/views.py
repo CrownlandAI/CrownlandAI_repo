@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.urls import reverse
 
-from .constants import POLARIS_ACCESS_GROUP, OVERVIEW_ACCESS_GROUP
+from .constants import POLARIS_ACCESS_GROUP, OVERVIEW_ACCESS_GROUP, NEUROTRUST_ACCESS_GROUP
 from .utils import user_in_group
 from backend.api.bots import load_bots_meta
 
@@ -38,10 +38,14 @@ def home(request: HttpRequest):
         username = getattr(user, "username", "")
     display_name = full_name or str(username or "").strip()
     has_polaris_access = user_in_group(user, POLARIS_ACCESS_GROUP)
+    has_neurotrust_access = user_in_group(user, NEUROTRUST_ACCESS_GROUP)
     bot_catalog = []
     try:
         for bot in load_bots_meta(filter_ready=True):
-            if bot.get("slug") == "polaris" and not has_polaris_access:
+            slug = bot.get("slug")
+            if slug == "polaris" and not has_polaris_access:
+                continue
+            if slug == "neurotrust" and not has_neurotrust_access:
                 continue
             bot_catalog.append(bot)
     except Exception:
@@ -49,6 +53,7 @@ def home(request: HttpRequest):
     context = {
         "greeting_name": display_name,
         "has_polaris_access": has_polaris_access,
+        "has_neurotrust_access": has_neurotrust_access,
         "bot_catalog_json": json.dumps(bot_catalog),
     }
     return render(request, "chat/home.html", context)
@@ -76,3 +81,19 @@ def contact(request: HttpRequest):
 def crownland_overview(request: HttpRequest):
     """Architecture overview deck."""
     return render(request, "chat/crownland_overview.html")
+
+
+@login_required(login_url="/accounts/login/")
+def neurotrust(request: HttpRequest):
+    """Dedicated NeuroTrust page with simplified voice UI."""
+    user = request.user
+    if not user_in_group(user, NEUROTRUST_ACCESS_GROUP):
+        return render(request, "chat/overview_access_limited.html", status=403)
+
+    return render(
+        request,
+        "chat/neurotrust.html",
+        {
+            "greeting_name": getattr(user, "get_full_name", lambda: "")() or getattr(user, "username", ""),
+        },
+    )

@@ -1,0 +1,43 @@
+{% extends "chat/base.html" %}
+{% load static i18n %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'chat/neurotrust.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="nt-page">
+  <header class="nt-hero">
+    <div>
+      <p class="nt-kicker">{% trans "Crownland AI" %}</p>
+      <h1 class="nt-title">NeuroTrust</h1>
+      <p class="nt-subtitle">{% trans "Continuous voice dialogue with PSD eligibility assistant." %}</p>
+    </div>
+    <div class="nt-actions">
+      <button id="nt-start" class="btn btn-primary btn-large">{% trans "Start NeuroTrust" %}</button>
+      <button id="nt-stop" class="btn btn-secondary hidden">{% trans "Stop Session" %}</button>
+    </div>
+  </header>
+
+  <section class="nt-session" id="nt-session" aria-live="polite">
+    <div class="nt-visual">
+      <div class="nt-pulse" id="nt-pulse"></div>
+      <div class="nt-status" id="nt-status">Offline</div>
+    </div>
+    <div class="nt-controls">
+      <div class="nt-input">
+        <button id="nt-record" class="btn btn-primary" type="button">
+          <span class="nt-record-label">{% trans "Hold to speak" %}</span>
+        </button>
+        <form id="nt-typed-form" class="nt-typed-form">
+          <input id="nt-typed-input" type="text" placeholder="{% trans 'Or type a message…' %}">
+          <button type="submit" class="btn btn-secondary">{% trans "Send" %}</button>
+        </form>
+      </div>
+      <div class="nt-transcript" id="nt-transcript" aria-live="polite"></div>
+    </div>
+  </section>
+</div>
+
+<script src="{% static 'chat/neurotrust.js' %}"></script>
+{% endblock %}

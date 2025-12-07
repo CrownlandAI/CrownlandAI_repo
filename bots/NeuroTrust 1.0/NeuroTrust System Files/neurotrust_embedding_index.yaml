@@ -1,0 +1,80 @@
+sources:
+  - file: "01_DSM5_Core_Affective_Trauma_ADHD.md"
+    title: "DSM-5 Core Affective, Trauma & ADHD Profiles"
+    category: "clinical_core"
+
+  - file: "02_ICD11_Criteria_MentalHealth.md"
+    title: "ICD-11 Diagnostic Criteria for Mental Health Disorders"
+    category: "clinical_core"
+
+  - file: "03_Differential_Diagnosis_Manual.md"
+    title: "Differential Diagnosis Manual"
+    category: "clinical_core"
+
+  - file: "04_Case_Narratives_PTSD_Anonymized.md"
+    title: "PTSD Case Narratives (Anonymized)"
+    category: "assessment_examples"
+
+  - file: "05_Sample_Psych_Evaluations_Legal_Format.md"
+    title: "Sample Psychological Evaluations (Legal Format)"
+    category: "assessment_templates"
+
+  - file: "06_Speech_Pattern_Profiles.md"
+    title: "Clinical Speech Pattern Profiles"
+    category: "conversational_diagnostics"
+
+  - file: "07_EAA_Accessibility_Excerpts.md"
+    title: "European Accessibility Act – Mental Health & Disability Excerpts"
+    category: "legal_frameworks"
+
+  - file: "08_ADA_FHA_ACAA_PSD_Regulations.md"
+    title: "ADA, FHA & ACAA Regulations for Psychiatric Service Dogs"
+    category: "legal_frameworks"
+
+  - file: "09_Disability_Argumentation_Framework.md"
+    title: "Disability Argumentation Framework"
+    category: "psd_framework"
+
+  - file: "10_Bias_Avoidance_Matrix.md"
+    title: "Bias Avoidance Matrix for Evaluations"
+    category: "ethics"
+
+  - file: "11_Norms_Gender_Age_Culture.md"
+    title: "Norms Across Gender, Age, and Cultural Groups"
+    category: "cultural_clinical"
+
+  - file: "12_AI_Ethics_MentalHealth_WHO_EU.md"
+    title: "AI Ethics Guidelines for Mental Health (WHO/EU)"
+    category: "ethics"
+
+  - file: "13_Functional_Evaluation_Vocabulary.md"
+    title: "Functional Disability Evaluation Vocabulary"
+    category: "assessment"
+
+  - file: "14_Psych_Report_Template_PSD_EAA.md"
+    title: "PSD Evaluation Report Template (EAA-Compliant)"
+    category: "assessment_templates"
+
+  - file: "15_GPT_Sentence_Starters_Clinical.md"
+    title: "Clinical Sentence Starters for NeuroTrust"
+    category: "conversational_guides"
+
+  - file: "16_CBT_ICF_MI_Conversation_Model.md"
+    title: "CBT/ICF/MI Blended Conversation Model"
+    category: "clinical_conversation"
+
+  - file: "17_Voice_Mode_Structure_PSD.md"
+    title: "Voice-Mode Structure for PSD Evaluations"
+    category: "voice_mode"
+
+  - file: "18_Intake_Flow_Script_EAA_Compliant.md"
+    title: "NeuroTrust Intake Flow (EAA-Compliant)"
+    category: "assessment_flow"
+
+  - file: "19_Legal_Disclaimer_EAA_NonDiagnosis.md"
+    title: "Legal Disclaimer – Non-Diagnosis EAA Compliant"
+    category: "legal_frameworks"
+
+  - file: "20_Audit_Trail_Documentation_Model.md"
+    title: "Audit Trail Documentation Model"
+    category: "compliance"

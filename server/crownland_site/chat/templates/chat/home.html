@@ -93,7 +93,11 @@
         </div>
         <p>{% trans "Determines psychiatric service-dog eligibility under international standards with auditable logic." %}</p>
         <div class="card-action">
-          <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+          {% if has_neurotrust_access %}
+            <button type="button" class="btn btn-primary bot-launch-btn" data-bot="neurotrust">{% trans "Launch NeuroTrust" %}</button>
+          {% else %}
+            <a href="#contact" class="btn btn-secondary">{% trans "Request Access" %}</a>
+          {% endif %}
         </div>
       </article>
       <article class="system-card">

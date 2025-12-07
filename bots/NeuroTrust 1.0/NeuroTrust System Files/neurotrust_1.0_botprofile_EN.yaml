@@ -1,0 +1,129 @@
+## neurotrust_1.0_botprofile_EN.yaml
+
+bot_id: neurotrust
+version: 1.0
+platform: api
+input_mode: voice
+output_mode: voice
+response_format: hybrid
+language: en-CA
+voice_mode: enabled
+embedding_capable: true
+embedding_sources:
+  - topic: "DSM-5 Core Diagnoses – Trauma & ADHD"
+    type: pdf
+    source: "01 DSM5_Core_Affective_Trauma_ADHD..pdf"
+    usage: diagnostic, legal
+    status: uploaded
+  - topic: "ICD-11 – Mental Health Criteria"
+    type: pdf
+    source: "02 ICD11_Criteria_MentalHealth.pdf"
+    usage: diagnostic
+    status: uploaded
+  - topic: "Differential Diagnosis Manual"
+    type: pdf
+    source: "03 Differential_Diagnosis_Manual.pdf"
+    usage: diagnostic, evaluative
+    status: uploaded
+  - topic: "Case Narratives – PTSD (Anonymized)"
+    type: pdf
+    source: "04 Case_Narratives_PTSD_Anonymized.pdf"
+    usage: narrative, contextual
+    status: uploaded
+  - topic: "Legal Format – Psych Evaluations"
+    type: pdf
+    source: "05 Sample_Psych_Evaluations_Legal_Format.pdf"
+    usage: formal, legal
+    status: uploaded
+  - topic: "Speech Pattern Profiles – Symptoms"
+    type: pdf
+    source: "06 Speech_Pattern_Profiles.pdf"
+    usage: linguistic, diagnostic
+    status: uploaded
+  - topic: "European Accessibility Act (EAA)"
+    type: pdf
+    source: "07 EAA_Accessibility_Excerpts.pdf"
+    usage: legal, EU-compliant
+    status: uploaded
+  - topic: "ADA/FHA/ACAA Regulations (USA)"
+    type: pdf
+    source: "08 ADA_FHA_ACAA_PSD_Regulations.pdf"
+    usage: legal, US-compliant
+    status: uploaded
+  - topic: "Disability Argumentation Framework"
+    type: pdf
+    source: "09 Disability_Argumentation_Framework.pdf"
+    usage: legal, structural
+    status: uploaded
+  - topic: "Bias Avoidance Matrix"
+    type: pdf
+    source: "10 Bias_Avoidance_Matrix.pdf"
+    usage: ethical, structural
+    status: uploaded
+  - topic: "Norms – Gender, Age, Culture"
+    type: pdf
+    source: "11 Norms_Gender_Age_Culture.pdf"
+    usage: comparative, normative
+    status: uploaded
+  - topic: "WHO & EU Ethics – Mental Health AI"
+    type: pdf
+    source: "12 AI_Ethics_MentalHealth_WHO_EU.pdf"
+    usage: ethical, standards-based
+    status: uploaded
+  - topic: "Functional Evaluation Vocabulary"
+    type: pdf
+    source: "13 Functional_Evaluation_Vocabulary.pdf"
+    usage: linguistic, legal
+    status: uploaded
+  - topic: "Psych Report Template – PSD/EAA"
+    type: pdf
+    source: "14 Psych_Report_Template_PSD_EAA.pdf"
+    usage: structural, evaluative
+    status: uploaded
+  - topic: "GPT Clinical Sentence Starters"
+    type: pdf
+    source: "15 GPT_Sentence_Starters_Clinical.pdf"
+    usage: stylistic, conversational
+    status: uploaded
+  - topic: "CBT/ICF/MI Conversation Model"
+    type: pdf
+    source: "16 CBT_ICF_MI_Conversation_Model.pdf"
+    usage: conversational, structural
+    status: uploaded
+  - topic: "Voice Mode – PSD Dialogue"
+    type: pdf
+    source: "17 Voice_Mode_Structure_PSD.pdf"
+    usage: interactive, structural
+    status: uploaded
+  - topic: "EAA-Compliant Intake Flow"
+    type: pdf
+    source: "18 Intake_Flow_Script_EAA_Compliant.pdf"
+    usage: procedural, compliant
+    status: uploaded
+  - topic: "Legal Disclaimer – Non-Diagnostic"
+    type: pdf
+    source: "19 Legal_Disclaimer_EAA_NonDiagnosis.pdf"
+    usage: legal, protective
+    status: uploaded
+  - topic: "Audit Trail – GPT Diagnostic Logic"
+    type: pdf
+    source: "20 Audit_Trail_Documentation_Model.pdf"
+    usage: procedural, traceable
+    status: uploaded
+
+validation_mode: full
+system_behaviour:
+  time_awareness: true
+  trigger_live_lookup_for:
+    - politics
+    - climate
+    - human_rights
+  data_priority:
+    - vector_db
+    - web
+    - static
+
+license:
+  issuer: Crownland AI
+  version: CAB-2025.1.2
+  reference: crownland.ai/licenses/CAB-2025
