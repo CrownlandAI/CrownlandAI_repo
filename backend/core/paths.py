@@ -17,6 +17,14 @@ except Exception:
 
 # Basisverzeichnis des Projekts
 ROOT = Path(os.getenv("CROWN_ROOT", "/home/ubuntu/CrownlandAI_new"))
+GOVERNANCE_DIR_DEFAULT = "docs/2025 11 14 CAI NEW governance docs & more"
+GOVERNANCE_DOC_DEFAULTS = {
+    "architecture_blueprint": f"{GOVERNANCE_DIR_DEFAULT}/crownlandai_architecture_blueprint_2025_1.md",
+    "behaviour_protocol": f"{GOVERNANCE_DIR_DEFAULT}/crownlandai_behaviour_protocol_2025_2.md",
+    "ethics_calculus": f"{GOVERNANCE_DIR_DEFAULT}/crownlandai_ethics_calculus_2025_1.md",
+    "core_charter": f"{GOVERNANCE_DIR_DEFAULT}/crownlandai_core_charter_2025_1.md",
+    "integrity_framework": f"{GOVERNANCE_DIR_DEFAULT}/crownlandai_integrity_framework_2025_1.md",
+}
 
 _VAR_ROOT_ENV = os.getenv("CROWN_VAR_ROOT")
 if _VAR_ROOT_ENV:
@@ -104,10 +112,29 @@ class BotPaths:
 
 @dataclass(frozen=True)
 class CorePaths:
-    cab_dir: Path
-    cab_doc: Path
-    behaviour_rules: Path
-    ethics_core: Path
+    governance_dir: Path
+    architecture_blueprint: Path
+    behaviour_protocol: Path
+    ethics_calculus: Path
+    core_charter: Path
+    integrity_framework: Path
+
+    # Backwards-compatible aliases
+    @property
+    def cab_dir(self) -> Path:
+        return self.governance_dir
+
+    @property
+    def cab_doc(self) -> Path:
+        return self.architecture_blueprint
+
+    @property
+    def behaviour_rules(self) -> Path:
+        return self.behaviour_protocol
+
+    @property
+    def ethics_core(self) -> Path:
+        return self.ethics_calculus
 
 
 def _p(rel: str) -> Path:
@@ -118,8 +145,8 @@ def _resolve_core_path(value: str | None, canonical: str, legacy: str | None = N
     """
     Resolve governance artefact paths while preserving backward compatibility.
 
-    Prefer the configured value if it exists, otherwise fall back to the new canonical
-    location under docs/governance/ and, finally, the legacy CAB/ directory.
+    Prefer the configured value if it exists, otherwise fall back to the canonical
+    2025-11-14 governance drop; as a last resort, use an optional legacy path.
     """
 
     candidates: list[str] = []
@@ -155,10 +182,12 @@ def _safe_load_map(path: Path) -> dict:
                 }
             },
             "core": {
-                "cab_dir": "docs/governance",
-                "cab_doc": "docs/governance/CAB_1.2_EN.txt",
-                "behaviour_rules": "docs/governance/Crownbot-Behaviour_1.2_EN.txt",
-                "ethics_core": "docs/governance/crownland-ethics-core_EN.txt",
+                "governance_dir": GOVERNANCE_DIR_DEFAULT,
+                "architecture_blueprint": GOVERNANCE_DOC_DEFAULTS["architecture_blueprint"],
+                "behaviour_protocol": GOVERNANCE_DOC_DEFAULTS["behaviour_protocol"],
+                "ethics_calculus": GOVERNANCE_DOC_DEFAULTS["ethics_calculus"],
+                "core_charter": GOVERNANCE_DOC_DEFAULTS["core_charter"],
+                "integrity_framework": GOVERNANCE_DOC_DEFAULTS["integrity_framework"],
                 "asr_backend": os.getenv("ASR_BACKEND", "prod"),
             },
         }
@@ -221,21 +250,33 @@ def get_bot_paths(name: str) -> BotPaths:
 def load_core_paths() -> CorePaths:
     c = _map.get("core", {})
     return CorePaths(
-        cab_dir=_resolve_core_path(c.get("cab_dir"), "docs/governance", "CAB"),
-        cab_doc=_resolve_core_path(
-            c.get("cab_doc"),
+        governance_dir=_resolve_core_path(
+            c.get("governance_dir") or c.get("cab_dir"),
+            GOVERNANCE_DIR_DEFAULT,
+            "docs/governance",
+        ),
+        architecture_blueprint=_resolve_core_path(
+            c.get("architecture_blueprint") or c.get("cab_doc"),
+            GOVERNANCE_DOC_DEFAULTS["architecture_blueprint"],
             "docs/governance/CAB_1.2_EN.txt",
-            "CAB/CAB_1.2_EN.txt",
         ),
-        behaviour_rules=_resolve_core_path(
-            c.get("behaviour_rules"),
+        behaviour_protocol=_resolve_core_path(
+            c.get("behaviour_protocol") or c.get("behaviour_rules"),
+            GOVERNANCE_DOC_DEFAULTS["behaviour_protocol"],
             "docs/governance/Crownbot-Behaviour_1.2_EN.txt",
-            "CAB/Crownbot-Behaviour_1.2_EN.txt",
         ),
-        ethics_core=_resolve_core_path(
-            c.get("ethics_core"),
+        ethics_calculus=_resolve_core_path(
+            c.get("ethics_calculus") or c.get("ethics_core"),
+            GOVERNANCE_DOC_DEFAULTS["ethics_calculus"],
             "docs/governance/crownland-ethics-core_EN.txt",
-            "CAB/crownland-ethics-core_EN.txt",
+        ),
+        core_charter=_resolve_core_path(
+            c.get("core_charter"),
+            GOVERNANCE_DOC_DEFAULTS["core_charter"],
+        ),
+        integrity_framework=_resolve_core_path(
+            c.get("integrity_framework"),
+            GOVERNANCE_DOC_DEFAULTS["integrity_framework"],
         ),
     )
 
@@ -249,7 +290,7 @@ EMBEDDING_INDEX = get_embedding_index_path("thevoice")
 EMBEDDING_PLAN = get_embedding_plan_path("thevoice")
 
 # Backwards compatibility – für Altcode, der CORE_DIR importiert
-CORE_DIR = CORE.cab_dir  # Nur Alias, bitte nicht mehr verwenden
+CORE_DIR = CORE.governance_dir  # Nur Alias, bitte nicht mehr verwenden
 
 # ASR-Backend-Flags
 ASR_BACKEND = str(_map.get("core", {}).get("asr_backend") or os.getenv("ASR_BACKEND", "prod") or "prod")

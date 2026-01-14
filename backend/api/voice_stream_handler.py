@@ -93,6 +93,7 @@ async def handle_voice_turn(
     turn_index: Optional[int] = None,
     research_mode: str = "inline",
     research_decision: Optional[WebSearchDecision] = None,
+    prefill_messages: Optional[List[str]] = None,
 ) -> Optional[str]:
     """
     Shared realtime voice handling for persona WebSockets.
@@ -250,6 +251,7 @@ async def handle_voice_turn(
         turn_index=turn_index,
         research_mode=research_mode,
         web_search_decision=research_decision,
+        prefill_messages=prefill_messages,
     )
 
     try:
@@ -286,6 +288,7 @@ async def handle_voice_turn(
                     fallback_used=False,
                     audio_bytes=bytes(audio_buffer) if audio_buffer else None,
                     user_id=user_id,
+                    bot=bot_name,
                 )
             )
             return voice_state.get("text") or ""
@@ -300,6 +303,7 @@ async def handle_voice_turn(
                 fallback_used=False,
                 audio_bytes=bytes(audio_buffer) if audio_buffer else None,
                 user_id=user_id,
+                bot=bot_name,
             )
         )
         return voice_state.get("text") or ""
@@ -355,6 +359,7 @@ async def handle_voice_turn(
                 fallback_used=False,
                 audio_bytes=None,
                 user_id=user_id,
+                bot=bot_name,
             )
         )
         metrics.tts_latency_ms = 0
@@ -388,6 +393,7 @@ async def handle_voice_turn(
                 fallback_used=False,
                 audio_bytes=None,
                 user_id=user_id,
+                bot=bot_name,
             )
         )
         return text_response
@@ -473,6 +479,7 @@ async def handle_voice_turn(
             fallback_used=used_fallback,
             audio_bytes=audio_blob if audio_blob else None,
             user_id=user_id,
+            bot=bot_name,
         )
     )
     return text_response

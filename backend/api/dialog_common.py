@@ -155,6 +155,7 @@ class BotDialogCommon:
                     fallback_used=False,
                     audio_bytes=None,
                     user_id=user_id,
+                    bot=self.bot,
                 )
             )
             return True, intent
@@ -197,6 +198,7 @@ class BotDialogCommon:
                 fallback_used=False,
                 audio_bytes=None,
                 user_id=user_id,
+                bot=self.bot,
             )
         )
         return True, intent

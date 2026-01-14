@@ -27,14 +27,14 @@ BOTROOT = ROOT / "bots" / BOT
 DATAROOT = ROOT / "data"
 PORT = 8002
 API = f"http://localhost:{PORT}/api/{BOT}"
-GOVERNANCE_ROOT = ROOT / "docs" / "governance"
-LEGACY_CAB_ROOT = ROOT / "CAB"
+GOVERNANCE_ROOT = ROOT / "docs" / "2025 11 14 CAI NEW governance docs & more"
+LEGACY_GOVERNANCE_ROOT = ROOT / "docs" / "governance"
 
 
 def governance_file(name: str) -> Path:
-    """Return governance artefact path, preferring docs/governance with CAB/ fallback."""
+    """Return governance artefact path, preferring the 2025-11-14 drop with legacy fallback."""
 
-    for base in (GOVERNANCE_ROOT, LEGACY_CAB_ROOT):
+    for base in (GOVERNANCE_ROOT, LEGACY_GOVERNANCE_ROOT):
         candidate = base / name
         if candidate.exists():
             return candidate
@@ -110,9 +110,11 @@ else:
 
 # 4. Dateien
 required_files = {
-    "CAB": governance_file("CAB_1.2_EN.txt"),
-    "ETHICS": governance_file("crownland-ethics-core_EN.txt"),
-    "BEHAVIOUR": governance_file("Crownbot-Behaviour_1.2_EN.txt"),
+    "CORE_CHARTER": governance_file("crownlandai_core_charter_2025_1.md"),
+    "CAB": governance_file("crownlandai_architecture_blueprint_2025_1.md"),
+    "ETHICS": governance_file("crownlandai_ethics_calculus_2025_1.md"),
+    "BEHAVIOUR": governance_file("crownlandai_behaviour_protocol_2025_2.md"),
+    "INTEGRITY": governance_file("crownlandai_integrity_framework_2025_1.md"),
     "SYSTEMPROMPT": BOTROOT / "prompts" / f"{BOT}_1.0_systemprompt.md"
 }
 SYSTEMPROMPT_MIN_SIZE = 5120

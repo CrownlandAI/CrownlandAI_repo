@@ -93,6 +93,72 @@ class Interaction(models.Model):
         return f"{self.timestamp:%Y-%m-%d %H:%M:%S} {self.role}: {short}"
 
 
+class PageVisit(models.Model):
+    """Tracks authenticated page visits for the web UI (per user/session)."""
+
+    id = models.BigAutoField(primary_key=True)
+    token = models.UUIDField(default=_uuid.uuid4, unique=True, editable=False, db_index=True)
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="page_visits",
+    )
+    conversation_session = models.ForeignKey(
+        ConversationSession,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="page_visits",
+    )
+
+    page_path = models.CharField(max_length=512, db_index=True)
+    referrer = models.CharField(max_length=512, blank=True, default="")
+    bot_name = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    persona = models.CharField(max_length=64, blank=True, default="")
+    django_session_key = models.CharField(max_length=64, blank=True, default="")
+    client_ip = models.CharField(max_length=64, blank=True, default="")
+    user_agent = models.TextField(blank=True, default="")
+
+    started_at = models.DateTimeField(default=timezone.now, db_index=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    duration_ms = models.BigIntegerField(null=True, blank=True)
+    client_dwell_recorded = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-started_at", "-id"]
+        indexes = [
+            models.Index(fields=["user", "started_at"]),
+            models.Index(fields=["bot_name", "started_at"]),
+            models.Index(fields=["page_path"]),
+            models.Index(fields=["conversation_session"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.page_path} ({self.bot_name or 'bot?'} @ {self.started_at:%Y-%m-%d %H:%M:%S})"
+
+    @property
+    def duration_seconds(self) -> float | None:
+        if self.duration_ms is not None:
+            try:
+                return round(float(self.duration_ms) / 1000.0, 2)
+            except Exception:
+                return None
+        if self.started_at and (self.ended_at or self.last_seen_at):
+            end = self.ended_at or self.last_seen_at
+            try:
+                return (end - self.started_at).total_seconds()
+            except Exception:
+                return None
+        return None
+
+
 class BatchTestRun(models.Model):
     STATUS_PENDING = "pending"
     STATUS_RUNNING = "running"

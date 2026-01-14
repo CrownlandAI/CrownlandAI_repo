@@ -97,9 +97,9 @@ modules:
   type: python
   purpose: Persistente Speicherung von Session-Turns (.jsonl)
 - name: CAB_rules
-  path: docs/governance/
+  path: docs/2025 11 14 CAI NEW governance docs & more/
   type: folder
-  purpose: "Regelbasis: CAB, BR, Ethics \u2013 zentral f\xFCr Pr\xFCfaufgaben"
+  purpose: "Regelbasis: Core Charter, CAB 2025.1, Behaviour Protocol 2025.2, Ethics Calculus 2025.1, Integrity Framework"
 - name: script_tools
   path: scripts/
   type: folder

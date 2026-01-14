@@ -95,7 +95,7 @@ async def answer(request: Request):
 
     # Ensure session log exists (idempotent)
     try:
-        log_session.start(sid, persona, io_mode, user_id=user_id, source=REST_SOURCE)
+        log_session.start(sid, persona, io_mode, user_id=user_id, source=REST_SOURCE, bot=BOT_NAME)
     except Exception:
         pass
 

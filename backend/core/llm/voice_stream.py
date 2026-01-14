@@ -16,7 +16,7 @@ except ImportError:  # pragma: no cover - optional during unit tests
 
 from backend.core.env import get_env
 from backend.core.guards.ethics import guard_output
-from .prompt_assembly import build_system_message
+from .prompt_assembly import build_system_message, build_user_prompt
 from backend.core.openai_utils import (
     DEFAULT_CHAT_TEMPERATURE,
     resolve_chat_temperature,
@@ -89,6 +89,7 @@ class VoiceStreamPipeline:
         turn_index: Optional[int] = None,
         research_mode: str = "inline",
         web_search_decision: WebSearchDecision | None = None,
+        prefill_messages: Optional[Sequence[str]] = None,
     ) -> None:
         self.question = (question or "").strip()
         self.persona = (persona or "").strip()
@@ -119,6 +120,7 @@ class VoiceStreamPipeline:
         self._research_mode: str = (research_mode or "inline").strip().lower()
         self._log_research_events: bool = self._research_mode != "async_placeholder"
         self._skip_llm_stream: bool = False
+        self._user_prefill: list[str] = [str(x) for x in prefill_messages or [] if str(x).strip()]
         self._prepare_prompt()
 
     def _prepare_prompt(self) -> None:
@@ -186,6 +188,9 @@ class VoiceStreamPipeline:
             self._prefill_messages = []
             self._skip_llm_stream = False
 
+        if self._user_prefill:
+            self._prefill_messages.extend(self._user_prefill)
+
         try:
             if self.session_id:
                 log_session.log_event(
@@ -219,10 +224,7 @@ class VoiceStreamPipeline:
             pass
 
         self._system_message = build_system_message(self.persona, io_mode=self.mode, bot=self.bot)
-        if self._context:
-            self._user_prompt = f"{self._context}\n\nAnswer the user’s question directly:\n{self.question}"
-        else:
-            self._user_prompt = self.question
+        self._user_prompt = build_user_prompt(self.question, context=self._context)
 
         self._model = os.getenv("OPENAI_MODEL", "gpt-4o")
         self._temperature_param, self._effective_temperature = resolve_chat_temperature(

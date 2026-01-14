@@ -154,7 +154,7 @@ async def thevoice_dialog(ws: WebSocket):
 
         # Ensure a session file exists and record session_start (idempotent)
         try:
-            log_session.start(ws.state.sid, persona, io_mode, user_id=user_id, source="ws")
+            log_session.start(ws.state.sid, persona, io_mode, user_id=user_id, source="ws", bot=BOT_NAME)
         except Exception:
             pass
 
@@ -226,6 +226,7 @@ async def thevoice_dialog(ws: WebSocket):
                     fallback_used=False,
                     audio_bytes=None,
                     user_id=user_id,
+                    bot=BOT_NAME,
                 ))
                 continue
 
@@ -255,6 +256,7 @@ async def thevoice_dialog(ws: WebSocket):
                 fallback_used=False,
                 audio_bytes=None,
                 user_id=user_id,
+                bot=BOT_NAME,
             ))
             continue
 
@@ -279,7 +281,7 @@ async def thevoice_dialog(ws: WebSocket):
                 await ws.send_json(payload)
                 await _maybe_await(log_turn(
                     session_id=sid, input_text=filtered_text, persona=persona,
-                    fallback_used=False, audio_bytes=None, user_id=user_id
+                    fallback_used=False, audio_bytes=None, user_id=user_id, bot=BOT_NAME
                 ))
                 await _maybe_await(log_session.log_bot_response(
                     BOT_NAME, ws.state.sid, {"format": "sun_article", "data": payload}, source="ws", user_id=user_id, persona=persona, io_mode=io_mode
@@ -324,6 +326,7 @@ async def thevoice_dialog(ws: WebSocket):
                 fallback_used=False,
                 audio_bytes=None,
                 user_id=user_id,
+                bot=BOT_NAME,
             ))
             continue
 
@@ -335,7 +338,7 @@ async def thevoice_dialog(ws: WebSocket):
             await ws.send_json(payload)
             await _maybe_await(log_turn(
                 session_id=sid, input_text=filtered_text, persona=persona,
-                fallback_used=False, audio_bytes=None, user_id=user_id
+                fallback_used=False, audio_bytes=None, user_id=user_id, bot=BOT_NAME
             ))
             await _maybe_await(log_session.log_bot_response(
                 BOT_NAME, ws.state.sid, {"format": "text", "data": payload}, source="ws", user_id=user_id, persona=persona, io_mode=io_mode
@@ -382,7 +385,7 @@ async def thevoice_dialog(ws: WebSocket):
 
         await _maybe_await(log_turn(
             session_id=sid, input_text=filtered_text, persona=persona,
-            fallback_used=used_fallback, audio_bytes=audio if audio else None, user_id=user_id
+            fallback_used=used_fallback, audio_bytes=audio if audio else None, user_id=user_id, bot=BOT_NAME
         ))
 
 

@@ -25,7 +25,6 @@ PERSONA_IO_MODE = {
     "altman": "voice",
     "anand": "voice",
     "young": "voice",
-    "polaris": "voice",
 }
 
 __all__ = ["PersonaInfo", "PersonaMode", "PERSONA_IO_MODE"]

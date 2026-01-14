@@ -228,33 +228,51 @@ embeddings:
 
 
 
-# Crownland AI – Supplemental embeddings (as of 2025-09-13)
-# Source: CrownlandAI additional architecture embeddings 2025 09 13.zip
-
+# Crownland AI – Governance embeddings (2025-11-14 update)
+# Source: docs/2025 11 14 CAI NEW governance docs & more
 
 - bot: "The Voice"
   category: governance
-  format: cab
+  format: charter
   persona: "Unknown"
-  file: CAB Crownbot-Behaviour_1.2_EN.md
-  status: ready
-  date_valid: "2025-09-13"
+  file: crownlandai_core_charter_2025_1.md
+  status: pending
+  date_valid: "2025-11-14"
+
+- bot: "The Voice"
+  category: governance
+  format: architecture
+  persona: "Unknown"
+  file: crownlandai_architecture_blueprint_2025_1.md
+  status: pending
+  date_valid: "2025-11-14"
+
+- bot: "The Voice"
+  category: behaviour
+  format: protocol
+  persona: "Unknown"
+  file: crownlandai_behaviour_protocol_2025_2.md
+  status: pending
+  date_valid: "2025-11-14"
 
 - bot: "The Voice"
   category: ethics
-  format: cab
+  format: calculus
   persona: "Unknown"
-  file: CAB crownland-ethics-core_EN.md
-  status: ready
-  date_valid: "2025-09-13"
+  file: crownlandai_ethics_calculus_2025_1.md
+  status: pending
+  date_valid: "2025-11-14"
 
 - bot: "The Voice"
-  category: architecture
-  format: cab
+  category: integrity
+  format: framework
   persona: "Unknown"
-  file: CAB_1.2_EN.md
-  status: ready
-  date_valid: "2025-09-13"
+  file: crownlandai_integrity_framework_2025_1.md
+  status: pending
+  date_valid: "2025-11-14"
+
+# Crownland AI – Supplemental embeddings (as of 2025-09-13)
+# Source: CrownlandAI additional architecture embeddings 2025 09 13.zip
 
 - bot: "The Voice"
   category: market_analysis

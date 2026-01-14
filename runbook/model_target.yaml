@@ -37,6 +37,7 @@ web_search:
     - rag_empty
     - rag_empty_streak>=2
     - stale_vectorstore>30d
+    - model_vote (optional; guard via OPENAI_WEB_SEARCH_MODEL_VOTE=1, model=OPENAI_WEB_SEARCH_MODEL, timeout=OPENAI_WEB_SEARCH_MODEL_TIMEOUT_MS)
   request_shape:
     responses:
       tools:
@@ -73,9 +74,12 @@ web_search:
 prompt_assembly:
   systemprompt: bots/thevoice/prompts/thevoice_1.0_systemprompt.md
   governance:
-    - docs/governance/CAB_1.2_EN.txt
-    - docs/governance/Crownbot-Behaviour_1.2_EN.txt
-    - docs/governance/crownland-ethics-core_EN.txt
+    - "docs/2025 11 14 CAI NEW governance docs & more/crownlandai_core_charter_2025_1.md"
+    - "docs/2025 11 14 CAI NEW governance docs & more/crownlandai_architecture_blueprint_2025_1.md"
+    - "docs/2025 11 14 CAI NEW governance docs & more/crownlandai_behaviour_protocol_2025_2.md"
+    - "docs/2025 11 14 CAI NEW governance docs & more/crownlandai_ethics_calculus_2025_1.md"
+    - "docs/2025 11 14 CAI NEW governance docs & more/crownlandai_integrity_framework_2025_1.md"
   notes: >
     System message injection now includes the full systemprompt (no section filtering)
-    and the complete CAB/Behaviour/Ethics documents on every LLM call to prevent drift.
+    and the complete governance set (Core Charter, Architecture Blueprint, Ethics Calculus,
+    Behaviour Protocol, Integrity Framework) on every LLM call to prevent drift.

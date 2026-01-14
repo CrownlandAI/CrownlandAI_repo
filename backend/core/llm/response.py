@@ -12,7 +12,7 @@ from backend.core.guards.contracts import SunArticle
 from backend.core.guards.ethics import guard_output
 from backend.core.guards.refusals import friendly_refusal_text, sun_refusal_article
 from . import concise
-from .prompt_assembly import build_system_message
+from .prompt_assembly import build_system_message, build_user_prompt
 from backend.core.env import get_env
 from backend.core.openai_utils import (
     resolve_chat_temperature,
@@ -549,10 +549,7 @@ def generate_response(
         try:
             from openai import OpenAI
             client = OpenAI()
-            if context:
-                full_prompt = f"{context}\n\nAnswer the user’s question directly:\n{q}"
-            else:
-                full_prompt = q
+            full_prompt = build_user_prompt(q, context=context)
 
             system_message = build_system_message(p, io_mode=mode, bot=bot_name)
             base_model_name = os.getenv("OPENAI_MODEL", "gpt-4o")

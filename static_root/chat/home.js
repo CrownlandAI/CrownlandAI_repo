@@ -108,10 +108,70 @@
   let voiceConsentStayDefault = '';
   let pendingConsentRequest = false;
 
+  const visitContext = readVisitContext();
+  const VISIT_HEARTBEAT_MIN_MS = 30000;
+  let lastVisitHeartbeat = 0;
+  const visitStartPerf = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
+
   document.addEventListener('DOMContentLoaded', initUI);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      sendVisitHeartbeat('page_hidden', true);
+    } else {
+      sendVisitHeartbeat('page_visible', true);
+    }
+  });
 
   function $(s, root){ return (root||document).querySelector(s); }
   function $all(s, root){ return Array.from((root||document).querySelectorAll(s)); }
+
+  function readVisitContext(){
+    const body = document.body;
+    if (!body) return null;
+    const vid = body.dataset.visitId;
+    const url = body.dataset.visitHeartbeatUrl;
+    if (!vid || !url) return null;
+    return {
+      id: vid,
+      url,
+      page: body.dataset.visitPage || (location && location.pathname) || '',
+      startedAt: body.dataset.visitStart || null
+    };
+  }
+
+  function sendVisitHeartbeat(reason, force){
+    if (!visitContext || !visitContext.id || !visitContext.url) return;
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (!force && lastVisitHeartbeat && (now - lastVisitHeartbeat) < VISIT_HEARTBEAT_MIN_MS) return;
+    lastVisitHeartbeat = now;
+    const payload = {
+      visit_id: visitContext.id,
+      page: visitContext.page,
+      started_at: visitContext.startedAt,
+      duration_ms: Math.round(now - visitStartPerf),
+      last_seen_at: new Date().toISOString(),
+      bot_slug: (getActiveBot() && getActiveBot().slug) ? getActiveBot().slug : 'thevoice',
+      persona: currentPersona || pendingPersona || '',
+      conversation_session_id: SID || null,
+      reason: reason || undefined,
+    };
+    try {
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      if (navigator.sendBeacon && navigator.sendBeacon(visitContext.url, blob)) return;
+    } catch (err) {
+      console.warn('[Visit] sendBeacon failed, falling back', err);
+    }
+    try {
+      fetch(visitContext.url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    } catch (err) {
+      console.warn('[Visit] heartbeat fetch failed', err);
+    }
+  }
 
   function loadBotCatalog(){
     const script = document.getElementById('bot-catalog-data');
@@ -367,6 +427,7 @@
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
       try { window.lucide.createIcons(); } catch (err) { console.warn('[UI] lucide render failed', err); }
     }
+    sendVisitHeartbeat('page_load', true);
     clearLiveText();
   }
 
@@ -640,6 +701,7 @@
       setStatus('ready');
       updateVoicePreferenceUI();
       updateTextInputState();
+      sendVisitHeartbeat('persona_set', true);
     } catch (err) {
       console.warn('[Persona] ACK failed', err);
       targetBtn.classList.remove('active');
@@ -724,6 +786,7 @@
         updateVoicePreferenceUI();
         researchActive = false;
         hideResearchStatus();
+        sendVisitHeartbeat('ws_ready', true);
         return;
       }
       if (msg?.type === 'web_research'){ handleWebResearch(msg); return; }
@@ -1999,6 +2062,7 @@
     voiceOverlay.classList.add('active');
     voiceOverlay.setAttribute('aria-hidden', 'false');
     document.body.classList.add('overlay-open');
+    sendVisitHeartbeat('overlay_open', true);
     openDialogWS();
     if (focusTrapCleanup) { focusTrapCleanup(); }
     const initialFocus = backToPersonaBtn || askBtn || voiceConsentAllowBtn || overlayCloseBtn;
@@ -2011,6 +2075,7 @@
 
   function closeOverlay(){
     if (!voiceOverlay) return;
+    sendVisitHeartbeat('overlay_close', true);
     voiceOverlay.classList.remove('active');
     voiceOverlay.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('overlay-open');

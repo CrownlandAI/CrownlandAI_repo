@@ -66,7 +66,8 @@ async def http_preload():
         input_text=user_input,
         persona=persona,
         fallback_used=used_fallback,
-        audio_bytes=audio_data
+        audio_bytes=audio_data,
+        bot=BOT_NAME,
     )
 
     # MP3 direkt liefern

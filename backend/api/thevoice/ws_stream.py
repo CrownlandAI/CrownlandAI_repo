@@ -37,12 +37,13 @@ async def stream(ws: WebSocket):
             return
 
         # Für Stream-Fall ohne echte Session-ID: "__process__"
-        persona_info = get_active_persona("__process__")
+        session_id = "__process__"
+        persona_info = get_active_persona(session_id)
         persona = persona_info.name
         logger.info(f"[WS] Active persona: {persona}")
         # Telemetry: persona info
         try:
-            log_session.log_event(BOT_NAME, BOT_NAME, {
+            log_session.log_event(BOT_NAME, session_id, {
                 "type": "persona_selected",
                 "persona": persona,
                 "io_mode": persona_info.io_mode,
@@ -61,7 +62,7 @@ async def stream(ws: WebSocket):
         try:
             log_session.log_event(
                 BOT_NAME,
-                BOT_NAME,
+                session_id,
                 guard_event,
                 persona=persona,
                 io_mode=persona_info.io_mode,
@@ -83,7 +84,7 @@ async def stream(ws: WebSocket):
             try:
                 log_session.log_event(
                     BOT_NAME,
-                    BOT_NAME,
+                    session_id,
                     event_payload,
                     persona=persona,
                     io_mode=persona_info.io_mode,
@@ -113,17 +114,18 @@ async def stream(ws: WebSocket):
 
         await ws.send_bytes(audio_data)
         log_turn(
-            session_id=BOT_NAME,
+            session_id=session_id,
             input_text=filtered_text,
             persona=persona,
             fallback_used=used_fallback,
             audio_bytes=audio_data,
+            bot=BOT_NAME,
         )
         # Best-effort: unified logging (no raw audio in JSONL)
         try:
-            log_session.start(BOT_NAME, persona, persona_info.io_mode, user_id=user_id, source="ws-stream")
-            log_session.log_user_prompt(BOT_NAME, BOT_NAME, filtered_text, source="ws-stream", persona=persona, io_mode=persona_info.io_mode, django_user_id=user_id)
-            log_session.log_event(BOT_NAME, BOT_NAME, {
+            log_session.start(session_id, persona, persona_info.io_mode, user_id=user_id, source="ws-stream", bot=BOT_NAME)
+            log_session.log_user_prompt(BOT_NAME, session_id, filtered_text, source="ws-stream", persona=persona, io_mode=persona_info.io_mode, django_user_id=user_id)
+            log_session.log_event(BOT_NAME, session_id, {
                 "name": "bot_audio",
                 "bytes": len(audio_data) if audio_data else 0,
                 "content_type": "audio" if not used_fallback else "fallback",

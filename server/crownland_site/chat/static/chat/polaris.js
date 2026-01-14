@@ -61,7 +61,15 @@
   let inputsEnabled = false;
   let viewMode = 'visual';
 
+  const visitContext = readVisitContext();
+  const VISIT_HEARTBEAT_MIN_MS = 30000;
+  let lastVisitHeartbeat = 0;
+  const visitStartPerf = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
+
   document.addEventListener('DOMContentLoaded', init);
+  document.addEventListener('visibilitychange', () => {
+    sendVisitHeartbeat(document.visibilityState === 'hidden' ? 'page_hidden' : 'page_visible', true);
+  });
 
   function init(){
     overlay = document.getElementById('polaris-overlay');
@@ -104,6 +112,55 @@
     });
 
     resetUi();
+    sendVisitHeartbeat('page_load', true);
+  }
+
+  function readVisitContext(){
+    const body = document.body;
+    if (!body) return null;
+    const vid = body.dataset.visitId;
+    const url = body.dataset.visitHeartbeatUrl;
+    if (!vid || !url) return null;
+    return {
+      id: vid,
+      url,
+      page: body.dataset.visitPage || (location && location.pathname) || '',
+      startedAt: body.dataset.visitStart || null
+    };
+  }
+
+  function sendVisitHeartbeat(reason, force){
+    if (!visitContext || !visitContext.id || !visitContext.url) return;
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (!force && lastVisitHeartbeat && (now - lastVisitHeartbeat) < VISIT_HEARTBEAT_MIN_MS) return;
+    lastVisitHeartbeat = now;
+    const payload = {
+      visit_id: visitContext.id,
+      page: visitContext.page,
+      started_at: visitContext.startedAt,
+      duration_ms: Math.round(now - visitStartPerf),
+      last_seen_at: new Date().toISOString(),
+      bot_slug: 'polaris',
+      persona: 'polaris',
+      conversation_session_id: sid || null,
+      reason: reason || undefined,
+    };
+    try {
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      if (navigator.sendBeacon && navigator.sendBeacon(visitContext.url, blob)) return;
+    } catch (err){
+      console.warn('[Polaris] visit beacon failed', err);
+    }
+    try {
+      fetch(visitContext.url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    } catch (err){
+      console.warn('[Polaris] visit heartbeat fetch failed', err);
+    }
   }
 
   function openOverlay(){
@@ -111,6 +168,7 @@
     overlay.classList.add('active');
     overlay.setAttribute('aria-hidden', 'false');
     document.body.classList.add('overlay-open');
+    sendVisitHeartbeat('overlay_open', true);
     resetUi();
     showStartScreen();
   }
@@ -120,6 +178,7 @@
     overlay.classList.remove('active');
     overlay.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('overlay-open');
+    sendVisitHeartbeat('overlay_close', true);
     stopRecording(true);
     stopAudioPlayback();
     closeWs();
@@ -203,6 +262,7 @@
           setStatus('ready');
           enableInputs(true);
           appendSystemMessage('Polaris is ready.');
+          sendVisitHeartbeat('ws_ready', true);
           break;
         case 'diagnostic':
           appendSystemMessage(`${msg.detail || 'Diagnostic'} (${msg.level || 'info'})`);

@@ -125,3 +125,59 @@ license:
   issuer: Crownland AI
   version: CAB-2025.1.2
   reference: crownland.ai/licenses/CAB-2025
+
+chunk_types:
+  legal_frameworks:
+    usage: allowed
+    default_priority: primary
+  psd_framework:
+    usage: allowed
+    default_priority: primary
+  assessment_flow:
+    usage: allowed
+    default_priority: primary
+  compliance:
+    usage: allowed
+    default_priority: primary
+  clinical_core:
+    usage: allowed
+    default_priority: secondary
+  assessment:
+    usage: allowed
+    default_priority: secondary
+  assessment_templates:
+    usage: allowed
+    default_priority: secondary
+  assessment_examples:
+    usage: allowed
+    default_priority: optional
+  conversational_guides:
+    usage: allowed
+    default_priority: optional
+  voice_mode:
+    usage: allowed
+    default_priority: optional
+  ethics:
+    usage: allowed
+    default_priority: optional
+  cultural_clinical:
+    usage: allowed
+    default_priority: optional
+  clinical_conversation:
+    usage: allowed
+    default_priority: optional
+  conversational_diagnostics:
+    usage: allowed
+    default_priority: optional
+
+persona_priority_matrix:
+  neurotrust:
+    primary: [legal_frameworks, psd_framework, compliance, assessment_flow]
+    secondary: [clinical_core, assessment, assessment_templates]
+    optional: [assessment_examples, conversational_guides, voice_mode, ethics, cultural_clinical, clinical_conversation, conversational_diagnostics]
+    disallowed: []
+  all:
+    primary: [legal_frameworks, psd_framework, compliance, assessment_flow]
+    secondary: [clinical_core, assessment, assessment_templates]
+    optional: [assessment_examples, conversational_guides, voice_mode, ethics, cultural_clinical, clinical_conversation, conversational_diagnostics]
+    disallowed: []

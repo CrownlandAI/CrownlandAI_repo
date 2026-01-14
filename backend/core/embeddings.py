@@ -863,7 +863,15 @@ def _overlap_ok(q: str, t: str, min_overlap: int) -> bool:
     return len(qtok & ttok) >= min_overlap
 
 
-def select_chunks(query: str, persona: str, top_k: int = 6, *, bot: str = "thevoice") -> List[str]:
+def select_chunks(
+    query: str,
+    persona: str,
+    top_k: int = 6,
+    *,
+    bot: str = "thevoice",
+    restrict_categories: Optional[Iterable[str]] = None,
+    max_chars: Optional[int] = None,
+) -> List[str]:
     """
     Persona-aware FAISS retrieval with:
     - Category whitelist (env RAG_ALLOWED_CATEGORIES)
@@ -871,6 +879,8 @@ def select_chunks(query: str, persona: str, top_k: int = 6, *, bot: str = "thevo
     - Distance-ratio threshold vs best hit (env RAG_L2_TOL, default 0.25)
     - Keyword-overlap filter to keep question-focused chunks (env RAG_MIN_OVERLAP, default 1)
     - Generator-noise filter via filter_chunks()
+    - restrict_categories: optional whitelist to enforce category-level retrieval
+    - max_chars: optional cap on total returned characters (soft cap after ranking)
     """
     try:
         bot_key = (bot or "thevoice").strip().casefold()
@@ -878,6 +888,7 @@ def select_chunks(query: str, persona: str, top_k: int = 6, *, bot: str = "thevo
         q_vec = embed_query(q_norm, bot=bot_key)
         store = _ensure_store(bot_key)
         persona_norm = (persona or "all").strip().casefold()
+        restrict_set = {str(c).strip().casefold() for c in (restrict_categories or []) if str(c).strip()}
 
         requested_top_k = top_k if isinstance(top_k, int) and top_k > 0 else 6
         env_top_k = _env_int("RAG_TOPK", requested_top_k)
@@ -915,6 +926,11 @@ def select_chunks(query: str, persona: str, top_k: int = 6, *, bot: str = "thevo
         # Resolve category priorities from plan (SSOT)
         prio = _persona_category_priorities(persona_norm, bot_key)
         allow_cats = sorted(prio["all_allowed"]) if prio.get("all_allowed") else None
+        if restrict_set:
+            if allow_cats:
+                allow_cats = sorted(set(allow_cats) & restrict_set) or sorted(restrict_set)
+            else:
+                allow_cats = sorted(restrict_set)
         flt = {"persona": list(synonyms)}
         if allow_cats:
             flt["category"] = list(allow_cats)
@@ -1005,6 +1021,17 @@ def select_chunks(query: str, persona: str, top_k: int = 6, *, bot: str = "thevo
         # If over-aggressive, soften by falling back to filter_chunks only
         if not filtered:
             filtered = filter_chunks([r.get("text", "") for r in results if r.get("text")])[:top_k]
+
+        if max_chars is not None and max_chars > 0:
+            bounded: List[str] = []
+            total = 0
+            for text in filtered:
+                if total + len(text) > max_chars and bounded:
+                    break
+                bounded.append(text)
+                total += len(text)
+            if bounded:
+                filtered = bounded
 
         return filtered
     except Exception as e:

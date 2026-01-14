@@ -12,7 +12,12 @@
   <link rel="stylesheet" href="{% static 'chat/home.css' %}" />
   {% block extra_head %}{% endblock %}
 </head>
-<body>
+<body
+  data-visit-id="{{ request.visit_token|default_if_none:'' }}"
+  data-visit-heartbeat-url="{% url 'telemetry_visit_heartbeat' %}"
+  data-visit-page="{{ request.path|default_if_none:'' }}"
+  data-visit-start="{{ request.visit_started_at|date:'c' }}"
+>
   <header class="main-header">
     <div class="nav-container" id="nav-container">
       <a href="{% url 'home' %}#top" class="logo">CrownlandAI</a>

@@ -32,6 +32,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "server.crownland_site.telemetry.middleware.VisitTrackingMiddleware",
     "server.crownland_site.chat.middleware.OverviewAccessRestrictionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -92,3 +93,8 @@ LOGOUT_REDIRECT_URL = "/accounts/login/"
 # Bot builder defaults
 BOTBUILDER_ROOT = Path(os.environ.get("BOTBUILDER_ROOT") or CROWN_ROOT)
 BOTBUILDER_SYSTEM_MAP = Path(os.environ.get("BOTBUILDER_SYSTEM_MAP") or SYSTEM_MAP)
+
+# Visit tracking / retention
+_track_visits_raw = os.environ.get("TRACK_PAGE_VISITS", "1")
+TRACK_PAGE_VISITS = str(_track_visits_raw).strip().lower() not in {"0", "false", "no"}
+VISIT_RETENTION_DAYS = int(os.environ.get("VISIT_RETENTION_DAYS", "30") or 30)

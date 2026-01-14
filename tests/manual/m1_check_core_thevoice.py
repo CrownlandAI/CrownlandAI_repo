@@ -1,19 +1,18 @@
 import sys
-import glob
 import json
 from pathlib import Path
 
 ROOT = Path("/home/ubuntu/CrownlandAI_new")
-GOVERNANCE = ROOT / "docs" / "governance"
-LEGACY_CAB = ROOT / "CAB"
-PROMPTS = ROOT / "bots" / "thevoice" / "prompts"
-EMBED = ROOT / "data" / "embeddings" / "thevoice"
+GOVERNANCE = ROOT / "docs" / "2025 11 14 CAI NEW governance docs & more"
+LEGACY_GOVERNANCE = ROOT / "docs" / "governance"
+PROMPTS = ROOT / "bots" / "thevoice" / "TheVoice System Files"
+EMBED_INDEX_DIR = PROMPTS
 
 
 def governance_file(name: str) -> Path:
-    """Return governance artefact path preferring docs/governance/ with CAB/ fallback."""
+    """Return governance artefact path preferring the 2025-11-14 drop with legacy fallback."""
 
-    for base in (GOVERNANCE, LEGACY_CAB):
+    for base in (GOVERNANCE, LEGACY_GOVERNANCE):
         candidate = base / name
         if candidate.exists():
             return candidate
@@ -21,13 +20,15 @@ def governance_file(name: str) -> Path:
 
 
 required_files = [
-    governance_file("CAB_1.2_EN.txt"),
-    governance_file("Crownbot-Behaviour_1.2_EN.txt"),
-    governance_file("crownland-ethics-core_EN.txt"),
+    governance_file("crownlandai_core_charter_2025_1.md"),
+    governance_file("crownlandai_architecture_blueprint_2025_1.md"),
+    governance_file("crownlandai_ethics_calculus_2025_1.md"),
+    governance_file("crownlandai_behaviour_protocol_2025_2.md"),
+    governance_file("crownlandai_integrity_framework_2025_1.md"),
     PROMPTS / "thevoice_1.0_systemprompt.md",
-    PROMPTS / "thevoice_1.0_persona-profile.md",
+    PROMPTS / "thevoice_1.0_persona-profile.yaml",
     PROMPTS / "thevoice_1.0_botprofile.yaml",
-    EMBED / "embedding_index.yaml",
+    EMBED_INDEX_DIR / "embedding_index.yaml",
 ]
 
 missing = [
@@ -36,12 +37,8 @@ missing = [
     if not (path.is_file() and path.stat().st_size > 0)
 ]
 
-zip_candidates = sorted(glob.glob(str(EMBED / "*.zip")))
-if not zip_candidates:
-    missing.append(str(EMBED / "*.zip"))
-
 if missing:
     print("HOLD — fehlend: " + ", ".join(missing))
     sys.exit(2)
 
-print(json.dumps({"M1": "ok", "zips": zip_candidates}, ensure_ascii=False))
+print(json.dumps({"M1": "ok"}, ensure_ascii=False))

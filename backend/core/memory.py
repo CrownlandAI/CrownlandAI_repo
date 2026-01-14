@@ -11,9 +11,11 @@ def log_turn(
     audio_bytes: Optional[bytes],
     replay_info: Optional[Dict[str, Any]] = None,
     user_id: Optional[str] = None,
+    bot: Optional[str] = None,
 ) -> None:
     try:
         from scripts import log_session
+        bot_name = bot or getattr(log_session, "BOT_NAME", "thevoice")
         payload: Dict[str, Any] = {
             "name": "turn_summary",
             "input": input_text,
@@ -25,7 +27,7 @@ def log_turn(
             payload.update(replay_info)
         if user_id:
             payload["django_user_id"] = user_id
-        log_session.log_event("thevoice", session_id, payload)
+        log_session.log_event(bot_name, session_id, payload)
     except Exception:
         # best-effort; never break the main path
         return

@@ -47,7 +47,7 @@ Restart‑Policy: on-failure (AZM bleibt Autorität für Zombie‑Kills).
 │     │  ├─ embedding_index.yaml
 │     │  └─ hashes.yaml
 │     └─ voice_map.yaml
-├─ docs/governance/         # CAB/Behaviour/Ethics (global)
+├─ docs/2025 11 14 CAI NEW governance docs & more/  # Governance-Set (Core Charter, CAB 2025.1, Behaviour Protocol 2025.2, Ethics Calculus 2025.1, Integrity Framework 2025.1)
 ├─ config/                  # .env (Konfiguration & Keys)
 ├─ data/
 │  └─ vectorstore/
@@ -74,7 +74,7 @@ THEVOICE_PERSONA_PROFILE_PATH=/home/ubuntu/CrownlandAI_new/bots/thevoice/prompts
 
 THEVOICE_BOTPROFILE_PATH=/home/ubuntu/CrownlandAI_new/bots/thevoice/prompts/thevoice_1.0_botprofile.yaml
 
-CAB_PATH|BR_PATH|EC_PATH=/home/ubuntu/CrownlandAI_new/docs/governance/...
+GOVERNANCE_DOCS_DIR="/home/ubuntu/CrownlandAI_new/docs/2025 11 14 CAI NEW governance docs & more"
 
 5) Preflight (ExecStartPre) – deterministische Gates
 

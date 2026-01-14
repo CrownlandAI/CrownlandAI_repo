@@ -25,7 +25,7 @@ from backend.core import embeddings
 from backend.core import metrics as core_metrics
 from backend.core.llm.response import generate_sun_article, generate_response
 from backend.core.llm.web_search import WebSearchDecision, evaluate_web_search
-from backend.core.llm.prompt_assembly import build_system_message
+from backend.core.llm.prompt_assembly import build_system_message, build_user_prompt
 from backend.core.llm import research_queue
 from backend.core.openai_utils import (
     get_max_completion_tokens,
@@ -265,7 +265,7 @@ async def thevoice_dialog(ws: WebSocket):
                 research_sections.append(f"Web research result:\n{ready_research.text}")
 
         try:
-            log_session.start(ws.state.sid, persona, io_mode, user_id=user_id, source="ws")
+            log_session.start(ws.state.sid, persona, io_mode, user_id=user_id, source="ws", bot=BOT_NAME)
         except Exception:
             pass
 
@@ -463,6 +463,7 @@ async def thevoice_dialog(ws: WebSocket):
                         persona=persona,
                         fallback_used=False,
                         audio_bytes=None,
+                        bot=BOT_NAME,
                     )
                 )
                 await _maybe_await(
@@ -612,11 +613,7 @@ async def thevoice_dialog(ws: WebSocket):
                         asyncio.create_task(_auto_answer())
 
                 system_message = build_system_message(persona, io_mode=io_mode, bot=BOT_NAME)
-                user_prompt = (
-                    f"{full_context}\n\nAnswer the user’s question directly:\n{filtered_text}"
-                    if full_context
-                    else filtered_text
-                )
+                user_prompt = build_user_prompt(filtered_text, context=full_context)
                 base_model_name = os.getenv("OPENAI_MODEL", "gpt-4o")
                 research_model_name = os.getenv("OPENAI_RESEARCH_MODEL", "").strip() or "gpt-5.1"
                 model_name = research_model_name if research_model_name else base_model_name

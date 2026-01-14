@@ -1,12 +1,21 @@
-import threading
 import os
 import re
+import csv
+import threading
 from collections import deque
 from pathlib import Path
 
 from django.contrib import admin, messages
 from django.db import close_old_connections, transaction
-from django.http import Http404, HttpResponseRedirect, HttpResponseNotAllowed, JsonResponse
+from django.db.models import Count, Sum
+from django.db.models.functions import Coalesce
+from django.http import (
+    Http404,
+    HttpResponse,
+    HttpResponseRedirect,
+    HttpResponseNotAllowed,
+    JsonResponse,
+)
 from django.shortcuts import get_object_or_404, render
 from django.urls import path, reverse
 from django.utils.html import format_html
@@ -15,7 +24,7 @@ from django.utils.timezone import localtime
 
 from .batch_runner import BatchRunError, execute_batch, is_cancel_requested, request_cancel
 from .forms import BatchTestForm
-from .models import BatchTestRun, ConversationSession, Interaction
+from .models import BatchTestRun, ConversationSession, Interaction, PageVisit
 
 
 @admin.register(ConversationSession)
@@ -27,6 +36,7 @@ class ConversationSessionAdmin(admin.ModelAdmin):
         "user",
         "source",
         "message_count",
+        "page_visits_link",
         "last_user_question_short",
         "last_assistant_reply_short",
         "duration_seconds",
@@ -87,6 +97,16 @@ class ConversationSessionAdmin(admin.ModelAdmin):
         from django.urls import reverse
 
         return reverse("admin:telemetry_conversationsession_timeline", args=[pk])
+
+    def page_visits_link(self, obj: ConversationSession) -> str:
+        base = reverse("admin:telemetry_pagevisit_changelist")
+        return format_html(
+            '<a href="{}?conversation_session__id__exact={}">Visits</a>',
+            base,
+            obj.id,
+        )
+
+    page_visits_link.short_description = "Page visits"
 
     def timeline_view(self, request, pk, *args, **kwargs):
         session = get_object_or_404(ConversationSession, pk=pk)
@@ -195,6 +215,125 @@ class InteractionAdmin(admin.ModelAdmin):
 
     short_preview.short_description = "Preview"
 
+
+@admin.register(PageVisit)
+class PageVisitAdmin(admin.ModelAdmin):
+    change_list_template = "admin/telemetry/pagevisit_change_list.html"
+    list_display = (
+        "page_path",
+        "user",
+        "bot_name",
+        "persona",
+        "started_at",
+        "duration_display",
+        "conversation_link",
+        "client_ip",
+        "user_agent_preview",
+        "client_dwell_recorded",
+    )
+    list_filter = ("bot_name", "persona", "client_dwell_recorded", "started_at")
+    search_fields = (
+        "page_path",
+        "user__username",
+        "user__email",
+        "user_agent",
+        "conversation_session__id",
+        "token",
+    )
+    ordering = ("-started_at",)
+    date_hierarchy = "started_at"
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        extra_context["summary_url"] = reverse("admin:telemetry_pagevisit_summary")
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "summary/",
+                self.admin_site.admin_view(self.summary_view),
+                name="telemetry_pagevisit_summary",
+            ),
+        ]
+        return custom + urls
+
+    def summary_view(self, request):
+        qs = PageVisit.objects.all()
+        # Aggregate per user/bot for quick visibility
+        aggregates = (
+            qs.values("user__username", "bot_name")
+            .annotate(
+                visits=Count("id"),
+                total_ms=Coalesce(Sum("duration_ms"), 0),
+            )
+            .order_by("-visits")[:100]
+        )
+        top_pages = (
+            qs.values("page_path")
+            .annotate(visits=Count("id"), total_ms=Coalesce(Sum("duration_ms"), 0))
+            .order_by("-visits")[:50]
+        )
+        top_bots = (
+            qs.values("bot_name")
+            .annotate(visits=Count("id"), total_ms=Coalesce(Sum("duration_ms"), 0))
+            .order_by("-visits")[:25]
+        )
+        csv_url = f"{request.path}?format=csv"
+
+        if request.GET.get("format") == "csv":
+            return self._render_csv(aggregates)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Page visit summary",
+            "aggregates": aggregates,
+            "top_pages": top_pages,
+            "top_bots": top_bots,
+            "request": request,
+            "csv_url": csv_url,
+        }
+        return render(request, "admin/telemetry/pagevisit_summary.html", context)
+
+    def _render_csv(self, aggregates):
+        resp = HttpResponse(content_type="text/csv")
+        resp["Content-Disposition"] = 'attachment; filename="pagevisit_summary.csv"'
+        writer = csv.writer(resp)
+        writer.writerow(["user", "bot", "visits", "duration_ms"])
+        for row in aggregates:
+            writer.writerow(
+                [
+                    row.get("user__username") or "",
+                    row.get("bot_name") or "",
+                    row.get("visits") or 0,
+                    row.get("total_ms") or 0,
+                ]
+            )
+        return resp
+
+    def duration_display(self, obj: PageVisit) -> str:
+        if obj.duration_ms is not None:
+            return f"{(obj.duration_ms or 0) / 1000:.2f}s"
+        if obj.duration_seconds is not None:
+            return f"{obj.duration_seconds:.2f}s"
+        return ""
+
+    duration_display.short_description = "Duration"
+
+    def conversation_link(self, obj: PageVisit) -> str:
+        if not obj.conversation_session_id:
+            return ""
+        url = reverse("admin:telemetry_conversationsession_change", args=[obj.conversation_session_id])
+        return format_html('<a href="{}">{}</a>', url, obj.conversation_session_id)
+
+    conversation_link.short_description = "Conversation"
+
+    def user_agent_preview(self, obj: PageVisit) -> str:
+        ua = (obj.user_agent or "").strip()
+        return (ua[:80] + "…") if len(ua) > 80 else ua
+
+    user_agent_preview.short_description = "User-Agent"
 
 @admin.register(BatchTestRun)
 class BatchTestRunAdmin(admin.ModelAdmin):

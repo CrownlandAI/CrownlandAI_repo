@@ -10,10 +10,14 @@ from typing import Any, Dict, Optional, Sequence
 
 import yaml
 
+from backend.core.env import get_env
 from backend.core.openai_utils import (
     get_web_search_context_size,
     get_web_search_location,
+    get_web_search_model_vote_model,
+    get_web_search_model_vote_timeout_ms,
     is_web_search_enabled,
+    is_web_search_model_vote_enabled,
 )
 from backend.core.paths import get_bot_paths, get_embeddings_dir
 
@@ -63,6 +67,17 @@ class WebSearchDecision:
     def add_reason(self, reason: str) -> None:
         if reason not in self.reasons:
             self.reasons.append(reason)
+
+
+@dataclass
+class _ModelVoteResult:
+    should_search: bool
+    decision: str
+    reason: str | None = None
+    model: str | None = None
+    timed_out: bool = False
+    error: str | None = None
+    raw: str | None = None
 
 
 def _build_default_options() -> Dict[str, Any]:
@@ -190,6 +205,169 @@ class _PolicyFlags:
 
 def _normalise_persona(persona: str) -> str:
     return (persona or "").strip().lower()
+
+
+def _extract_vote_text(resp: Any) -> str:
+    """
+    Extract content from a ChatCompletion-like response for the model vote.
+    """
+    try:
+        choices = getattr(resp, "choices", None) or []
+    except Exception:
+        choices = []
+    for choice in choices:
+        message = getattr(choice, "message", None)
+        if message is not None:
+            content = getattr(message, "content", None)
+            if content:
+                return str(content)
+        if hasattr(choice, "text"):
+            try:
+                text = getattr(choice, "text")
+            except Exception:
+                text = None
+            if text:
+                return str(text)
+        if hasattr(choice, "model_dump"):
+            try:
+                dump = choice.model_dump()
+            except Exception:
+                dump = None
+            if dump:
+                msg = dump.get("message", {}) if isinstance(dump, dict) else {}
+                content = msg.get("content")
+                if content:
+                    return str(content)
+    if hasattr(resp, "content"):
+        try:
+            return str(getattr(resp, "content"))
+        except Exception:
+            pass
+    return ""
+
+
+def _parse_model_vote(raw_text: str) -> tuple[bool, str | None]:
+    """
+    Parse the model vote output into a bool + optional reason.
+    """
+    text = (raw_text or "").strip()
+    if not text:
+        return False, None
+    try:
+        data = json.loads(text)
+        if isinstance(data, str):
+            data = json.loads(data)
+    except Exception:
+        data = None
+
+    if isinstance(data, dict):
+        should = data.get("should_search")
+        reason = data.get("reason")
+        reason_text = str(reason).strip() if reason is not None else None
+        if isinstance(should, str):
+            should_flag = should.strip().lower() in {"yes", "true", "1", "search", "y"}
+        else:
+            should_flag = bool(should)
+        return should_flag, reason_text
+
+    lowered = text.lower()
+    if lowered.startswith("yes") or "should_search" in lowered and "true" in lowered:
+        return True, text
+    if lowered.startswith("no"):
+        return False, text
+    return False, text
+
+
+def _run_model_vote(
+    question: str,
+    persona: str,
+    bot: str,
+    *,
+    rag_attempted: bool,
+    rag_empty_streak: int,
+    vector_meta: _VectorMetaSummary,
+) -> _ModelVoteResult:
+    """
+    Optional lightweight model call that votes on whether to trigger web search.
+    """
+    if not is_web_search_model_vote_enabled():
+        return _ModelVoteResult(
+            should_search=False,
+            decision="disabled",
+            reason="feature_disabled",
+            model=None,
+        )
+
+    api_key = get_env("OPENAI_API_KEY")
+    if not api_key:
+        return _ModelVoteResult(
+            should_search=False,
+            decision="error",
+            reason="missing_api_key",
+            error="OPENAI_API_KEY is missing",
+            model=None,
+        )
+
+    try:  # import lazily to keep optional dependency soft
+        from openai import OpenAI  # type: ignore
+    except Exception as exc:  # pragma: no cover - defensive
+        return _ModelVoteResult(
+            should_search=False,
+            decision="error",
+            reason="openai_import_failed",
+            error=str(exc),
+            model=None,
+        )
+
+    model_name = get_web_search_model_vote_model()
+    timeout_ms = get_web_search_model_vote_timeout_ms()
+    timeout_s = max(timeout_ms, 250) / 1000
+    system_prompt = (
+        "You are a strict router that decides whether a live web search is required. "
+        "Respond ONLY with JSON: {\"should_search\": true|false, \"reason\": \"<why>\"}. "
+        "Say false unless the question clearly needs up-to-date or missing information."
+    )
+    latest_date = vector_meta.latest_date.isoformat() if vector_meta.latest_date else "unknown"
+    payload = (
+        f"bot={bot} persona={persona} "
+        f"rag_attempted={bool(rag_attempted)} rag_empty_streak={rag_empty_streak} "
+        f"vector_latest={latest_date} vector_days_since_latest={vector_meta.days_since_latest}\n"
+        f"Question: {question}"
+    )
+
+    try:
+        client = OpenAI(api_key=api_key, timeout=timeout_s)
+        resp = client.chat.completions.create(
+            model=model_name,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": payload},
+            ],
+            max_tokens=64,
+            temperature=0,
+            timeout=timeout_s,
+        )
+    except Exception as exc:
+        message = str(exc)
+        timed_out = "timeout" in message.lower() or "timed out" in message.lower()
+        return _ModelVoteResult(
+            should_search=False,
+            decision="timeout" if timed_out else "error",
+            reason="timeout" if timed_out else "request_failed",
+            error=message,
+            timed_out=timed_out,
+            model=model_name,
+        )
+
+    raw_text = _extract_vote_text(resp)
+    should_search, parsed_reason = _parse_model_vote(raw_text)
+    return _ModelVoteResult(
+        should_search=should_search,
+        decision="yes" if should_search else "no",
+        reason=parsed_reason,
+        raw=raw_text,
+        model=model_name,
+    )
 
 
 @lru_cache(maxsize=None)
@@ -330,26 +508,67 @@ def evaluate_web_search(
     if meta.days_since_latest is not None:
         decision.metadata["vectorstore_days_since_latest"] = meta.days_since_latest
 
-    if not triggered:
-        decision.metadata["enabled"] = True
-        decision.metadata["reason"] = "no_trigger"
+    if triggered:
+        decision.should_search = True
+        notice, label = _build_notice(
+            persona,
+            override=flags.persona_notice,
+            bot_notice=flags.bot_notice,
+            label_override=flags.persona_label,
+            bot_label=flags.bot_label,
+        )
+        decision.notice = notice
+        decision.status_label = label
+        decision.options = _build_default_options()
+        decision.metadata.update(
+            {
+                "enabled": True,
+                "reason": "triggered",
+            }
+        )
         return decision
 
-    decision.should_search = True
-    notice, label = _build_notice(
+    vote_result = _run_model_vote(
+        text,
         persona,
-        override=flags.persona_notice,
-        bot_notice=flags.bot_notice,
-        label_override=flags.persona_label,
-        bot_label=flags.bot_label,
+        bot,
+        rag_attempted=rag_attempted,
+        rag_empty_streak=rag_empty_streak,
+        vector_meta=meta,
     )
-    decision.notice = notice
-    decision.status_label = label
-    decision.options = _build_default_options()
-    decision.metadata.update(
-        {
-            "enabled": True,
-            "reason": "triggered",
-        }
-    )
+    decision.metadata["model_vote"] = {
+        "enabled": is_web_search_model_vote_enabled(),
+        "decision": vote_result.decision,
+        "reason": vote_result.reason,
+        "model": vote_result.model,
+        "timed_out": vote_result.timed_out,
+        "error": vote_result.error,
+    }
+    if vote_result.raw:
+        preview = vote_result.raw[:400]
+        decision.metadata["model_vote"]["raw"] = preview
+
+    if vote_result.should_search:
+        decision.add_reason("model_vote")
+        decision.should_search = True
+        notice, label = _build_notice(
+            persona,
+            override=flags.persona_notice,
+            bot_notice=flags.bot_notice,
+            label_override=flags.persona_label,
+            bot_label=flags.bot_label,
+        )
+        decision.notice = notice
+        decision.status_label = label
+        decision.options = _build_default_options()
+        decision.metadata.update(
+            {
+                "enabled": True,
+                "reason": "triggered",
+            }
+        )
+        return decision
+
+    decision.metadata["enabled"] = True
+    decision.metadata["reason"] = "no_trigger"
     return decision

@@ -36,23 +36,36 @@ except Exception:
     VAR_ROOT = Path(os.getenv("CROWN_VAR_ROOT", "var"))
     SESSIONS_ROOT = VAR_ROOT / "sessions"
 
-BOT_NAME = os.getenv("BOT_NAME", "thevoice")
-DEFAULT_SESSION_ROOT = SESSIONS_ROOT / BOT_NAME
+BOT_NAME = (os.getenv("BOT_NAME", "thevoice") or "thevoice").strip().lower()
 env_override = os.getenv("SESSION_LOG_ROOT")
-if env_override:
-    SESS_ROOT = Path(env_override).expanduser()
-else:
-    SESS_ROOT = DEFAULT_SESSION_ROOT
+_SESSION_ROOT_OVERRIDE = Path(env_override).expanduser() if env_override else None
 try:
-    SESS_ROOT = SESS_ROOT.resolve()
+    SESSIONS_ROOT = SESSIONS_ROOT.resolve()
 except Exception:
-    # fall back to default if resolution fails
-    SESS_ROOT = DEFAULT_SESSION_ROOT
+    pass
 SESSIONS_ROOT.mkdir(parents=True, exist_ok=True)
-SESS_ROOT.mkdir(parents=True, exist_ok=True)
 
-# In-process cache: session_id -> absolute file path
-_SESSION_FILE: dict[str, Path] = {}
+
+def _session_root(bot: str) -> Path:
+    """Return the session root for a bot, respecting optional override."""
+    normalized = (bot or BOT_NAME or "thevoice").strip().lower() or "thevoice"
+    if _SESSION_ROOT_OVERRIDE:
+        root = _SESSION_ROOT_OVERRIDE / normalized
+    else:
+        root = SESSIONS_ROOT / normalized
+    try:
+        root = root.resolve()
+    except Exception:
+        pass
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
+    return root
+
+
+# In-process cache: (bot, session_id) -> absolute file path
+_SESSION_FILE: dict[tuple[str, str], Path] = {}
 _EXECUTOR: ThreadPoolExecutor | None = None
 _PENDING: set[Future] = set()
 _EXECUTOR_LOCK = threading.Lock()
@@ -79,9 +92,9 @@ def _utc_now_iso() -> str:
     return datetime.utcnow().replace(tzinfo=timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def _date_dir(dt: Optional[datetime] = None) -> Path:
+def _date_dir(bot: str, dt: Optional[datetime] = None) -> Path:
     d = (dt or datetime.utcnow()).date().isoformat()
-    p = SESS_ROOT / d
+    p = _session_root(bot) / d
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -92,14 +105,16 @@ def _file_name_for(dt: datetime, session_id: str) -> str:
     return f"{stamp}__{safe_sid}.jsonl"
 
 
-def _resolve_or_discover_path(session_id: str) -> Path:
-    p = _SESSION_FILE.get(session_id)
+def _resolve_or_discover_path(session_id: str, bot: str) -> Path:
+    key = (bot, session_id)
+    p = _SESSION_FILE.get(key)
     if p and p.exists():
         return p
     # Discover latest file for this session id across date dirs
     try:
         latest: Optional[Tuple[float, Path]] = None
-        for d in SESS_ROOT.iterdir():
+        root = _session_root(bot)
+        for d in root.iterdir():
             if not d.is_dir():
                 continue
             for f in d.glob(f"*__{session_id}.jsonl"):
@@ -107,43 +122,58 @@ def _resolve_or_discover_path(session_id: str) -> Path:
                 if (latest is None) or (mt > latest[0]):
                     latest = (mt, f)
         if latest:
-            _SESSION_FILE[session_id] = latest[1]
+            _SESSION_FILE[key] = latest[1]
             return latest[1]
     except Exception:
         pass
     # Fallback: create a new file using current time
     now = datetime.utcnow()
-    fp = _date_dir(now) / _file_name_for(now, session_id)
-    _SESSION_FILE[session_id] = fp
+    fp = _date_dir(bot, now) / _file_name_for(now, session_id)
+    _SESSION_FILE[key] = fp
     return fp
 
 
-def find_existing_session_path(session_id: str) -> Optional[Path]:
+def find_existing_session_path(session_id: str, *, bot: Optional[str] = None) -> Optional[Path]:
     """Return the most recent existing JSONL file for the session id, if any."""
     if not session_id:
         return None
 
-    cached = _SESSION_FILE.get(session_id)
-    if cached and cached.exists():
+    bot_name = (bot or BOT_NAME).strip().lower() or BOT_NAME
+    cached = _SESSION_FILE.get((bot_name, session_id))
+    if cached and cached.exists():  # pragma: no cover - cache hit
         return cached
 
+    roots = [bot_name]
+    # Also look in the default bot root in case legacy logs exist there
+    if BOT_NAME not in roots:
+        roots.append(BOT_NAME)
+    seen: set[str] = set()
     latest: Optional[Tuple[float, Path]] = None
-    try:
-        for d in SESS_ROOT.iterdir():
-            if not d.is_dir():
-                continue
-            for f in d.glob(f"*__{session_id}.jsonl"):
-                try:
-                    mt = f.stat().st_mtime
-                except OSError:
+    for root_bot in roots:
+        try:
+            root = _session_root(root_bot)
+        except Exception:
+            continue
+        root_key = str(root.resolve()) if hasattr(root, "resolve") else str(root)
+        if root_key in seen:
+            continue
+        seen.add(root_key)
+        try:
+            for d in root.iterdir():
+                if not d.is_dir():
                     continue
-                if (latest is None) or (mt > latest[0]):
-                    latest = (mt, f)
-    except Exception:
-        return None
+                for f in d.glob(f"*__{session_id}.jsonl"):
+                    try:
+                        mt = f.stat().st_mtime
+                    except OSError:
+                        continue
+                    if (latest is None) or (mt > latest[0]):
+                        latest = (mt, f)
+        except Exception:
+            continue
 
     if latest:
-        _SESSION_FILE[session_id] = latest[1]
+        _SESSION_FILE[(bot_name, session_id)] = latest[1]
         return latest[1]
     return None
 
@@ -191,28 +221,53 @@ def extract_session_id(req_or_ws: Any) -> str:
     return sid
 
 
-def start(
-    session_id: str,
-    persona: str,
-    io_mode: str,
-    *,
-    user_id: Optional[str] = None,
-    source: str = "ws",
-    model: Optional[str] = None,
-    build_id: Optional[str] = None,
-) -> Path:
-    """Idempotently initialize per-session file and write a session_start event."""
-    if not _SID_RX.match(session_id):
+def start(*args, **kwargs) -> Path:
+    """
+    Idempotently initialize per-session file and write a session_start event.
+
+    Supports both modern and legacy call shapes:
+    - start(session_id, persona, io_mode, *, bot=..., user_id=..., source=...)
+    - start(bot, session_id, persona, io_mode, user_id=..., source=...)  # legacy
+    """
+
+    bot = kwargs.pop("bot", None) or kwargs.pop("bot_name", None)
+    user_id = kwargs.pop("user_id", None)
+    source = kwargs.pop("source", "ws")
+    model = kwargs.pop("model", None)
+    build_id = kwargs.pop("build_id", None)
+
+    session_id = kwargs.pop("session_id", None)
+    persona = kwargs.pop("persona", None)
+    io_mode = kwargs.pop("io_mode", None)
+
+    if session_id is None or persona is None or io_mode is None:
+        if len(args) >= 4:
+            bot = bot or args[0]
+            session_id = args[1]
+            persona = args[2]
+            io_mode = args[3]
+        elif len(args) >= 3:
+            session_id = args[0]
+            persona = args[1]
+            io_mode = args[2]
+        else:
+            raise ValueError("start() requires session_id, persona, io_mode")
+
+    bot_name = (bot or BOT_NAME or "thevoice").strip().lower() or "thevoice"
+    if not _SID_RX.match(str(session_id)):
         session_id = str(uuid.uuid4())
+
     now = datetime.utcnow()
-    fp = _SESSION_FILE.get(session_id)
+    key = (bot_name, session_id)
+    fp = _SESSION_FILE.get(key)
     if not fp:
-        fp = _date_dir(now) / _file_name_for(now, session_id)
-        _SESSION_FILE[session_id] = fp
+        fp = _date_dir(bot_name, now) / _file_name_for(now, session_id)
+        _SESSION_FILE[key] = fp
     fp.parent.mkdir(parents=True, exist_ok=True)
     rec = {
         "ts": _utc_now_iso(),
         "type": "event",
+        "bot": bot_name,
         "session_id": session_id,
         "persona": persona,
         "io_mode": io_mode,
@@ -224,12 +279,13 @@ def start(
             **({"django_user_id": user_id} if user_id else {}),
         },
     }
-    _write_record(session_id, rec)
+    _write_record(session_id, bot_name, rec)
     return fp
 
 
-def _append_record(session_id: str, record: Dict[str, Any]) -> None:
-    fp = _resolve_or_discover_path(session_id)
+def _append_record(session_id: str, bot: str, record: Dict[str, Any]) -> None:
+    fp = _resolve_or_discover_path(session_id, bot)
+    record.setdefault("bot", bot)
     try:
         with fp.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -242,6 +298,7 @@ def _append_record(session_id: str, record: Dict[str, Any]) -> None:
         et = record.get("type")
         src = record.get("source") or "ws"
         persona = record.get("persona") or ""
+        bot_name = record.get("bot") or BOT_NAME
         bridged: Dict[str, Any]
         if et == "user_prompt":
             prompt = None
@@ -267,7 +324,7 @@ def _append_record(session_id: str, record: Dict[str, Any]) -> None:
             }
         else:
             bridged = {"type": (record.get("payload") or {}).get("name") or et or "event", "source": src, **(record.get("payload") or {})}
-        log_event_to_django(BOT_NAME, session_id, bridged, persona=persona)
+        log_event_to_django(bot_name, session_id, bridged, persona=persona)
     except Exception:
         pass
 
@@ -292,13 +349,13 @@ def _submit_async(func: Callable[[], None]) -> None:
     future.add_done_callback(_cleanup)
 
 
-def _write_record(session_id: str, record: Dict[str, Any]) -> None:
+def _write_record(session_id: str, bot: str, record: Dict[str, Any]) -> None:
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        _append_record(session_id, record)
+        _append_record(session_id, bot, record)
     else:
-        _submit_async(lambda: _append_record(session_id, record))
+        _submit_async(lambda: _append_record(session_id, bot, record))
 
 
 def flush_async_writes(timeout: Optional[float] = None) -> None:
@@ -312,11 +369,16 @@ def flush_async_writes(timeout: Optional[float] = None) -> None:
             pass
 
 
+def _normalize_bot(bot: Optional[str]) -> str:
+    return (bot or BOT_NAME or "thevoice").strip().lower() or "thevoice"
+
+
 def _meta_defaults(meta: Optional[dict]) -> dict:
     m = dict(meta or {})
     m.setdefault("persona", "")
     m.setdefault("io_mode", "")
     m.setdefault("source", "ws")
+    m.setdefault("bot", BOT_NAME)
     return m
 
 
@@ -403,6 +465,7 @@ def log_user_prompt(*args, **kwargs) -> None:
     """
     if len(args) >= 3:
         # legacy: (bot, session_id, text)
+        bot_name = _normalize_bot(args[0])
         session_id = args[1]
         text = args[2]
         meta = {
@@ -416,17 +479,19 @@ def log_user_prompt(*args, **kwargs) -> None:
         session_id = args[0]
         text = args[1]
         meta = _meta_defaults(kwargs.get("meta"))
+        bot_name = _normalize_bot(meta.get("bot") or kwargs.get("bot") or kwargs.get("bot_name"))
 
     rec = {
         "ts": _utc_now_iso(),
         "type": "user_prompt",
+        "bot": bot_name,
         "session_id": session_id,
         "persona": meta.get("persona") or "",
         "io_mode": meta.get("io_mode") or "",
         "source": meta.get("source") or "ws",
         "payload": {"text": text},
     }
-    _write_record(session_id, rec)
+    _write_record(session_id, bot_name, rec)
 
 
 def log_bot_response(*args, **kwargs) -> None:
@@ -438,6 +503,7 @@ def log_bot_response(*args, **kwargs) -> None:
     intent = kwargs.pop("intent", None)
     if len(args) >= 3:
         # legacy
+        bot_name = _normalize_bot(args[0])
         session_id = args[1]
         payload = args[2]
         meta = {
@@ -451,10 +517,12 @@ def log_bot_response(*args, **kwargs) -> None:
         session_id = args[0]
         payload = args[1]
         meta = _meta_defaults(kwargs.get("meta"))
+        bot_name = _normalize_bot(meta.get("bot") or kwargs.get("bot") or kwargs.get("bot_name"))
 
     rec = {
         "ts": _utc_now_iso(),
         "type": "bot_response",
+        "bot": bot_name,
         "session_id": session_id,
         "persona": meta.get("persona") or "",
         "io_mode": meta.get("io_mode") or "",
@@ -463,7 +531,7 @@ def log_bot_response(*args, **kwargs) -> None:
     }
     if intent:
         rec["intent"] = intent
-    _write_record(session_id, rec)
+    _write_record(session_id, bot_name, rec)
 
 
 def log_event(*args, **kwargs) -> None:
@@ -481,10 +549,12 @@ def log_event(*args, **kwargs) -> None:
             "source": kwargs.get("source") or (payload.get("source") if isinstance(payload, dict) else "ws"),
             "django_user_id": kwargs.get("user_id") or kwargs.get("django_user_id"),
         }
+        bot_name = _normalize_bot(args[0])
     else:
         session_id = args[0]
         payload = args[1] if len(args) > 1 else (kwargs.get("payload") or {})
         meta = _meta_defaults(kwargs.get("meta"))
+        bot_name = _normalize_bot(meta.get("bot") or kwargs.get("bot") or kwargs.get("bot_name"))
 
     if not isinstance(payload, dict):
         payload = {"value": payload}
@@ -497,13 +567,14 @@ def log_event(*args, **kwargs) -> None:
     rec = {
         "ts": _utc_now_iso(),
         "type": "event",
+        "bot": bot_name,
         "session_id": session_id,
         "persona": meta.get("persona") or "",
         "io_mode": meta.get("io_mode") or "",
         "source": meta.get("source") or "ws",
         "payload": payload,
     }
-    _write_record(session_id, rec)
+    _write_record(session_id, bot_name, rec)
 
 
 def log_web_research_pending(

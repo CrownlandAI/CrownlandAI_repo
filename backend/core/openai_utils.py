@@ -91,7 +91,8 @@ def get_whisper_settings() -> WhisperSettings:
     model = (os.getenv("OPENAI_WHISPER_MODEL") or _DEFAULT_WHISPER_MODEL).strip() or _DEFAULT_WHISPER_MODEL
     chunk_seconds = _env_int("WHISPER_CHUNK_SECONDS", _DEFAULT_WHISPER_CHUNK_SECONDS, minimum=0)
     timeout_seconds = _env_float("WHISPER_TIMEOUT_S", _DEFAULT_WHISPER_TIMEOUT_SECONDS, minimum=5.0)
-    language = _normalise_whisper_language(os.getenv("OPENAI_WHISPER_LANGUAGE"))
+    # Default to English to avoid auto-detect hops; override via OPENAI_WHISPER_LANGUAGE or set to "auto" to re-enable detection.
+    language = _normalise_whisper_language(os.getenv("OPENAI_WHISPER_LANGUAGE", "en"))
     return WhisperSettings(model=model, chunk_seconds=chunk_seconds, timeout_seconds=timeout_seconds, language=language)
 
 
@@ -180,6 +181,25 @@ def is_web_search_enabled() -> bool:
     if raw is None:
         return False
     return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def is_web_search_model_vote_enabled() -> bool:
+    """Return True when the optional model-vote gate for web search is enabled."""
+    raw = os.getenv("OPENAI_WEB_SEARCH_MODEL_VOTE")
+    if raw is None:
+        return False
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def get_web_search_model_vote_model(default: str = "gpt-4o-mini") -> str:
+    """Resolve the lightweight model used for the optional web-search vote."""
+    raw = (os.getenv("OPENAI_WEB_SEARCH_MODEL") or default or "").strip()
+    return raw or default
+
+
+def get_web_search_model_vote_timeout_ms(default: int = 1200) -> int:
+    """Return the timeout (ms) for the optional model vote."""
+    return _env_int("OPENAI_WEB_SEARCH_MODEL_TIMEOUT_MS", default, minimum=250)
 
 
 def get_web_search_context_size() -> str:

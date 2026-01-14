@@ -57,6 +57,7 @@ async def preload(ws: WebSocket):
             persona=persona,
             fallback_used=used_fallback,
             audio_bytes=audio_data,
+            bot=BOT_NAME,
         )
         await ws.close()
 

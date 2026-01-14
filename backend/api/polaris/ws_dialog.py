@@ -82,7 +82,7 @@ async def polaris_dialog(ws: WebSocket):
                 filtered_text = (user_input or "").strip()
 
             try:
-                log_session.start(sid, POLARIS_PERSONA, IO_MODE, user_id=user_id, source="ws")
+                log_session.start(sid, POLARIS_PERSONA, IO_MODE, user_id=user_id, source="ws", bot=BOT_NAME)
             except Exception:
                 pass
 

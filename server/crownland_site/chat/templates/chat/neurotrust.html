@@ -1,43 +1,115 @@
 {% extends "chat/base.html" %}
 {% load static i18n %}
 
-{% block extra_css %}
+{% block extra_head %}
 <link rel="stylesheet" href="{% static 'chat/neurotrust.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="nt-page">
-  <header class="nt-hero">
-    <div>
-      <p class="nt-kicker">{% trans "Crownland AI" %}</p>
-      <h1 class="nt-title">NeuroTrust</h1>
-      <p class="nt-subtitle">{% trans "Continuous voice dialogue with PSD eligibility assistant." %}</p>
+<div class="nt-globe" aria-hidden="true"></div>
+<div class="nt-ambient" aria-hidden="true"></div>
+
+<div class="nt-intro" id="nt-intro">
+  <div class="nt-intro-card">
+    <div class="nt-partner-logos">
+      <img src="{% static 'chat/psd-usa-logo.png' %}" alt="PSD USA" class="nt-psd-logo">
+      <div class="nt-powered-chip">
+        <span>{% trans "Powered by" %}</span>
+        <strong>Crownland AI</strong>
+      </div>
     </div>
-    <div class="nt-actions">
-      <button id="nt-start" class="btn btn-primary btn-large">{% trans "Start NeuroTrust" %}</button>
-      <button id="nt-stop" class="btn btn-secondary hidden">{% trans "Stop Session" %}</button>
+    <p class="nt-kicker">{% trans "PSD USA Partner Assessment" %}</p>
+    <h1 class="nt-title">NeuroTrust for PSD USA</h1>
+    <p class="nt-body">{% trans "Confidential eligibility conversations for Psychiatric Service Dogs — conducted by NeuroTrust and delivered in partnership with PSD USA." %}</p>
+    <button id="nt-start" class="nt-start-btn">{% trans "Begin session" %}</button>
+    <p class="nt-fineprint">{% trans "HIPAA-aligned, encrypted, and tailored to PSD USA clients." %}</p>
+  </div>
+</div>
+
+<section class="nt-shell" id="nt-shell">
+  <header class="nt-top">
+    <div class="nt-brand">
+      <img src="{% static 'chat/psd-usa-logo.png' %}" alt="PSD USA" class="nt-psd-logo small">
+      <div class="nt-brand-copy">
+        <p class="nt-kicker">{% trans "PSD USA partnership" %}</p>
+        <span class="nt-brand-name">NeuroTrust</span>
+        <div class="nt-powered-chip mini">
+          <span>{% trans "Powered by" %}</span>
+          <strong>Crownland AI</strong>
+        </div>
+      </div>
+    </div>
+    <div class="nt-status-pill" id="nt-status-pill">
+      <span class="nt-status-dot" id="nt-status-dot" aria-hidden="true"></span>
+      <span id="nt-status">{% trans "Offline" %}</span>
     </div>
   </header>
 
-  <section class="nt-session" id="nt-session" aria-live="polite">
-    <div class="nt-visual">
-      <div class="nt-pulse" id="nt-pulse"></div>
-      <div class="nt-status" id="nt-status">Offline</div>
+  <main class="nt-stage">
+    <div class="nt-blob-wrap">
+      <div class="nt-blob" id="nt-blob"></div>
     </div>
-    <div class="nt-controls">
-      <div class="nt-input">
-        <button id="nt-record" class="btn btn-primary" type="button">
-          <span class="nt-record-label">{% trans "Hold to speak" %}</span>
+    <p class="nt-subtitles hint visible" id="nt-subtitle">{% trans "Tap the microphone to start speaking." %}</p>
+  </main>
+
+  <div class="nt-controls">
+    <div class="nt-dock">
+      <div class="nt-control">
+        <button class="nt-icon-btn" id="nt-open-chat" aria-expanded="false" aria-controls="nt-chat-drawer" title="{% trans 'Open chat' %}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
         </button>
-        <form id="nt-typed-form" class="nt-typed-form">
-          <input id="nt-typed-input" type="text" placeholder="{% trans 'Or type a message…' %}">
-          <button type="submit" class="btn btn-secondary">{% trans "Send" %}</button>
-        </form>
+        <span class="nt-label">{% trans "Chat" %}</span>
       </div>
-      <div class="nt-transcript" id="nt-transcript" aria-live="polite"></div>
+
+      <div class="nt-mic">
+        <div class="nt-ripple"></div>
+        <div class="nt-ripple"></div>
+        <button id="nt-record" class="nt-mic-btn" type="button" aria-pressed="false" title="{% trans 'Toggle microphone' %}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+            <line x1="12" y1="19" x2="12" y2="23"></line>
+            <line x1="8" y1="23" x2="16" y2="23"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="nt-control">
+        <button class="nt-icon-btn" id="nt-stop" type="button" title="{% trans 'Leave session' %}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+        </button>
+        <span class="nt-label">{% trans "Leave" %}</span>
+      </div>
     </div>
-  </section>
-</div>
+    <p class="nt-mic-hint">{% trans "Hold the microphone to speak, release to send. Short taps won't record." %}</p>
+  </div>
+</section>
+
+<aside class="nt-chat-drawer" id="nt-chat-drawer" aria-hidden="true">
+  <div class="nt-drawer-header">
+    <div>
+      <p class="nt-kicker">{% trans "Conversation" %}</p>
+      <h2 class="nt-drawer-title">NeuroTrust</h2>
+    </div>
+    <button class="nt-icon-btn" id="nt-close-chat" title="{% trans 'Close chat' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+  <div class="nt-chat-feed" id="nt-history" aria-live="polite"></div>
+  <form class="nt-chat-input" id="nt-typed-form">
+    <input id="nt-typed-input" type="text" placeholder="{% trans 'Type here…' %}" autocomplete="off">
+    <button type="submit" class="nt-send-btn">{% trans "Send" %}</button>
+  </form>
+</aside>
 
 <script src="{% static 'chat/neurotrust.js' %}"></script>
 {% endblock %}
