@@ -1,4 +1,4 @@
-compiled_artifact_version: 1.0
+compiled_artifact_version: 1.1
 
 source:
   id: "SRC-001"
@@ -175,6 +175,26 @@ schema:
           - line_range: "L115-L119"
         notes: ""
 
+      - id: "PROC-CONSTR-005"
+        label: "Project duration, eligible cost timing, and prohibition of retroactive costs"
+        constraint_type: "timeline"
+        constraint_text_verbatim: >
+          CanExport SMEs supports projects that have a duration of up to 12 months
+          within a Government of Canada fiscal year, which begins on April 1 and ends
+          on March 31 of the following calendar year. In exceptional circumstances,
+          projects spanning 2 fiscal years may be considered. Costs must be itemized
+          by the fiscal year in which payments are made. Funds cannot be transferred
+          between fiscal years. Expenses must be incurred, invoiced and paid, and
+          activities completed in the fiscal year for which the funding was provided.
+          Approved projects are eligible for funding from the date the project was
+          submitted in a CanExport SMEs application, but no earlier than April 1 of
+          the applicable fiscal year. The program does not cover expenses incurred,
+          invoiced or paid before the date the project was submitted; there are no
+          exceptions.
+        anchors:
+          - line_range: "L122-L131"
+        notes: ""
+
   evaluation_references:
     description: "References to evaluation criteria or assessment context (non-decisional)."
     items: []
@@ -212,4 +232,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "One additional process constraint added; no other derivations performed"
+  reproducibility: "One additional timeline process constraint added; no other derivations performed"
