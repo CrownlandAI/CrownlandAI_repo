@@ -1,0 +1,26 @@
+manifest_version: 1.0
+
+parent_manifest:
+  reference: "gatekeeper-base-v1"
+  description: >
+    This pilot manifest derives from the Gatekeeper base manifest
+    and adds institution-specific grant intake artifacts.
+
+pilot:
+  name: "Grant Intake Eligibility Pilot"
+  scope: "grant-intake"
+  status: "draft"
+
+artifacts:
+  sources: []
+  compiled: []
+
+provenance:
+  created_by: "Crownland AI"
+  created_at: null
+  artifact_hash: null
+
+notes: >
+  This manifest defines the artifact interface for the
+  Grant Intake pilot only.
+  No execution logic is defined here.
