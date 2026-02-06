@@ -1,4 +1,4 @@
-compiled_artifact_version: 0.5
+compiled_artifact_version: 0.6
 
 source:
   id: "SRC-001"
@@ -16,7 +16,7 @@ normalization_scope:
   - financial_constraints
   - jurisdiction_and_scope
 
-status: "eligibility-ineligibility-intake-started"
+status: "eligibility-ineligibility-intake-process-started"
 
 notes: >
   This file contains deterministic, text-bound normalized representations
@@ -104,7 +104,20 @@ schema:
 
   process_constraints:
     description: "Procedural constraints affecting intake or admissibility."
-    items: []
+    items:
+      - id: "PROC-CONSTR-001"
+        label: "Funding amount limits and cost-sharing"
+        constraint_type: "other"
+        constraint_text_verbatim: >
+          There are minimum and maximum amounts of funding that applicants may receive
+          from CanExport SMEs. Each project must require from the program at least
+          $10,000 CAD and no more than $50,000 CAD per year. This means that the total
+          cost of each project must be between $20,000 and $100,000 CAD, with 50%
+          funded by the applicant and 50% funded by the program. In-kind contributions
+          are not permitted.
+        anchors:
+          - line_range: "L96"
+        notes: ""
 
   evaluation_references:
     description: "References to evaluation criteria or assessment context (non-decisional)."
@@ -143,4 +156,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "One intake requirement added; no other derivations performed"
+  reproducibility: "One process constraint added; no other derivations performed"
