@@ -1,4 +1,4 @@
-compiled_artifact_version: 0.1
+compiled_artifact_version: 0.2
 
 source:
   id: "SRC-001"
@@ -12,10 +12,128 @@ normalization_scope:
   - intake_requirements
   - process_constraints
   - evaluation_references
+  - documentation_requirements
+  - financial_constraints
+  - jurisdiction_and_scope
 
-status: "placeholder"
+status: "schema-defined"
 
 notes: >
-  This file will contain normalized representations derived
-  strictly from the referenced raw source.
+  This file contains a deterministic normalization schema and will later contain
+  normalized representations derived strictly from the referenced raw source.
   No interpretation or decision logic is defined here.
+
+constraints:
+  text_bound_only: true
+  no_paraphrase: true
+  no_inference: true
+  anchors_required: true
+
+anchors:
+  anchor_types:
+    - line_range
+    - section_id
+    - heading_exact
+
+schema:
+  eligibility_criteria:
+    description: "Positive eligibility conditions that MUST be met."
+    items:
+      - id: "ELIG-XXX"
+        label: ""
+        requirement_type: "mandatory | conditional"
+        subject: "applicant | project | expenditure | organization"
+        condition_text_verbatim: ""
+        anchors: []
+        notes: ""
+
+  ineligibility_criteria:
+    description: "Explicit exclusion or disqualification conditions."
+    items:
+      - id: "INELIG-XXX"
+        label: ""
+        applies_to: "applicant | project | expenditure | organization"
+        exclusion_text_verbatim: ""
+        anchors: []
+        notes: ""
+
+  intake_requirements:
+    description: "Formal prerequisites required at intake time."
+    items:
+      - id: "INTAKE-REQ-XXX"
+        label: ""
+        prerequisite_text_verbatim: ""
+        evidence_required: ""
+        anchors: []
+        notes: ""
+
+  process_constraints:
+    description: "Procedural constraints affecting intake or admissibility."
+    items:
+      - id: "PROC-CONSTR-XXX"
+        label: ""
+        constraint_type: "deadline | submission_method | format | jurisdiction | other"
+        constraint_text_verbatim: ""
+        anchors: []
+        notes: ""
+
+  evaluation_references:
+    description: "References to evaluation criteria or assessment context (non-decisional)."
+    items:
+      - id: "EVAL-REF-XXX"
+        label: ""
+        reference_text_verbatim: ""
+        anchors: []
+        notes: ""
+
+  documentation_requirements:
+    description: "Required documents or attestations at intake."
+    items:
+      - id: "DOC-REQ-XXX"
+        label: ""
+        mandatory: true
+        document_text_verbatim: ""
+        anchors: []
+        notes: ""
+
+  financial_constraints:
+    description: "Eligible/ineligible cost rules or caps relevant to intake."
+    items:
+      - id: "FIN-CONSTR-XXX"
+        label: ""
+        applies_to: "cost_category | budget | reimbursement"
+        rule_text_verbatim: ""
+        anchors: []
+        notes: ""
+
+  jurisdiction_and_scope:
+    description: "Geographic, organizational, or program scope limits."
+    items:
+      - id: "JUR-SCOPE-XXX"
+        label: ""
+        scope_text_verbatim: ""
+        anchors: []
+        notes: ""
+
+validation:
+  anchor_must_be_present: true
+  verbatim_text_required: true
+  allowed_anchor_types:
+    - line_range
+    - section_id
+    - heading_exact
+  required_fields_per_item:
+    - id
+    - label
+    - anchors
+  empty_items_allowed: true
+
+output_mapping:
+  eligibility_bucket: "schema.eligibility_criteria.items"
+  ineligibility_bucket: "schema.ineligibility_criteria.items"
+  intake_bucket: "schema.intake_requirements.items"
+  constraints_bucket: "schema.process_constraints.items"
+
+audit:
+  traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
+  reproducibility: "Schema-only change; no derived content introduced"
