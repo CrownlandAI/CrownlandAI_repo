@@ -1,4 +1,4 @@
-compiled_artifact_version: 0.8
+compiled_artifact_version: 0.9
 
 source:
   id: "SRC-001"
@@ -102,6 +102,20 @@ schema:
           - line_range: "L83-L89"
         notes: ""
 
+      - id: "INTAKE-REQ-002"
+        label: "Disclosure of pre-existing relationships and program integrity"
+        prerequisite_text_verbatim: >
+          Applicants must disclose pre-existing relationships and affiliations,
+          including consultant(s), in the context of the project. Failure to disclose
+          can lead to your application being rejected, or the termination of the grant
+          or contribution agreement. We seek to avoid abuse of the program via
+          fraudulent applications. CanExport SMEs reserves the right to validate any
+          information provided in your application.
+        evidence_required: ""
+        anchors:
+          - line_range: "L110-L112"
+        notes: ""
+
   process_constraints:
     description: "Procedural constraints affecting intake or admissibility."
     items:
@@ -181,4 +195,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "One service standard process constraint added; no other derivations performed"
+  reproducibility: "One additional intake requirement added; no other derivations performed"
