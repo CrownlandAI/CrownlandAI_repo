@@ -1,4 +1,4 @@
-compiled_artifact_version: 0.2
+compiled_artifact_version: 0.3
 
 source:
   id: "SRC-001"
@@ -16,11 +16,11 @@ normalization_scope:
   - financial_constraints
   - jurisdiction_and_scope
 
-status: "schema-defined"
+status: "eligibility-started"
 
 notes: >
-  This file contains a deterministic normalization schema and will later contain
-  normalized representations derived strictly from the referenced raw source.
+  This file contains deterministic, text-bound normalized representations
+  derived strictly from the referenced raw source.
   No interpretation or decision logic is defined here.
 
 constraints:
@@ -39,81 +39,52 @@ schema:
   eligibility_criteria:
     description: "Positive eligibility conditions that MUST be met."
     items:
-      - id: "ELIG-XXX"
-        label: ""
-        requirement_type: "mandatory | conditional"
-        subject: "applicant | project | expenditure | organization"
-        condition_text_verbatim: ""
-        anchors: []
+      - id: "ELIG-001"
+        label: "SME baseline eligibility conditions"
+        requirement_type: "mandatory"
+        subject: "organization"
+        condition_text_verbatim: >
+          To be eligible, your small or medium-sized enterprise must:
+          be established in Canada;
+          be for-profit;
+          be an incorporated legal entity, limited liability partnership (LLP),
+          or cooperative in Canada;
+          have an active Canada Revenue Agency (CRA) business number;
+          have between 1 and 500 full-time equivalent (FTE) employees;
+          have between $100,000 and $100 million in annual revenue declared in
+          Canada during its last complete tax reporting year (or during the last
+          12 months for monthly and quarterly filers).
+        anchors:
+          - line_range: "L55-L61"
         notes: ""
 
   ineligibility_criteria:
     description: "Explicit exclusion or disqualification conditions."
-    items:
-      - id: "INELIG-XXX"
-        label: ""
-        applies_to: "applicant | project | expenditure | organization"
-        exclusion_text_verbatim: ""
-        anchors: []
-        notes: ""
+    items: []
 
   intake_requirements:
     description: "Formal prerequisites required at intake time."
-    items:
-      - id: "INTAKE-REQ-XXX"
-        label: ""
-        prerequisite_text_verbatim: ""
-        evidence_required: ""
-        anchors: []
-        notes: ""
+    items: []
 
   process_constraints:
     description: "Procedural constraints affecting intake or admissibility."
-    items:
-      - id: "PROC-CONSTR-XXX"
-        label: ""
-        constraint_type: "deadline | submission_method | format | jurisdiction | other"
-        constraint_text_verbatim: ""
-        anchors: []
-        notes: ""
+    items: []
 
   evaluation_references:
     description: "References to evaluation criteria or assessment context (non-decisional)."
-    items:
-      - id: "EVAL-REF-XXX"
-        label: ""
-        reference_text_verbatim: ""
-        anchors: []
-        notes: ""
+    items: []
 
   documentation_requirements:
     description: "Required documents or attestations at intake."
-    items:
-      - id: "DOC-REQ-XXX"
-        label: ""
-        mandatory: true
-        document_text_verbatim: ""
-        anchors: []
-        notes: ""
+    items: []
 
   financial_constraints:
     description: "Eligible/ineligible cost rules or caps relevant to intake."
-    items:
-      - id: "FIN-CONSTR-XXX"
-        label: ""
-        applies_to: "cost_category | budget | reimbursement"
-        rule_text_verbatim: ""
-        anchors: []
-        notes: ""
+    items: []
 
   jurisdiction_and_scope:
     description: "Geographic, organizational, or program scope limits."
-    items:
-      - id: "JUR-SCOPE-XXX"
-        label: ""
-        scope_text_verbatim: ""
-        anchors: []
-        notes: ""
+    items: []
 
 validation:
   anchor_must_be_present: true
@@ -136,4 +107,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "Schema-only change; no derived content introduced"
+  reproducibility: "One eligibility item added; no other derivations performed"
