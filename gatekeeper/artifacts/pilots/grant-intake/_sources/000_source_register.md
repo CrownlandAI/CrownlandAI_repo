@@ -12,8 +12,11 @@ Rules:
 ## Sources
 
 - SRC-001:
-  title:
-  origin:
+  title: "CanExport SMEs – Applicant’s guide 2025–26"
+  origin: "Global Affairs Canada (Trade Commissioner Service); delivery/agreements via NRC IRAP"
+  url: "https://www.tradecommissioner.gc.ca/en/our-solutions/funding-financing-international-business/canexport-smes/applicants-guide-2025-26.html"
   retrieved_at:
-  notes:
-
+  notes: >
+    Official Government of Canada program guide with stable authorship.
+    Contains formal eligibility and ineligibility criteria, structured intake requirements,
+    explicit process constraints, service standards, and evaluation references.
