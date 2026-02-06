@@ -1,4 +1,4 @@
-compiled_artifact_version: 0.9
+compiled_artifact_version: 1.0
 
 source:
   id: "SRC-001"
@@ -158,6 +158,23 @@ schema:
           - line_range: "L105"
         notes: ""
 
+      - id: "PROC-CONSTR-004"
+        label: "Types of financial assistance and payment mechanics"
+        constraint_type: "other"
+        constraint_text_verbatim: >
+          There are 2 types of funding: contributions and grants. The type of funding
+          made available to an applicant is at the sole discretion of the CanExport
+          SMEs program. Contribution payments are reimbursed after expenses are
+          incurred and require detailed reporting. Applicants must be able to fully
+          fund their activities upfront and activities must be completed, invoiced,
+          and paid before claiming for reimbursement. Grant payments are provided in
+          full per fiscal year and after signing the funding agreement. No claims are
+          required to receive the funds. Recipients are required to report on results
+          achieved.
+        anchors:
+          - line_range: "L115-L119"
+        notes: ""
+
   evaluation_references:
     description: "References to evaluation criteria or assessment context (non-decisional)."
     items: []
@@ -195,4 +212,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "One additional intake requirement added; no other derivations performed"
+  reproducibility: "One additional process constraint added; no other derivations performed"
