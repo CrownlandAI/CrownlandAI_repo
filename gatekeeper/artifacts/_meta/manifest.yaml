@@ -1,0 +1,22 @@
+manifest_version: 1.0
+
+gatekeeper:
+  name: "Regulatory Intake & Eligibility Gatekeeper"
+  scope: "base"
+  description: >
+    Base manifest for the Crownland AI Gatekeeper.
+    This file defines the artifact interface, not the execution logic.
+
+artifacts:
+  sources: []
+  compiled: []
+
+provenance:
+  created_by: "Crownland AI"
+  created_at: null
+  artifact_hash: null
+
+notes: >
+  This manifest is intentionally empty.
+  Pilot- or institution-specific artifacts will be referenced
+  via derived manifests.
