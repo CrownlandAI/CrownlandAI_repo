@@ -1,4 +1,4 @@
-compiled_artifact_version: 0.4
+compiled_artifact_version: 0.5
 
 source:
   id: "SRC-001"
@@ -16,7 +16,7 @@ normalization_scope:
   - financial_constraints
   - jurisdiction_and_scope
 
-status: "eligibility-and-ineligibility-started"
+status: "eligibility-ineligibility-intake-started"
 
 notes: >
   This file contains deterministic, text-bound normalized representations
@@ -83,7 +83,24 @@ schema:
 
   intake_requirements:
     description: "Formal prerequisites required at intake time."
-    items: []
+    items:
+      - id: "INTAKE-REQ-001"
+        label: "Legal authority and ownership requirements"
+        prerequisite_text_verbatim: >
+          We identify companies by their Canada Revenue Agency (CRA) business number:
+          The applicant must have legal signing authority to apply for funding and
+          then enter into a legally binding agreement with the Government of Canada
+          should the application be successful.
+          A company applying on behalf of another entity identified by a different
+          CRA business number, is not eligible. For example, a parent company is not
+          eligible to submit an application on behalf of its subsidiary. A consultant
+          is not eligible to submit an application on behalf of its client.
+          In addition, the applicant must legally own the goods and services intended
+          for export.
+        evidence_required: ""
+        anchors:
+          - line_range: "L83-L89"
+        notes: ""
 
   process_constraints:
     description: "Procedural constraints affecting intake or admissibility."
@@ -126,4 +143,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "One ineligibility item added; no other derivations performed"
+  reproducibility: "One intake requirement added; no other derivations performed"
