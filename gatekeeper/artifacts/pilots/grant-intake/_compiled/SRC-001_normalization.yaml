@@ -14,7 +14,257 @@ normalization_scope:
   - evaluation_references
   - documentation_requirements
   - financial_constraints
+  - jurcompiled_artifact_version: 1.2
+
+source:
+  id: "SRC-001"
+  title: "CanExport SMEs – Applicant’s guide 2025–26"
+  source_file: "../_sources/SRC-001_raw.txt"
+  source_hash: null
+
+normalization_scope:
+  - eligibility_criteria
+  - ineligibility_criteria
+  - intake_requirements
+  - process_constraints
+  - evaluation_references
+  - documentation_requirements
+  - financial_constraints
   - jurisdiction_and_scope
+
+status: "eligibility-ineligibility-intake-process-started"
+
+notes: >
+  This file contains deterministic, text-bound normalized representations
+  derived strictly from the referenced raw source.
+  No interpretation or decision logic is defined here.
+
+constraints:
+  text_bound_only: true
+  no_paraphrase: true
+  no_inference: true
+  anchors_required: true
+
+anchors:
+  anchor_types:
+    - line_range
+    - section_id
+    - heading_exact
+
+schema:
+  eligibility_criteria:
+    description: "Positive eligibility conditions that MUST be met."
+    items:
+      - id: "ELIG-001"
+        label: "SME baseline eligibility conditions"
+        requirement_type: "mandatory"
+        subject: "organization"
+        condition_text_verbatim: >
+          To be eligible, your small or medium-sized enterprise must:
+          be established in Canada;
+          be for-profit;
+          be an incorporated legal entity, limited liability partnership (LLP),
+          or cooperative in Canada;
+          have an active Canada Revenue Agency (CRA) business number;
+          have between 1 and 500 full-time equivalent (FTE) employees;
+          have between $100,000 and $100 million in annual revenue declared in
+          Canada during its last complete tax reporting year (or during the last
+          12 months for monthly and quarterly filers).
+        anchors:
+          - line_range: "L55-L61"
+        notes: ""
+
+  ineligibility_criteria:
+    description: "Explicit exclusion or disqualification conditions."
+    items:
+      - id: "INELIG-001"
+        label: "Ineligible company structures and representatives"
+        applies_to: "organization"
+        exclusion_text_verbatim: >
+          All other forms of business relationships and structures are not eligible.
+          This includes:
+          sole proprietorships;
+          limited partnerships (LP);
+          third-party representatives, including entities representing the
+          interests of a third party, such as agents, promoters, sales
+          representatives, and consultants;
+          trading houses and export brokers (unless for the agriculture and
+          agri-food sector);
+          distributors;
+          wholesalers acting as an intermediary;
+          franchisees (only the franchisor is eligible).
+        anchors:
+          - line_range: "L71-L80"
+        notes: ""
+
+  intake_requirements:
+    description: "Formal prerequisites required at intake time."
+    items:
+      - id: "INTAKE-REQ-001"
+        label: "Legal authority and ownership requirements"
+        prerequisite_text_verbatim: >
+          We identify companies by their Canada Revenue Agency (CRA) business number:
+          The applicant must have legal signing authority to apply for funding and
+          then enter into a legally binding agreement with the Government of Canada
+          should the application be successful.
+          A company applying on behalf of another entity identified by a different
+          CRA business number, is not eligible. For example, a parent company is not
+          eligible to submit an application on behalf of its subsidiary. A consultant
+          is not eligible to submit an application on behalf of its client.
+          In addition, the applicant must legally own the goods and services intended
+          for export.
+        evidence_required: ""
+        anchors:
+          - line_range: "L83-L89"
+        notes: ""
+
+      - id: "INTAKE-REQ-002"
+        label: "Disclosure of pre-existing relationships and program integrity"
+        prerequisite_text_verbatim: >
+          Applicants must disclose pre-existing relationships and affiliations,
+          including consultant(s), in the context of the project. Failure to disclose
+          can lead to your application being rejected, or the termination of the grant
+          or contribution agreement. We seek to avoid abuse of the program via
+          fraudulent applications. CanExport SMEs reserves the right to validate any
+          information provided in your application.
+        evidence_required: ""
+        anchors:
+          - line_range: "L110-L112"
+        notes: ""
+
+  process_constraints:
+    description: "Procedural constraints affecting intake or admissibility."
+    items:
+      - id: "PROC-CONSTR-001"
+        label: "Funding amount limits and cost-sharing"
+        constraint_type: "other"
+        constraint_text_verbatim: >
+          There are minimum and maximum amounts of funding that applicants may receive
+          from CanExport SMEs. Each project must require from the program at least
+          $10,000 CAD and no more than $50,000 CAD per year. This means that the total
+          cost of each project must be between $20,000 and $100,000 CAD, with 50%
+          funded by the applicant and 50% funded by the program. In-kind contributions
+          are not permitted.
+        anchors:
+          - line_range: "L96"
+        notes: ""
+
+      - id: "PROC-CONSTR-002"
+        label: "Multiple projects and concurrency limits"
+        constraint_type: "other"
+        constraint_text_verbatim: >
+          A company may have only one active CanExport SMEs project at any given time.
+          A company may have an active project with another CanExport funding stream.
+          A group of related Canadian companies may apply concurrently to the program,
+          provided their products and services are completely distinct from one
+          another. Applicants must comply with funding limits as described in the
+          relevant program guidelines.
+        anchors:
+          - line_range: "L99-L102"
+        notes: ""
+
+      - id: "PROC-CONSTR-003"
+        label: "Service standard for funding decisions"
+        constraint_type: "timeline"
+        constraint_text_verbatim: >
+          We aim to provide funding decisions within 60 business days. Meeting this
+          service standard depends on several factors, including the volume of
+          applications received.
+        anchors:
+          - line_range: "L105"
+        notes: ""
+
+      - id: "PROC-CONSTR-004"
+        label: "Types of financial assistance and payment mechanics"
+        constraint_type: "other"
+        constraint_text_verbatim: >
+          There are 2 types of funding: contributions and grants. The type of funding
+          made available to an applicant is at the sole discretion of the CanExport
+          SMEs program. Contribution payments are reimbursed after expenses are
+          incurred and require detailed reporting. Applicants must be able to fully
+          fund their activities upfront and activities must be completed, invoiced,
+          and paid before claiming for reimbursement. Grant payments are provided in
+          full per fiscal year and after signing the funding agreement. No claims are
+          required to receive the funds. Recipients are required to report on results
+          achieved.
+        anchors:
+          - line_range: "L115-L119"
+        notes: ""
+
+      - id: "PROC-CONSTR-005"
+        label: "Project duration, eligible cost timing, and prohibition of retroactive costs"
+        constraint_type: "timeline"
+        constraint_text_verbatim: >
+          CanExport SMEs supports projects that have a duration of up to 12 months
+          within a Government of Canada fiscal year, which begins on April 1 and ends
+          on March 31 of the following calendar year. In exceptional circumstances,
+          projects spanning 2 fiscal years may be considered. Costs must be itemized
+          by the fiscal year in which payments are made. Funds cannot be transferred
+          between fiscal years. Expenses must be incurred, invoiced and paid, and
+          activities completed in the fiscal year for which the funding was provided.
+          Approved projects are eligible for funding from the date the project was
+          submitted in a CanExport SMEs application, but no earlier than April 1 of
+          the applicable fiscal year. The program does not cover expenses incurred,
+          invoiced or paid before the date the project was submitted; there are no
+          exceptions.
+        anchors:
+          - line_range: "L122-L131"
+        notes: ""
+
+  financial_constraints:
+    description: "Financial stacking limits and disclosure obligations."
+    items:
+      - id: "FIN-CONSTR-001"
+        label: "Stacking limit across Canadian government sources"
+        applies_to: "budget"
+        rule_text_verbatim: >
+          Total financial assistance from Canadian federal, provincial, territorial,
+          municipal governments or Crown corporations must not exceed 75% of the costs
+          of your project. You must identify all sources of funding from all levels of
+          Canadian governments for each expenditure submitted in your application. We
+          will adjust our funding to comply with the stacking limit. Failure to
+          disclose all sources may lead to your application being rejected, your
+          active project being terminated, and your CanExport SMEs funds being
+          recovered.
+        anchors:
+          - line_range: "L136-L140"
+        notes: ""
+
+  evaluation_references:
+    description: "References to evaluation criteria or assessment context (non-decisional)."
+    items: []
+
+  documentation_requirements:
+    description: "Required documents or attestations at intake."
+    items: []
+
+  jurisdiction_and_scope:
+    description: "Geographic, organizational, or program scope limits."
+    items: []
+
+validation:
+  anchor_must_be_present: true
+  verbatim_text_required: true
+  allowed_anchor_types:
+    - line_range
+    - section_id
+    - heading_exact
+  required_fields_per_item:
+    - id
+    - label
+    - anchors
+  empty_items_allowed: true
+
+output_mapping:
+  eligibility_bucket: "schema.eligibility_criteria.items"
+  ineligibility_bucket: "schema.ineligibility_criteria.items"
+  intake_bucket: "schema.intake_requirements.items"
+  constraints_bucket: "schema.process_constraints.items"
+
+audit:
+  traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
+  reproducibility: "One financial stacking constraint added; no other derivations performed"
+isdiction_and_scope
 
 status: "eligibility-ineligibility-intake-process-started"
 
