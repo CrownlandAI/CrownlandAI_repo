@@ -1,4 +1,4 @@
-compiled_artifact_version: 0.3
+compiled_artifact_version: 0.4
 
 source:
   id: "SRC-001"
@@ -16,7 +16,7 @@ normalization_scope:
   - financial_constraints
   - jurisdiction_and_scope
 
-status: "eligibility-started"
+status: "eligibility-and-ineligibility-started"
 
 notes: >
   This file contains deterministic, text-bound normalized representations
@@ -60,7 +60,26 @@ schema:
 
   ineligibility_criteria:
     description: "Explicit exclusion or disqualification conditions."
-    items: []
+    items:
+      - id: "INELIG-001"
+        label: "Ineligible company structures and representatives"
+        applies_to: "organization"
+        exclusion_text_verbatim: >
+          All other forms of business relationships and structures are not eligible.
+          This includes:
+          sole proprietorships;
+          limited partnerships (LP);
+          third-party representatives, including entities representing the
+          interests of a third party, such as agents, promoters, sales
+          representatives, and consultants;
+          trading houses and export brokers (unless for the agriculture and
+          agri-food sector);
+          distributors;
+          wholesalers acting as an intermediary;
+          franchisees (only the franchisor is eligible).
+        anchors:
+          - line_range: "L71-L80"
+        notes: ""
 
   intake_requirements:
     description: "Formal prerequisites required at intake time."
@@ -107,4 +126,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "One eligibility item added; no other derivations performed"
+  reproducibility: "One ineligibility item added; no other derivations performed"
