@@ -1,4 +1,4 @@
-compiled_artifact_version: 0.7
+compiled_artifact_version: 0.8
 
 source:
   id: "SRC-001"
@@ -133,6 +133,17 @@ schema:
           - line_range: "L99-L102"
         notes: ""
 
+      - id: "PROC-CONSTR-003"
+        label: "Service standard for funding decisions"
+        constraint_type: "timeline"
+        constraint_text_verbatim: >
+          We aim to provide funding decisions within 60 business days. Meeting this
+          service standard depends on several factors, including the volume of
+          applications received.
+        anchors:
+          - line_range: "L105"
+        notes: ""
+
   evaluation_references:
     description: "References to evaluation criteria or assessment context (non-decisional)."
     items: []
@@ -170,4 +181,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "One additional process constraint added; no other derivations performed"
+  reproducibility: "One service standard process constraint added; no other derivations performed"
