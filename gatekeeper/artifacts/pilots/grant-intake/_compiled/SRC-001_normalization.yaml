@@ -1,4 +1,4 @@
-compiled_artifact_version: 0.6
+compiled_artifact_version: 0.7
 
 source:
   id: "SRC-001"
@@ -119,6 +119,20 @@ schema:
           - line_range: "L96"
         notes: ""
 
+      - id: "PROC-CONSTR-002"
+        label: "Multiple projects and concurrency limits"
+        constraint_type: "other"
+        constraint_text_verbatim: >
+          A company may have only one active CanExport SMEs project at any given time.
+          A company may have an active project with another CanExport funding stream.
+          A group of related Canadian companies may apply concurrently to the program,
+          provided their products and services are completely distinct from one
+          another. Applicants must comply with funding limits as described in the
+          relevant program guidelines.
+        anchors:
+          - line_range: "L99-L102"
+        notes: ""
+
   evaluation_references:
     description: "References to evaluation criteria or assessment context (non-decisional)."
     items: []
@@ -156,4 +170,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "One process constraint added; no other derivations performed"
+  reproducibility: "One additional process constraint added; no other derivations performed"
