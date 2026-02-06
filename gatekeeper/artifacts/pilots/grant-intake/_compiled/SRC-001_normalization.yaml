@@ -1,0 +1,21 @@
+compiled_artifact_version: 0.1
+
+source:
+  id: "SRC-001"
+  title: "CanExport SMEs – Applicant’s guide 2025–26"
+  source_file: "../_sources/SRC-001_raw.txt"
+  source_hash: null
+
+normalization_scope:
+  - eligibility_criteria
+  - ineligibility_criteria
+  - intake_requirements
+  - process_constraints
+  - evaluation_references
+
+status: "placeholder"
+
+notes: >
+  This file will contain normalized representations derived
+  strictly from the referenced raw source.
+  No interpretation or decision logic is defined here.
