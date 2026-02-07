@@ -1,0 +1,35 @@
+golden_outputs_version: 0.1
+pilot:
+  id: "grant-intake"
+  source_id: "SRC-001"
+
+description: >
+  Minimal golden outputs for deterministic regression checks.
+  Each entry binds a testcase_id to an expected gatekeeper status and
+  traceable references (rule- and norm-anchors). No decision logic.
+
+validation:
+  anchors:
+    allowed_types:
+      - line_range
+      - section_id
+      - heading_exact
+    must_be_present: true
+  no_inference: true
+  no_paraphrase: true
+
+goldens:
+  - testcase_id: "TC-001"
+    expected:
+      status: "stop"
+      rule_refs:
+        - rule_id: "SRC-001-INELIGIBLE-ENTITY-TYPE"
+          rule_type: "ineligibility"
+      norm_refs:
+        - ref_id: "SRC-001"
+          anchors:
+            - type: "heading_exact"
+              value: "Ineligible companies"
+      anchors:
+        - type: "heading_exact"
+          value: "Ineligible companies"
