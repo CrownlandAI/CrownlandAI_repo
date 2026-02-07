@@ -1,0 +1,269 @@
+compiled_artifact_version: 1.0
+
+source:
+  id: "SRC-001"
+  title: "CanExport SMEs – Applicant’s guide 2025–26"
+  source_file: "../_sources/SRC-001_raw.txt"
+  source_hash: null
+
+scope:
+  - portal_intake_steps
+  - submission_timing_constraints
+  - upload_requirements
+  - application_post_submit_constraints
+  - results_and_communication
+  - funding_agreement_timing_and_contents
+  - administering_entity_reference
+
+status: "intake-flow-started"
+
+notes: >
+  Deterministic, text-bound intake flow representation derived strictly from SRC-001_raw.txt.
+  No decision logic, weighting, or inference is defined here.
+
+constraints:
+  text_bound_only: true
+  no_paraphrase: true
+  no_inference: true
+  anchors_required: true
+
+anchors:
+  anchor_types:
+    - line_range
+    - section_id
+    - heading_exact
+
+schema:
+  portal_intake_steps:
+    description: "Portal-based intake steps for new and returning applicants."
+    items:
+      - id: "PORTAL-STEP-001"
+        label: "Applications submitted on online portal; multi-step process"
+        step_text_verbatim: >
+          Applications are submitted on the CanExport SMEs online portal and there are several steps.
+        anchors:
+          - line_range: "L505"
+        notes: ""
+
+      - id: "PORTAL-STEP-002"
+        label: "Account registration and profile updates (new vs returning clients)"
+        step_text_verbatim: >
+          7.1 Account registration and profile updates
+
+          New clients can register for an account at any time during the year. Returning clients may update the information in their account profile and manage their contacts.
+        anchors:
+          - line_range: "L507-L509"
+        notes: ""
+
+      - id: "PORTAL-STEP-003"
+        label: "New applicants: register, profile update, verification, submit application"
+        step_text_verbatim: >
+          New applicants
+          Register for an account on the online portal.
+          Note: The portal is optimized for Chrome, Edge and Firefox.
+          Fill in information under My Profile and click Update. The program will review the information submitted and will notify applicants by email within 7 business days.
+          If you receive an email stating Account Creation Verification: "Criteria Met", the Primary Account Contact must then complete the Account Profile.
+          For more information, refer to Help tab in the portal, click on "CanExport SME", and then the document, "Manage Portal Contacts and Roles".
+          Once the Account Profile has been submitted, complete and submit the CanExport SMEs Application.
+          Click on My Applications tab > CanExport. On this page, click New Application > SME.
+        anchors:
+          - line_range: "L511-L518"
+        notes: ""
+
+      - id: "PORTAL-STEP-004"
+        label: "Returning applicants: sign in, update profile, submit application"
+        step_text_verbatim: >
+          Returning applicants
+          Sign in to the online portal. Returning clients should not register for a new account.
+          Update company information under My Profile. The Primary Account Contact must update the Account Profile.
+          For more information refer to Help tab > CanExport SME and the document Manage Portal Contacts and Roles.
+          Once updated, complete the CanExport SMEs Application.
+          Click on My Applications tab > CanExport. On this page, click New Application > SME.
+        anchors:
+          - line_range: "L521-L526"
+        notes: ""
+
+  submission_timing_constraints:
+    description: "Explicit submission timing constraints."
+    items:
+      - id: "SUBMIT-CONSTR-001"
+        label: "Submit at least 60 business days before first proposed activity (new applicants)"
+        constraint_text_verbatim: >
+          Submit your application at least 60 business days before the start date of the first proposed activity.
+        anchors:
+          - line_range: "L519"
+        notes: ""
+
+      - id: "SUBMIT-CONSTR-002"
+        label: "Submit at least 60 business days before first proposed activity (returning applicants)"
+        constraint_text_verbatim: >
+          Submit your application at least 60 business days before the start date of the first proposed activity.
+        anchors:
+          - line_range: "L527"
+        notes: ""
+
+  upload_requirements:
+    description: "Explicit upload/document requirements stated in the portal intake flow."
+    items:
+      - id: "UPLOAD-REQ-001"
+        label: "Upload documents required during application process (header statement)"
+        requirement_text_verbatim: >
+          New and returning applicants: New document requirements
+          Clients are required to upload the following documents during the CanExport SMEs application process.
+        anchors:
+          - line_range: "L529-L531"
+        notes: ""
+
+      - id: "UPLOAD-REQ-002"
+        label: "Articles of incorporation must be uploaded (each new application)"
+        requirement_text_verbatim: >
+          Articles of incorporation
+          All applicants must upload their company's articles of incorporation. This is to help verify company credentials and prevent fraud. Required documents are available via Service Canada or Revenu Quebec. This step must be completed with each new application.
+        anchors:
+          - line_range: "L532-L534"
+        notes: ""
+
+      - id: "UPLOAD-REQ-003"
+        label: "Declared annual revenue document upload (GST 34 or FPZ-500-V)"
+        requirement_text_verbatim: >
+          Declared annual revenue
+          As part of the basic eligibility process for new and existing clients, applicants must upload via the online platform a copy of their company's GST 34 return or FPZ-500-V for Quebec based applicants. This is to more efficiently verify a company's eligibility. Required documents are available via Service Canada or Revenu Quebec accounts.
+        anchors:
+          - line_range: "L535-L537"
+        notes: ""
+
+      - id: "UPLOAD-REQ-004"
+        label: "Which tax line/section to use; monthly/quarterly filers guidance"
+        requirement_text_verbatim: >
+          The amount from the following section of a company's taxes from the last completed fiscal year should be used:
+          line 101 of the GST 34 return for most of Canada
+          FPZ-500-V for Quebec based applicants
+
+          For monthly and quarterly filers, please use the most recent 12-month period.
+        anchors:
+          - line_range: "L538-L542"
+        notes: ""
+
+      - id: "UPLOAD-REQ-005"
+        label: "No exemptions for annual revenue eligibility requirement; apply only after obtaining necessary financial information"
+        requirement_text_verbatim: >
+          We do not grant exemptions to the annual revenue eligibility requirement for companies that:
+          have not achieved revenues of $100,000 during their last complete tax reporting year (or during the last 12 months for monthly and quarterly filers)
+          achieved revenues of $100,000 but do not have the required financial information described above (GST 34, FPZ-500-V)
+
+          Companies that have not filed their reports or do not meet the revenue eligibility requirement should apply only after obtaining the necessary financial information.
+        anchors:
+          - line_range: "L544-L548"
+        notes: ""
+
+  application_post_submit_constraints:
+    description: "Constraints that apply after submission."
+    items:
+      - id: "POSTSUB-CONSTR-001"
+        label: "Application cannot be edited after submission; confirmation email with unique identifier"
+        constraint_text_verbatim: >
+          Once an application has been submitted, it cannot be edited or changed. You will receive a confirmation email, including a unique identifier for use in all correspondence with the CanExport SMEs program.
+        anchors:
+          - line_range: "L550"
+        notes: ""
+
+  results_and_communication:
+    description: "Application results and communication rules."
+    items:
+      - id: "RESULTS-001"
+        label: "Decisions sent by email; final and non-negotiable; to Legal Signing Authority contact"
+        result_text_verbatim: >
+          Decisions on applications are sent by email to the person identified in the Legal Signing Authority section. All funding decisions are final and non-negotiable.
+        anchors:
+          - line_range: "L554-L555"
+        notes: ""
+
+      - id: "RESULTS-002"
+        label: "Expenses before funding agreement signing are at applicant's own risk"
+        result_text_verbatim: >
+          Any expenses incurred or paid before the funding agreement is signed at the applicant's own risk.
+        anchors:
+          - line_range: "L556"
+        notes: ""
+
+      - id: "COMM-001"
+        label: "Program communicates only with individuals identified in application; LSA may designate another individual by email"
+        rule_text_verbatim: >
+          CanExport SMEs will only communicate with individuals identified in the application. The person identified as the Legal Signing Authority may designate another individual by sending us an email to canexportsmes@international.gc.ca
+        anchors:
+          - line_range: "L558-L559"
+        notes: ""
+
+      - id: "RESULTS-003"
+        label: "Unsuccessful applicants: reconsideration requires new project submission"
+        result_text_verbatim: >
+          Unsuccessful applicants
+          To be reconsidered, applicants must submit a new project for review, considering the program's comments.
+        anchors:
+          - line_range: "L561-L563"
+        notes: ""
+
+  funding_agreement_timing_and_contents:
+    description: "Funding agreement timing requirements and stated contents."
+    items:
+      - id: "AGREE-001"
+        label: "Funding agreement delivery and return deadlines"
+        agreement_text_verbatim: >
+          Successful applicants
+          Recipients can expect to receive their funding agreement by email within 20 business days. An authorized individual of the firm will need to review, sign, and return the funding agreement within 20 business days of the date of receipt.
+
+          If the funding agreement is not returned within 20 business days, the funding will be considered forfeited.
+        anchors:
+          - line_range: "L564-L567"
+        notes: ""
+
+      - id: "AGREE-002"
+        label: "Funding agreement is legally binding; stipulates responsibilities and obligations"
+        agreement_text_verbatim: >
+          The funding agreement is a legally binding document. It stipulates the responsibilities and obligations of both signing parties: The recipient and CanExport SMEs, on behalf of GAC.
+        anchors:
+          - line_range: "L569"
+        notes: ""
+
+      - id: "AGREE-003"
+        label: "Funding agreement outlines (listed fields)"
+        agreement_text_verbatim: >
+          The funding agreement outlines:
+          project start date
+          project completion date
+          project completion date
+          approved target markets
+          approved activities
+          funding amounts (by fiscal year in case of multi-year projects)
+          reporting requirements
+        anchors:
+          - line_range: "L571-L578"
+        notes: ""
+
+  administering_entity_reference:
+    description: "References to administering entities for agreements/claims/payments."
+    items:
+      - id: "ADMIN-REF-001"
+        label: "NRC IRAP manages funding agreements, claims, and payments; contact reference"
+        reference_text_verbatim: >
+          The National Research Council's Industrial Research Assistance Program (NRC IRAP) manages all funding agreements, processes claims and issues payments. All questions regarding funding agreements, claims and reporting should be directed to NRC IRAP (nrc.canexport.cnrc@nrc-cnrc.gc.ca
+        anchors:
+          - line_range: "L580"
+        notes: ""
+
+validation:
+  anchor_must_be_present: true
+  verbatim_text_required: true
+  allowed_anchor_types:
+    - line_range
+    - section_id
+    - heading_exact
+  required_fields_per_item:
+    - id
+    - label
+    - anchors
+  empty_items_allowed: true
+
+audit:
+  traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
+  reproducibility: "Created SRC-001_intake_flow.yaml v1.0 from lines L503-L580 as text-bound items with line_range anchors; no other derivations performed"
