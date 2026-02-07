@@ -1,10 +1,10 @@
-compiled_artifact_version: 1.9
+compiled_artifact_version: 2.0
 
 source:
   id: "SRC-001"
   title: "CanExport SMEs – Applicant’s guide 2025–26"
   source_file: "../_sources/SRC-001_raw.txt"
-  source_hash: null
+  source_hash: "c6871aa2c553e9673e89f1dd219781a5d5fbdf7fc45de0030bf449222c2c3525"
 
 normalization_scope:
   - eligibility_criteria
