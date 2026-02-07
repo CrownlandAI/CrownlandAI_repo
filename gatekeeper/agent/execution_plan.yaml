@@ -1,0 +1,68 @@
+execution_plan_version: 0.1
+agent: "gatekeeper"
+
+pilot:
+  id: "grant-intake"
+  source_id: "SRC-001"
+
+inputs:
+  compiled_artifacts:
+    normalization:
+      path: "gatekeeper/artifacts/pilots/grant-intake/_compiled/SRC-001_normalization.yaml"
+      compiled_artifact_version: "2.0"
+      source_hash: "c6871aa2c553e9673e89f1dd219781a5d5fbdf7fc45de0030bf449222c2c3525"
+    intake_flow:
+      path: "gatekeeper/artifacts/pilots/grant-intake/_compiled/SRC-001_intake_flow.yaml"
+      compiled_artifact_version: "1.1"
+      source_hash: "c6871aa2c553e9673e89f1dd219781a5d5fbdf7fc45de0030bf449222c2c3525"
+
+sequence:
+  - step_id: "STEP-001"
+    name: "Load compiled artifacts"
+    requires:
+      - "inputs.compiled_artifacts.normalization"
+      - "inputs.compiled_artifacts.intake_flow"
+
+  - step_id: "STEP-002"
+    name: "Validate provenance consistency"
+    checks:
+      - check_id: "CHK-001"
+        description: "Both artifacts MUST reference the same source_hash."
+        assert:
+          type: "equality"
+          left: "inputs.compiled_artifacts.normalization.source_hash"
+          right: "inputs.compiled_artifacts.intake_flow.source_hash"
+
+  - step_id: "STEP-003"
+    name: "Extract gatekeeper-relevant buckets"
+    buckets:
+      - "schema.eligibility_criteria.items"
+      - "schema.ineligibility_criteria.items"
+      - "schema.intake_requirements.items"
+      - "schema.process_constraints.items"
+      - "schema.financial_constraints.items"
+      - "schema.jurisdiction_and_scope.items"
+
+  - step_id: "STEP-004"
+    name: "Extract intake flow constraints"
+    buckets:
+      - "schema.portal_intake_steps.items"
+      - "schema.submission_timing_constraints.items"
+      - "schema.upload_requirements.items"
+      - "schema.application_post_submit_constraints.items"
+      - "schema.results_and_communication.items"
+      - "schema.funding_agreement_timing_and_contents.items"
+      - "schema.administering_entity_reference.items"
+
+outputs:
+  audit:
+    traceability_required: true
+    anchor_types_allowed:
+      - line_range
+      - section_id
+      - heading_exact
+
+  planned_products:
+    - id: "gatekeeper_input_bundle"
+      format: "yaml"
+      description: "Deterministic bundle assembled from compiled artifacts; no decision logic."
