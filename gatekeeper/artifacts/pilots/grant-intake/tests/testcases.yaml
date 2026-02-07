@@ -1,0 +1,42 @@
+testcases_version: 0.1
+pilot:
+  id: "grant-intake"
+  source_id: "SRC-001"
+
+description: >
+  Minimal structural testcases for the grant-intake pilot. Synthetic inputs only.
+  No decision logic is encoded here; expected outcomes are declared to enable
+  reproducible, audit-ready regression checks.
+
+validation:
+  anchors:
+    allowed_types:
+      - line_range
+      - section_id
+      - heading_exact
+    must_be_present: true
+  no_inference: true
+  no_paraphrase: true
+
+cases:
+  - testcase_id: "TC-001"
+    title: "Ineligible entity type: sole proprietorship"
+    synthetic: true
+
+    input_stub:
+      applicant:
+        entity_type: "sole_proprietorship"
+        incorporated_in_canada: false
+        cra_business_number_active: false
+      project:
+        target_markets_count: 1
+
+    expected:
+      status: "stop"
+      reasons:
+        - reason_id: "R-001"
+          category: "ineligibility"
+          message: "Entity type is not eligible under SRC-001 ineligible companies."
+          anchors:
+            - type: "heading_exact"
+              value: "Ineligible companies"
