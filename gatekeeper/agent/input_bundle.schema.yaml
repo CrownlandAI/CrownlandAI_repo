@@ -1,0 +1,112 @@
+schema_version: 0.1
+bundle_id: "gatekeeper_input_bundle"
+agent: "gatekeeper"
+
+description: >
+  Structural schema for the deterministic input bundle assembled from compiled
+  artifacts. This schema defines required fields and allowed shapes only.
+  No decision logic, thresholds, or weights are defined here.
+
+provenance:
+  source_id:
+    type: "string"
+    required: true
+  source_hash:
+    type: "string"
+    required: true
+  compiled_artifacts:
+    type: "object"
+    required: true
+    properties:
+      normalization:
+        path:
+          type: "string"
+          required: true
+        compiled_artifact_version:
+          type: "string"
+          required: true
+      intake_flow:
+        path:
+          type: "string"
+          required: true
+        compiled_artifact_version:
+          type: "string"
+          required: true
+
+payload:
+  eligibility:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+  ineligibility:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+  intake_requirements:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+  process_constraints:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+  financial_constraints:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+  jurisdiction_and_scope:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+
+intake_flow:
+  portal_steps:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+  submission_constraints:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+  upload_requirements:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+  post_submit_constraints:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+  results_and_communication:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+  funding_agreement:
+    type: "array"
+    required: true
+    items:
+      anchor_required: true
+
+validation:
+  anchors:
+    allowed_types:
+      - line_range
+      - section_id
+      - heading_exact
+    must_be_present: true
+  no_inference: true
+  no_paraphrase: true
+
+audit:
+  purpose: "Ensure deterministic, audit-ready assembly of gatekeeper input bundle."
+  reproducibility: "Bundle MUST be reconstructable from declared compiled artifacts and source_hash."
