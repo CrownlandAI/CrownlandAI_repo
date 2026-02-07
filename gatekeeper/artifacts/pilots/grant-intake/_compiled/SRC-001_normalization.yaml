@@ -1,4 +1,4 @@
-compiled_artifact_version: 1.5
+compiled_artifact_version: 1.6
 
 source:
   id: "SRC-001"
@@ -136,6 +136,16 @@ schema:
         evidence_required: ""
         anchors:
           - line_range: "L166-L167"
+        notes: ""
+
+      - id: "INTAKE-REQ-005"
+        label: "Explain and justify target market selection in relation to international business development strategy"
+        prerequisite_text_verbatim: >
+          Target markets should be related to the applicant's international business development strategy
+          The selection of target markets should be explained, including how it relates to the applicant's export business case (consult Section 6: "How we evaluate applications" for more information).
+        evidence_required: ""
+        anchors:
+          - line_range: "L174-L175"
         notes: ""
 
   process_constraints:
@@ -290,4 +300,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "Restore canonical structure and add INTAKE-REQ-004; no other derivations performed"
+  reproducibility: "Restore canonical structure and add INTAKE-REQ-005; no other derivations performed"
