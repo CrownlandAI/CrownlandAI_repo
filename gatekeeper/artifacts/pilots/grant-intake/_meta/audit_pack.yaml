@@ -1,0 +1,80 @@
+audit_pack_version: 0.1
+pilot:
+  id: "grant-intake"
+  source_id: "SRC-001"
+
+description: >
+  Declarative manifest for an audit-ready gatekeeper run. This file defines
+  the minimal set of artifacts and metadata required to reproduce outcomes
+  deterministically. No runtime logic and no scripts are defined here.
+
+requirements:
+  provenance:
+    source_hash_must_match: true
+    anchor_types_allowed:
+      - line_range
+      - section_id
+      - heading_exact
+  determinism:
+    no_inference: true
+    no_paraphrase: true
+
+artifacts:
+  sources:
+    - path: "gatekeeper/artifacts/pilots/grant-intake/_sources/SRC-001_raw.txt"
+      role: "norm_source_raw"
+      source_id: "SRC-001"
+
+  compiled:
+    - path: "gatekeeper/artifacts/pilots/grant-intake/_compiled/SRC-001_normalization.yaml"
+      role: "compiled_normalization"
+      compiled_artifact_version: "2.0"
+      source_id: "SRC-001"
+      source_hash: "c6871aa2c553e9673e89f1dd219781a5d5fbdf7fc45de0030bf449222c2c3525"
+
+    - path: "gatekeeper/artifacts/pilots/grant-intake/_compiled/SRC-001_intake_flow.yaml"
+      role: "compiled_intake_flow"
+      compiled_artifact_version: "1.1"
+      source_id: "SRC-001"
+      source_hash: "c6871aa2c553e9673e89f1dd219781a5d5fbdf7fc45de0030bf449222c2c3525"
+
+  agent_layer:
+    - path: "gatekeeper/agent/execution_plan.yaml"
+      role: "execution_plan"
+      execution_plan_version: "0.2"
+
+    - path: "gatekeeper/agent/input_bundle.schema.yaml"
+      role: "input_bundle_schema"
+      schema_version: "0.1"
+
+    - path: "gatekeeper/agent/gatekeeper_output.schema.yaml"
+      role: "output_schema"
+      schema_version: "0.1"
+
+  tests:
+    - path: "gatekeeper/artifacts/pilots/grant-intake/tests/testcases.yaml"
+      role: "testcases"
+      testcases_version: "0.1"
+
+    - path: "gatekeeper/artifacts/pilots/grant-intake/tests/golden_outputs.yaml"
+      role: "golden_outputs"
+      golden_outputs_version: "0.1"
+
+run_record:
+  required_fields:
+    - run_id
+    - timestamp_utc
+    - bundle_id
+    - source_id
+    - source_hash
+    - execution_plan_version
+  note: >
+    A concrete run record is produced by runtime execution and is not stored
+    here. This section defines the minimal metadata that a run record MUST
+    contain to be audit-reproducible.
+
+immutability:
+  policy: >
+    All referenced artifacts are treated as immutable for a given audit pack
+    version. Any change requires a new version of this audit_pack.yaml and
+    re-freeze of affected artifacts.
