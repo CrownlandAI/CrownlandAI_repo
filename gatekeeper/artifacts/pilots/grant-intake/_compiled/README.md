@@ -1,5 +1,7 @@
 # Compiled Artifacts (Grant Intake Pilot)
 
+compiled_artifact_version: 1.9
+
 This directory contains normalized, structured representations
 derived from raw source texts in _sources/.
 

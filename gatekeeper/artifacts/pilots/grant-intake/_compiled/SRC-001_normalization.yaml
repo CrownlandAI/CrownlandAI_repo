@@ -1,4 +1,4 @@
-compiled_artifact_version: 1.6
+compiled_artifact_version: 1.9
 
 source:
   id: "SRC-001"
@@ -148,6 +148,38 @@ schema:
           - line_range: "L174-L175"
         notes: ""
 
+      - id: "INTAKE-REQ-006"
+        label: "Target markets must be new (previous sales threshold rule)"
+        prerequisite_text_verbatim: >
+          Target markets must be new
+          To help determine whether the markets are considered "new", CanExport SMEs looks at previous sales by the applicant in that market. Therefore, a market is eligible if:
+          during the applicant's last complete tax reporting year (or last 12 months for monthly and quarterly filers), sales for that market were less than $100,000
+        evidence_required: ""
+        anchors:
+          - line_range: "L177-L179"
+        notes: ""
+
+      - id: "INTAKE-REQ-007"
+        label: "Target markets must be new (share-of-sales rule when sales exceed $100,000)"
+        prerequisite_text_verbatim: >
+          sales generated in the target market were greater than $100,000, then sales in the target market must be less than 10% of the company's total combined domestic and international sales
+        evidence_required: ""
+        anchors:
+          - line_range: "L180"
+        notes: ""
+
+      - id: "INTAKE-REQ-008"
+        label: "Other target market conditions (sanctions and affiliated company presence)"
+        prerequisite_text_verbatim: >
+          Other target market conditions
+          A country is not eligible to be a CanExport SMEs target market if any of the following apply:
+          Canada has imposed sanctions on the market
+          a sister or affiliated company offering the same products and services is already established in your target market (the applicant must clearly demonstrate in their application how they differentiate themselves from other companies already established in the market)
+        evidence_required: ""
+        anchors:
+          - line_range: "L182-L186"
+        notes: ""
+
   process_constraints:
     description: "Procedural constraints affecting intake or admissibility."
     items:
@@ -248,11 +280,106 @@ schema:
 
   evaluation_references:
     description: "References to evaluation criteria or assessment context (non-decisional)."
-    items: []
+    items:
+      - id: "EVAL-REF-001"
+        label: "How we evaluate applications (assessment context and basis)"
+        reference_text_verbatim: >
+          How we evaluate applications
+
+          Once an application has been submitted, it will be assessed by program officials. Applications are assessed using the following criteria that follow. Applications that are consistent with this Applicant's Guide and that present clear, concise, well-justified projects will have the shortest assessment times. This includes applications that describe specific, time-limited activities (e.g. participation in named events), and present clear lists of expected costs.
+        anchors:
+          - line_range: "L451-L453"
+        notes: ""
+
+      - id: "EVAL-REF-002"
+        label: "Evaluation basis and grounds for refusal"
+        reference_text_verbatim: >
+          The program bases its evaluation of a project solely on the information provided in the application. We reserve the right to refuse an application for the following reasons:
+          incomplete applications
+          applications where information has not updated since the last submission
+          applications that provide limited information, preventing an adequate assessment against the program's evaluation criteria
+          applications that provide information in the business case and budget that cannot be assessed properly or independently verified
+        anchors:
+          - line_range: "L455-L459"
+        notes: ""
+
+      - id: "EVAL-REF-003"
+        label: "Criteria A: Pursuing new or expanded initiatives (incrementality)"
+        reference_text_verbatim: >
+          A) Pursuing new or expanded initiatives ("incrementality")
+          We assess applications based on the following:
+          represents new or expanded initiatives aligned with the company's international business development goals and goes beyond the company's core activities
+        anchors:
+          - line_range: "L463-L466"
+        notes: ""
+
+      - id: "EVAL-REF-004"
+        label: "Criteria B: Export business case"
+        reference_text_verbatim: >
+          B) Export business case
+          In assessing the likelihood of the project to achieve meaningful commercial outcomes, the program will evaluate whether:
+          the objectives, activities and expected outcomes of the project are realistic
+          the proposed activities and expenses are specific (such, participation in established commercial events with fixed dates) and reasonable
+        anchors:
+          - line_range: "L472-L476"
+        notes: ""
+
+      - id: "EVAL-REF-005"
+        label: "Criteria C-D-E: Market potential, exporting readiness and history, thematic priorities"
+        reference_text_verbatim: >
+          C) Market potential
+          The program will assess the choice of target markets by reviewing if the applicant has demonstrated in their application that they have considered the commercial potential of their product or service in the target market(s), such as via market research or gathering other information.
+
+          D) Exporting readiness and history
+          We will review the applicant's:
+          capacity in terms of human and financial resources to undertake the proposed activities
+          previous export history
+          past interactions with CanExport, the TCS, and partners of Global Affairs Canada (GAC)
+          explanation of how their products or services are commercialized or ready for export
+
+          E) Thematic priorities
+          We give special consideration to:
+          The proposed project's alignment with the Government of Canada's Export Diversification Strategy. The program will prioritize applications that most clearly focus on export diversification.
+          Projects whose target markets are covered by bilateral or regional free trade agreements.
+          Applications submitted by businesses owned or led by groups that are traditionally underrepresented in international trade such as women, Indigenous Peoples, Black Canadians, LGBTQ2+, visible minorities and young entrepreneurs.
+        anchors:
+          - line_range: "L477-L501"
+        notes: ""
 
   documentation_requirements:
     description: "Required documents or attestations at intake."
-    items: []
+    items:
+      - id: "DOC-REQ-001"
+        label: "Receipts retention requirement (audit)"
+        requirement_text_verbatim: >
+          Receipts for expenses (e.g. accommodation, air travel) should be retained for 5 years for audit purposes.
+        anchors:
+          - line_range: "L237"
+        notes: ""
+
+      - id: "DOC-REQ-002"
+        label: "Invoice breakdown required for travel packages"
+        requirement_text_verbatim: >
+          Note: If you purchase a travel package that includes any combination of airfare, accommodation, meals, or rental vehicles you must provide an invoice with a breakdown of each component in your application.
+        anchors:
+          - line_range: "L261"
+        notes: ""
+
+      - id: "DOC-REQ-003"
+        label: "Contract, scope of work, and cost estimate required for consultants/contractors"
+        requirement_text_verbatim: >
+          A contract containing the scope of work and cost estimate is required between both parties. The program reserves the right to request any evidence in support of the work performed, including contracts, scope of work, and/or results of the work.
+        anchors:
+          - line_range: "L422-L423"
+        notes: ""
+
+      - id: "DOC-REQ-004"
+        label: "Portal help document reference for roles and contacts"
+        requirement_text_verbatim: >
+          For more information, refer to Help tab in the portal, click on "CanExport SME", and then the document, "Manage Portal Contacts and Roles".
+        anchors:
+          - line_range: "L516"
+        notes: ""
 
   jurisdiction_and_scope:
     description: "Geographic, organizational, or program scope limits."
@@ -300,4 +427,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "Restore canonical structure and add INTAKE-REQ-005; no other derivations performed"
+  reproducibility: "Added INTAKE-REQ-006..008 and EVAL-REF-001..005 and DOC-REQ-001..004 as text-bound items with line_range anchors; no other derivations performed"
