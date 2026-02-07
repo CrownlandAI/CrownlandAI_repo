@@ -1,4 +1,4 @@
-compiled_artifact_version: 1.3
+compiled_artifact_version: 1.4
 
 source:
   id: "SRC-001"
@@ -114,6 +114,18 @@ schema:
         evidence_required: ""
         anchors:
           - line_range: "L110-L112"
+        notes: ""
+
+      - id: "INTAKE-REQ-003"
+        label: "Identification and limitation of target markets"
+        prerequisite_text_verbatim: >
+          In their applications, businesses must identify target markets. These are
+          the countries (or, in some cases, regions within a country) where applicants
+          wish to develop new export business.
+          An applicant may identify up to 5 target markets per CanExport SMEs project.
+        evidence_required: ""
+        anchors:
+          - line_range: "L159-L165"
         notes: ""
 
   process_constraints:
@@ -268,4 +280,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "Restore canonical structure and add JUR-SCOPE-001; no other derivations performed"
+  reproducibility: "Restore canonical structure and add INTAKE-REQ-003; no other derivations performed"
