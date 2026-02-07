@@ -1,0 +1,181 @@
+schema_version: 0.1
+output_id: "gatekeeper_output"
+agent: "gatekeeper"
+
+description: >
+  Structural schema for the deterministic gatekeeper output record.
+  Defines required fields and allowed shapes only. No decision logic,
+  thresholds, weights, or probabilistic scoring is defined here.
+
+provenance:
+  bundle_id:
+    type: "string"
+    required: true
+  run_id:
+    type: "string"
+    required: true
+  timestamp_utc:
+    type: "string"
+    required: true
+  source_id:
+    type: "string"
+    required: true
+  source_hash:
+    type: "string"
+    required: true
+  compiled_artifacts:
+    type: "object"
+    required: true
+    properties:
+      normalization:
+        path:
+          type: "string"
+          required: true
+        compiled_artifact_version:
+          type: "string"
+          required: true
+      intake_flow:
+        path:
+          type: "string"
+          required: true
+        compiled_artifact_version:
+          type: "string"
+          required: true
+  execution_plan:
+    type: "object"
+    required: true
+    properties:
+      path:
+        type: "string"
+        required: true
+      execution_plan_version:
+        type: "string"
+        required: true
+
+decision:
+  status:
+    type: "string"
+    required: true
+    allowed_values:
+      - proceed
+      - stop
+  scope:
+    type: "string"
+    required: true
+  summary:
+    type: "string"
+    required: true
+
+rule_evaluation:
+  checks:
+    type: "array"
+    required: true
+    items:
+      required_fields:
+        - rule_id
+        - rule_type
+        - outcome
+        - anchors
+      properties:
+        rule_id:
+          type: "string"
+          required: true
+        rule_type:
+          type: "string"
+          required: true
+          allowed_values:
+            - eligibility
+            - ineligibility
+            - intake_requirement
+            - process_constraint
+            - financial_constraint
+            - jurisdiction_and_scope
+            - intake_flow
+        outcome:
+          type: "string"
+          required: true
+          allowed_values:
+            - satisfied
+            - not_satisfied
+            - missing_input
+            - not_applicable
+        message:
+          type: "string"
+          required: true
+        anchors:
+          type: "array"
+          required: true
+          items:
+            anchor_required: true
+        norm_references:
+          type: "array"
+          required: true
+          items:
+            required_fields:
+              - ref_id
+              - anchors
+            properties:
+              ref_id:
+                type: "string"
+                required: true
+              anchors:
+                type: "array"
+                required: true
+                items:
+                  anchor_required: true
+
+missing_or_invalid_items:
+  items:
+    type: "array"
+    required: true
+    items:
+      required_fields:
+        - item_id
+        - category
+        - severity
+        - message
+        - anchors
+      properties:
+        item_id:
+          type: "string"
+          required: true
+        category:
+          type: "string"
+          required: true
+          allowed_values:
+            - document_required
+            - field_required
+            - format_invalid
+            - portal_step_blocker
+            - constraint_violation
+        severity:
+          type: "string"
+          required: true
+          allowed_values:
+            - blocker
+            - major
+            - minor
+        message:
+          type: "string"
+          required: true
+        anchors:
+          type: "array"
+          required: true
+          items:
+            anchor_required: true
+
+validation:
+  anchors:
+    allowed_types:
+      - line_range
+      - section_id
+      - heading_exact
+    must_be_present: true
+  no_inference: true
+  no_paraphrase: true
+  deterministic_status: true
+
+audit:
+  purpose: "Ensure deterministic, audit-ready gatekeeper output with traceable rule and norm references."
+  reproducibility: "Output MUST be reconstructable from input bundle, declared artifacts, and source_hash."
+  immutability: "Schema defines shapes only; decisions must cite anchors and rule IDs, not subjective interpretation."
