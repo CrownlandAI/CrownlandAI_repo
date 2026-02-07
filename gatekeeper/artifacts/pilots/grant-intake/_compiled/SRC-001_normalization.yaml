@@ -1,4 +1,4 @@
-compiled_artifact_version: 1.4
+compiled_artifact_version: 1.5
 
 source:
   id: "SRC-001"
@@ -126,6 +126,16 @@ schema:
         evidence_required: ""
         anchors:
           - line_range: "L159-L165"
+        notes: ""
+
+      - id: "INTAKE-REQ-004"
+        label: "Target market exclusivity rules for U.S. vs non-U.S. targeting"
+        prerequisite_text_verbatim: >
+          Projects that target the United States (U.S.) (any or all of the 4 regional markets into which the CanExport SMEs program divides the U.S.) may not include any other target market country.
+          Projects that target any country other than the U.S. may not include the U.S. as a target market.
+        evidence_required: ""
+        anchors:
+          - line_range: "L166-L167"
         notes: ""
 
   process_constraints:
@@ -280,4 +290,4 @@ output_mapping:
 
 audit:
   traceability: "Each item MUST be traceable to explicit anchors in SRC-001_raw.txt"
-  reproducibility: "Restore canonical structure and add INTAKE-REQ-003; no other derivations performed"
+  reproducibility: "Restore canonical structure and add INTAKE-REQ-004; no other derivations performed"
