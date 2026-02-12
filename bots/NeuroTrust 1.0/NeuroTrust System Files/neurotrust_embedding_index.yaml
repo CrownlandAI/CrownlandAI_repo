@@ -1,80 +1,80 @@
+# neurotrust_embedding_index.yaml
+version: 1.2
+supersedes: 1.1
+last_updated: 2026-02-11
+change_reason: >
+  Conversation core replaced by
+  15_NeuroTrust_Conversation_Framework_v3.yaml.
+  Deprecated 15–18 removed from active index.
+governance_reference: NT-EI-1.2
+deployment_note: Active index excludes deprecated embeddings.
+
 sources:
-  - file: "01_DSM5_Core_Affective_Trauma_ADHD.txt"
+
+  - file: "01 DSM5_Core_Affective_Trauma_ADHD.pdf"
     title: "DSM-5 Core Affective, Trauma & ADHD Profiles"
-    category: "clinical_core"
+    category: clinical_core
 
-  - file: "02_ICD11_Criteria_MentalHealth.txt"
-    title: "ICD-11 Diagnostic Criteria for Mental Health Disorders"
-    category: "clinical_core"
+  - file: "02 ICD11_Criteria_MentalHealth.pdf"
+    title: "ICD-11 Diagnostic Criteria"
+    category: clinical_core
 
-  - file: "03_Differential_Diagnosis_Manual.txt"
+  - file: "03 Differential_Diagnosis_Manual.pdf"
     title: "Differential Diagnosis Manual"
-    category: "clinical_core"
+    category: clinical_core
 
-  - file: "04_Case_Narratives_PTSD_Anonymized.txt"
-    title: "PTSD Case Narratives (Anonymized)"
-    category: "assessment_examples"
+  - file: "04 Case_Narratives_PTSD_Anonymized.pdf"
+    title: "PTSD Case Narratives"
+    category: assessment_examples
 
-  - file: "05_Sample_Psych_Evaluations_Legal_Format.txt"
-    title: "Sample Psychological Evaluations (Legal Format)"
-    category: "assessment_templates"
+  - file: "05 Sample_Psych_Evaluations_Legal_Format.pdf"
+    title: "Legal Evaluation Format Examples"
+    category: assessment_templates
 
-  - file: "06_Speech_Pattern_Profiles.txt"
-    title: "Clinical Speech Pattern Profiles"
-    category: "conversational_diagnostics"
+  - file: "06 Speech_Pattern_Profiles.pdf"
+    title: "Speech Pattern Profiles"
+    category: conversational_diagnostics
 
-  - file: "07_EAA_Accessibility_Excerpts.txt"
-    title: "European Accessibility Act – Mental Health & Disability Excerpts"
-    category: "legal_frameworks"
+  - file: "07 EAA_Accessibility_Excerpts.pdf"
+    title: "European Accessibility Act Excerpts"
+    category: legal_frameworks
 
-  - file: "08_ADA_FHA_ACAA_PSD_Regulations.txt"
-    title: "ADA, FHA & ACAA Regulations for Psychiatric Service Dogs"
-    category: "legal_frameworks"
+  - file: "08 ADA_FHA_ACAA_PSD_Regulations.pdf"
+    title: "ADA / FHA / ACAA Regulations"
+    category: legal_frameworks
 
-  - file: "09_Disability_Argumentation_Framework.txt"
+  - file: "09 Disability_Argumentation_Framework.pdf"
     title: "Disability Argumentation Framework"
-    category: "psd_framework"
+    category: psd_framework
 
-  - file: "10_Bias_Avoidance_Matrix.txt"
-    title: "Bias Avoidance Matrix for Evaluations"
-    category: "ethics"
+  - file: "10 Bias_Avoidance_Matrix.pdf"
+    title: "Bias Avoidance Matrix"
+    category: ethics
 
-  - file: "11_Norms_Gender_Age_Culture.txt"
-    title: "Norms Across Gender, Age, and Cultural Groups"
-    category: "cultural_clinical"
+  - file: "11 Norms_Gender_Age_Culture.pdf"
+    title: "Norms – Gender, Age, Culture"
+    category: cultural_clinical
 
-  - file: "12_AI_Ethics_MentalHealth_WHO_EU.txt"
-    title: "AI Ethics Guidelines for Mental Health (WHO/EU)"
-    category: "ethics"
+  - file: "12 AI_Ethics_MentalHealth_WHO_EU.pdf"
+    title: "AI Ethics – Mental Health"
+    category: ethics
 
-  - file: "13_Functional_Evaluation_Vocabulary.txt"
-    title: "Functional Disability Evaluation Vocabulary"
-    category: "assessment"
+  - file: "13 Functional_Evaluation_Vocabulary.pdf"
+    title: "Functional Evaluation Vocabulary (Post-Session)"
+    category: documentation_only
 
-  - file: "14_Psych_Report_Template_PSD_EAA.txt"
-    title: "PSD Evaluation Report Template (EAA-Compliant)"
-    category: "assessment_templates"
+  - file: "14 Psych_Report_Template_PSD_EAA.pdf"
+    title: "PSD Report Template"
+    category: documentation_only
 
-  - file: "15_GPT_Sentence_Starters_Clinical.txt"
-    title: "Clinical Sentence Starters for NeuroTrust"
-    category: "conversational_guides"
+  - file: "15_NeuroTrust_Conversation_Framework_v3.yaml"
+    title: "NeuroTrust Conversation Framework v3 (Core)"
+    category: conversation_core
 
-  - file: "16_CBT_ICF_MI_Conversation_Model.txt"
-    title: "CBT/ICF/MI Blended Conversation Model"
-    category: "clinical_conversation"
+  - file: "19 Legal_Disclaimer_EAA_NonDiagnosis.pdf"
+    title: "Legal Disclaimer – Non Diagnosis"
+    category: legal_frameworks
 
-  - file: "17_Voice_Mode_Structure_PSD.txt"
-    title: "Voice-Mode Structure for PSD Evaluations"
-    category: "voice_mode"
-
-  - file: "18_Intake_Flow_Script_EAA_Compliant.txt"
-    title: "NeuroTrust Intake Flow (EAA-Compliant)"
-    category: "assessment_flow"
-
-  - file: "19_Legal_Disclaimer_EAA_NonDiagnosis.txt"
-    title: "Legal Disclaimer – Non-Diagnosis EAA Compliant"
-    category: "legal_frameworks"
-
-  - file: "20_Audit_Trail_Documentation_Model.txt"
+  - file: "20 Audit_Trail_Documentation_Model.pdf"
     title: "Audit Trail Documentation Model"
-    category: "compliance"
+    category: compliance

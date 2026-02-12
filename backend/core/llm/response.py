@@ -17,6 +17,7 @@ from backend.core.env import get_env
 from backend.core.openai_utils import (
     resolve_chat_temperature,
     should_use_responses_api,
+    supports_reasoning_effort,
     get_reasoning_effort,
     get_max_completion_tokens,
     completion_token_parameter,
@@ -253,7 +254,7 @@ def _llm_build_sun_article(question: str, grounding: Optional[Any], *, session_i
                 effective_temp,
             )
         use_responses = should_use_responses_api(model_name)
-        reasoning_effort = get_reasoning_effort() if use_responses else None
+        reasoning_effort = get_reasoning_effort() if (use_responses and supports_reasoning_effort(model_name)) else None
         max_tokens = get_max_completion_tokens(model_name)
 
         # Telemetry: log LLM call details (Sun article)
@@ -289,8 +290,9 @@ def _llm_build_sun_article(question: str, grounding: Optional[Any], *, session_i
                     {"role": "user", "content": [{"type": "input_text", "text": user_prompt}]},
                 ],
                 "max_output_tokens": max_tokens,
-                "reasoning": {"effort": reasoning_effort or get_reasoning_effort()},
             }
+            if reasoning_effort:
+                request_payload["reasoning"] = {"effort": reasoning_effort}
             if send_temp is not None:
                 request_payload["temperature"] = send_temp
             try:
@@ -567,7 +569,7 @@ def generate_response(
                     effective_temp,
                 )
             use_responses = should_use_responses_api(model_name)
-            reasoning_effort = get_reasoning_effort() if use_responses else None
+            reasoning_effort = get_reasoning_effort() if (use_responses and supports_reasoning_effort(model_name)) else None
             max_tokens = get_max_completion_tokens(model_name)
 
             try:
@@ -601,8 +603,9 @@ def generate_response(
                         {"role": "user", "content": [{"type": "input_text", "text": full_prompt}]},
                     ],
                     "max_output_tokens": max_tokens,
-                    "reasoning": {"effort": reasoning_effort or get_reasoning_effort()},
                 }
+                if reasoning_effort:
+                    request_payload["reasoning"] = {"effort": reasoning_effort}
                 if send_temp is not None:
                     request_payload["temperature"] = send_temp
                 request_payload.update(build_web_search_tooling(web_search_decision, include_options=False))

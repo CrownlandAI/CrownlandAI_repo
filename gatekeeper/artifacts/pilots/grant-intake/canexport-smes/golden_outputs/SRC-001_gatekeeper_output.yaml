@@ -1,0 +1,91 @@
+# SRC-001_gatekeeper_output.yaml
+# Golden Output – konzeptioneller Gatekeeper-Testlauf
+# Input: SRC-001_pilot_application.yaml
+# Ruleset: rules_canexport_smes_v1.0.yaml
+# Templates: rationale_templates_canexport_smes_v1.0.yaml
+
+meta:
+  program_id: "CA-CanExport-SMEs"
+  program_version: "2025-26"
+  ruleset_version: "1.0"
+  templates_version: "1.0"
+  testcase_id: "SRC-001"
+  evaluation_timestamp: "2026-02-10T16:40:00Z"
+
+decision:
+  status: "proceed"
+  rationale: "All mandatory eligibility, ineligibility, constraint, and intake rules satisfied."
+
+rules_evaluated:
+  passed:
+    - rule_id: "ELIG-CA-CEX-001"
+      status: "passed"
+      rationale: "Rule ELIG-CA-CEX-001 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: Who can apply > Eligible companies :: L31-L36"
+
+    - rule_id: "ELIG-CA-CEX-002"
+      status: "passed"
+      rationale: "Rule ELIG-CA-CEX-002 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: Who can apply > Eligible companies :: L36-L40"
+
+    - rule_id: "ELIG-CA-CEX-003"
+      status: "passed"
+      rationale: "Rule ELIG-CA-CEX-003 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: Who can apply > Eligible companies :: L36-L38"
+
+    - rule_id: "ELIG-CA-CEX-004"
+      status: "passed"
+      rationale: "Rule ELIG-CA-CEX-004 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: Who can apply > Eligible companies :: L37-L38"
+
+    - rule_id: "ELIG-CA-CEX-007"
+      status: "passed"
+      rationale: "Rule ELIG-CA-CEX-007 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: Who can apply > Legal authority :: L55-L58"
+
+    - rule_id: "ELIG-CA-CEX-009"
+      status: "passed"
+      rationale: "Rule ELIG-CA-CEX-009 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: Who can apply > Legal authority :: L58-L59"
+
+    - rule_id: "CONS-CA-CEX-010"
+      status: "passed"
+      rationale: "Rule CONS-CA-CEX-010 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: How our funding works > Amount of funding and cost-sharing :: L1-L1"
+
+    - rule_id: "CONS-CA-CEX-011"
+      status: "passed"
+      rationale: "Rule CONS-CA-CEX-011 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: How our funding works > Amount of funding and cost-sharing :: L1-L1"
+
+    - rule_id: "CONS-CA-CEX-013"
+      status: "passed"
+      rationale: "Rule CONS-CA-CEX-013 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: How our funding works > Multiple projects :: L2-L4"
+
+    - rule_id: "CONS-CA-CEX-014"
+      status: "passed"
+      rationale: "Rule CONS-CA-CEX-014 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: How our funding works > Project periods :: L18-L19"
+
+    - rule_id: "CONS-CA-CEX-016"
+      status: "passed"
+      rationale: "Rule CONS-CA-CEX-016 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: How our funding works > Funding from other government sources :: L26-L27"
+
+    - rule_id: "CONS-CA-CEX-018"
+      status: "passed"
+      rationale: "Rule CONS-CA-CEX-018 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: Eligible target markets > Maximum number of markets :: L7-L10"
+
+    - rule_id: "CONS-CA-CEX-019"
+      status: "passed"
+      rationale: "Rule CONS-CA-CEX-019 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: Eligible target markets > Maximum number of markets :: L8-L10"
+
+    - rule_id: "ELIG-CA-CEX-020"
+      status: "passed"
+      rationale: "Rule ELIG-CA-CEX-020 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: Eligible target markets > Target markets must be new :: L16-L19"
+
+    - rule_id: "INTAKE-CA-CEX-023"
+      status: "passed"
+      rationale: "Rule INTAKE-CA-CEX-023 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: How to apply > Articles of incorporation :: L23-L26"
+
+    - rule_id: "INTAKE-CA-CEX-024"
+      status: "passed"
+      rationale: "Rule INTAKE-CA-CEX-024 | Status: passed | Norm: CanExport SMEs Applicant's guide 2025-26 :: How to apply > Declared annual revenue :: L27-L32"
+
+  failed: []
+
+summary:
+  total_rules_evaluated: 26
+  passed: 26
+  failed: 0
+  blocking_failures: 0

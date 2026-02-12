@@ -21,6 +21,7 @@ from backend.core.openai_utils import (
     DEFAULT_CHAT_TEMPERATURE,
     resolve_chat_temperature,
     should_use_responses_api,
+    supports_reasoning_effort,
     get_reasoning_effort,
     get_max_completion_tokens,
     completion_token_parameter,
@@ -240,7 +241,7 @@ class VoiceStreamPipeline:
             )
         self._use_responses = should_use_responses_api(self._model)
         self._max_completion_tokens = get_max_completion_tokens(self._model)
-        self._reasoning_effort = get_reasoning_effort() if self._use_responses else None
+        self._reasoning_effort = get_reasoning_effort() if (self._use_responses and supports_reasoning_effort(self._model)) else None
 
         if not self._skip_llm_stream:
             try:
@@ -324,8 +325,9 @@ class VoiceStreamPipeline:
                 {"role": "user", "content": [{"type": "input_text", "text": self._user_prompt}]},
             ],
             "max_output_tokens": self._max_completion_tokens,
-            "reasoning": {"effort": self._reasoning_effort or get_reasoning_effort()},
         }
+        if self._reasoning_effort:
+            request_kwargs["reasoning"] = {"effort": self._reasoning_effort}
         if self._temperature_param is not None:
             request_kwargs["temperature"] = self._temperature_param
         request_kwargs.update(build_web_search_tooling(decision, include_options=False))

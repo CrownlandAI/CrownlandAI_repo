@@ -1,0 +1,88 @@
+# rationale_templates_canexport_smes_v1.0.yaml
+# Deterministische Begründungstemplates – CanExport SMEs
+# Regel: Output-Begründung = template + rule_id + norm_anchor + status (ohne Variation, ohne Empfehlung)
+
+meta:
+  program_id: "CA-CanExport-SMEs"
+  program_version: "2025-26"
+  templates_version: "1.0"
+  last_updated: "2026-02-10"
+
+templates:
+  - rule_id: "ELIG-CA-CEX-001"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "ELIG-CA-CEX-002"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "ELIG-CA-CEX-003"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "ELIG-CA-CEX-004"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "INELIG-CA-CEX-005"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "INELIG-CA-CEX-006"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "ELIG-CA-CEX-007"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "INELIG-CA-CEX-008"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "ELIG-CA-CEX-009"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "CONS-CA-CEX-010"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "CONS-CA-CEX-011"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "CONS-CA-CEX-012"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "CONS-CA-CEX-013"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "CONS-CA-CEX-014"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "CONS-CA-CEX-015"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "CONS-CA-CEX-016"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "CONS-CA-CEX-017"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "CONS-CA-CEX-018"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "CONS-CA-CEX-019"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "ELIG-CA-CEX-020"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "INELIG-CA-CEX-021"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "INELIG-CA-CEX-022"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "INTAKE-CA-CEX-023"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "INTAKE-CA-CEX-024"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "INELIG-CA-CEX-025"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"
+
+  - rule_id: "INTAKE-CA-CEX-026"
+    template: "Rule {rule_id} | Status: {status} | Norm: {norm_source} :: {norm_section} :: {norm_lines}"

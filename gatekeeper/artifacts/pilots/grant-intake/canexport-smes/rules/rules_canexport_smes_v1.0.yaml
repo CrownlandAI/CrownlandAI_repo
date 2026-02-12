@@ -1,0 +1,441 @@
+# rules_canexport_smes_v1.0.yaml
+# Gatekeeper-Regelset – CanExport SMEs (Applicant's Guide 2025–26)
+# Typen: eligibility | ineligibility | constraint | intake
+# Scope: ausschließlich formale Zulässigkeit / Eligibility / Intake-Constraints (kein Ermessen)
+
+meta:
+  program_id: "CA-CanExport-SMEs"
+  program_version: "2025-26"
+  ruleset_version: "1.0"
+  scope: "formal_eligibility_only"
+  last_updated: "2026-02-10"
+
+rules:
+  # ------------------------------------------------------------
+  # A) Applicant eligibility (entity-level)
+  # ------------------------------------------------------------
+
+  - id: "ELIG-CA-CEX-001"
+    rule_type: "eligibility"
+    title: "Applicant is established in Canada, for-profit, and an eligible Canadian legal form"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Who can apply > Eligible companies"
+      lines: "L31-L36"
+    check:
+      all_of:
+        - path: "applicant.established_in_canada"
+          op: "eq"
+          value: true
+        - path: "applicant.for_profit"
+          op: "eq"
+          value: true
+        - path: "applicant.incorporation_country"
+          op: "eq"
+          value: "Canada"
+        - path: "applicant.legal_form"
+          op: "in"
+          value:
+            - "Corporation"
+            - "LLP"
+            - "Cooperative"
+    severity: "stop"
+
+  - id: "ELIG-CA-CEX-002"
+    rule_type: "eligibility"
+    title: "Applicant has an active CRA business number"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Who can apply > Eligible companies"
+      lines: "L36-L40"
+    check:
+      all_of:
+        - path: "applicant.cra_business_number.value"
+          op: "exists"
+        - path: "applicant.cra_business_number.status"
+          op: "eq"
+          value: "active"
+    severity: "stop"
+
+  - id: "ELIG-CA-CEX-003"
+    rule_type: "eligibility"
+    title: "Applicant has between 1 and 500 FTE employees"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Who can apply > Eligible companies"
+      lines: "L36-L38"
+    check:
+      all_of:
+        - path: "applicant.employees_fte"
+          op: "gte"
+          value: 1
+        - path: "applicant.employees_fte"
+          op: "lte"
+          value: 500
+    severity: "stop"
+
+  - id: "ELIG-CA-CEX-004"
+    rule_type: "eligibility"
+    title: "Applicant has annual revenue between CAD 100,000 and CAD 100,000,000 (declared in Canada)"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Who can apply > Eligible companies"
+      lines: "L37-L38"
+    check:
+      all_of:
+        - path: "applicant.annual_revenue_cad.amount"
+          op: "gte"
+          value: 100000
+        - path: "applicant.annual_revenue_cad.amount"
+          op: "lte"
+          value: 100000000
+    severity: "stop"
+
+  # ------------------------------------------------------------
+  # B) Ineligible company structures
+  # ------------------------------------------------------------
+
+  - id: "INELIG-CA-CEX-005"
+    rule_type: "ineligibility"
+    title: "Ineligible business structures: sole proprietorship or limited partnership (LP)"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Who can apply > Ineligible companies"
+      lines: "L44-L47"
+    check:
+      any_of:
+        - path: "applicant.legal_form"
+          op: "eq"
+          value: "SoleProprietorship"
+        - path: "applicant.legal_form"
+          op: "eq"
+          value: "LP"
+    severity: "stop"
+
+  - id: "INELIG-CA-CEX-006"
+    rule_type: "ineligibility"
+    title: "Third-party representatives may not be the applicant (e.g., agents, promoters, sales reps, consultants)"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Who can apply > Ineligible companies"
+      lines: "L48-L53"
+    check:
+      all_of:
+        - path: "applicant.is_third_party_representative"
+          op: "eq"
+          value: true
+    severity: "stop"
+
+  # ------------------------------------------------------------
+  # C) Legal authority & ownership (formal)
+  # ------------------------------------------------------------
+
+  - id: "ELIG-CA-CEX-007"
+    rule_type: "eligibility"
+    title: "Applicant has legal signing authority (LSA) identified and confirmed"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Who can apply > Legal authority"
+      lines: "L55-L58"
+    check:
+      all_of:
+        - path: "applicant.legal_signing_authority.name"
+          op: "exists"
+        - path: "applicant.legal_signing_authority.authority_confirmed"
+          op: "eq"
+          value: true
+    severity: "stop"
+
+  - id: "INELIG-CA-CEX-008"
+    rule_type: "ineligibility"
+    title: "Applicant may not apply on behalf of another entity under a different CRA business number"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Who can apply > Legal authority"
+      lines: "L58-L59"
+    check:
+      all_of:
+        - path: "applicant.applies_on_behalf_of_other_cra_bn"
+          op: "eq"
+          value: true
+    severity: "stop"
+
+  - id: "ELIG-CA-CEX-009"
+    rule_type: "eligibility"
+    title: "Applicant legally owns the goods and services intended for export"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Who can apply > Legal authority"
+      lines: "L58-L59"
+    check:
+      all_of:
+        - path: "products_services.legal_ownership_confirmed"
+          op: "eq"
+          value: true
+    severity: "stop"
+
+  # ------------------------------------------------------------
+  # D) Funding & project constraints (formal)
+  # ------------------------------------------------------------
+
+  - id: "CONS-CA-CEX-010"
+    rule_type: "constraint"
+    title: "Requested funding must be between CAD 10,000 and CAD 50,000 per project year"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How our funding works > Amount of funding and cost-sharing"
+      lines: "L1-L1"
+    check:
+      all_of:
+        - path: "application.submission.requested_funding_cad"
+          op: "gte"
+          value: 10000
+        - path: "application.submission.requested_funding_cad"
+          op: "lte"
+          value: 50000
+    severity: "stop"
+
+  - id: "CONS-CA-CEX-011"
+    rule_type: "constraint"
+    title: "Total project cost must be between CAD 20,000 and CAD 100,000 (50/50 cost-sharing implied)"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How our funding works > Amount of funding and cost-sharing"
+      lines: "L1-L1"
+    check:
+      all_of:
+        - path: "application.submission.total_project_cost_cad"
+          op: "gte"
+          value: 20000
+        - path: "application.submission.total_project_cost_cad"
+          op: "lte"
+          value: 100000
+    severity: "stop"
+
+  - id: "CONS-CA-CEX-012"
+    rule_type: "constraint"
+    title: "In-kind contributions are not permitted"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How our funding works > Amount of funding and cost-sharing"
+      lines: "L1-L1"
+    check:
+      all_of:
+        - path: "application.submission.includes_in_kind_contributions"
+          op: "eq"
+          value: false
+    severity: "stop"
+
+  - id: "CONS-CA-CEX-013"
+    rule_type: "constraint"
+    title: "Company may have only one active CanExport SMEs project at a time"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How our funding works > Multiple projects"
+      lines: "L2-L4"
+    check:
+      all_of:
+        - path: "project_constraints.one_active_canexport_project"
+          op: "eq"
+          value: true
+    severity: "stop"
+
+  - id: "CONS-CA-CEX-014"
+    rule_type: "constraint"
+    title: "Project duration is up to 12 months within a Government of Canada fiscal year"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How our funding works > Project periods"
+      lines: "L18-L19"
+    check:
+      all_of:
+        - path: "application.submission.project_duration_months"
+          op: "lte"
+          value: 12
+    severity: "stop"
+
+  - id: "CONS-CA-CEX-015"
+    rule_type: "constraint"
+    title: "No retroactive costs: funding eligibility begins at submission date (and not earlier than April 1 of the fiscal year)"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How our funding works > When can I incur costs / Are retroactive costs eligible?"
+      lines: "L20-L24"
+    check:
+      all_of:
+        - path: "application.submission.project_start_date"
+          op: "gte_date"
+          value_from_path: "application.submission.submitted_at"
+    severity: "stop"
+
+  - id: "CONS-CA-CEX-016"
+    rule_type: "constraint"
+    title: "Stacking limit: total Canadian government assistance for identical activities must not exceed 75% of project costs"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How our funding works > Funding from other government sources"
+      lines: "L26-L27"
+    check:
+      all_of:
+        - path: "project_constraints.stacking_limit.within_75_percent_limit"
+          op: "eq"
+          value: true
+    severity: "stop"
+
+  - id: "CONS-CA-CEX-017"
+    rule_type: "constraint"
+    title: "Applicants must disclose pre-existing relationships and affiliations (including consultants)"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How our funding works > Program integrity and disclosure of pre-existing relationships"
+      lines: "L9-L12"
+    check:
+      all_of:
+        - path: "documents.disclosure_of_relationships.consultants_declared"
+          op: "eq"
+          value: true
+        - path: "documents.disclosure_of_relationships.affiliations_declared"
+          op: "eq"
+          value: true
+    severity: "stop"
+
+  # ------------------------------------------------------------
+  # E) Target markets (formal)
+  # ------------------------------------------------------------
+
+  - id: "CONS-CA-CEX-018"
+    rule_type: "constraint"
+    title: "Maximum number of target markets per project is 5"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Eligible target markets > Maximum number of markets"
+      lines: "L7-L10"
+    check:
+      all_of:
+        - path: "target_markets.selection.total_markets_count"
+          op: "lte"
+          value: 5
+    severity: "stop"
+
+  - id: "CONS-CA-CEX-019"
+    rule_type: "constraint"
+    title: "U.S. exclusivity: if targeting the U.S., no other target market may be included; if targeting non-U.S., U.S. may not be included"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Eligible target markets > Maximum number of markets"
+      lines: "L8-L10"
+    check:
+      all_of:
+        - path: "target_markets.selection.includes_united_states"
+          op: "eq"
+          value: false
+    severity: "stop"
+
+  - id: "ELIG-CA-CEX-020"
+    rule_type: "eligibility"
+    title: "Target markets must be new based on prior sales thresholds"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Eligible target markets > Target markets must be new"
+      lines: "L16-L19"
+    check:
+      all_of:
+        - path: "target_markets.new_market_confirmation"
+          op: "eq"
+          value: true
+    severity: "stop"
+
+  - id: "INELIG-CA-CEX-021"
+    rule_type: "ineligibility"
+    title: "A target market is not eligible if Canada has imposed sanctions on the market"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Eligible target markets > Other target market conditions"
+      lines: "L20-L23"
+    check:
+      all_of:
+        - path: "target_markets.sanctions_check.any_sanctioned_market"
+          op: "eq"
+          value: false
+    severity: "stop"
+
+  - id: "INELIG-CA-CEX-022"
+    rule_type: "ineligibility"
+    title: "A target market is not eligible if a sister/affiliated company offering the same products/services is already established there"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "Eligible target markets > Other target market conditions"
+      lines: "L21-L23"
+    check:
+      all_of:
+        - path: "target_markets.affiliate_presence_check.affiliated_company_present"
+          op: "eq"
+          value: false
+    severity: "stop"
+
+  # ------------------------------------------------------------
+  # F) Application intake (document requirements & timing)
+  # ------------------------------------------------------------
+
+  - id: "INTAKE-CA-CEX-023"
+    rule_type: "intake"
+    title: "Articles of incorporation must be uploaded"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How to apply > New document requirements > Articles of incorporation"
+      lines: "L23-L26"
+    check:
+      all_of:
+        - path: "documents.articles_of_incorporation.provided"
+          op: "eq"
+          value: true
+    severity: "stop"
+
+  - id: "INTAKE-CA-CEX-024"
+    rule_type: "intake"
+    title: "Declared annual revenue document (GST34 or FPZ-500-V) must be uploaded"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How to apply > New document requirements > Declared annual revenue"
+      lines: "L27-L32"
+    check:
+      all_of:
+        - path: "documents.revenue_declaration.provided"
+          op: "eq"
+          value: true
+        - path: "documents.revenue_declaration.document_type"
+          op: "in"
+          value: ["GST34", "FPZ-500-V"]
+    severity: "stop"
+
+  - id: "INELIG-CA-CEX-025"
+    rule_type: "ineligibility"
+    title: "No exemption from revenue eligibility: if revenue < 100,000 or revenue document missing, apply only after obtaining required financial information"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How to apply > New document requirements > Declared annual revenue"
+      lines: "L33-L36"
+    check:
+      all_of:
+        - path: "applicant.annual_revenue_cad.amount"
+          op: "gte"
+          value: 100000
+        - path: "documents.revenue_declaration.provided"
+          op: "eq"
+          value: true
+    severity: "stop"
+
+  - id: "INTAKE-CA-CEX-026"
+    rule_type: "intake"
+    title: "Application should be submitted at least 60 business days before the first proposed activity start date"
+    norm_anchor:
+      source: "CanExport SMEs Applicant's guide 2025-26"
+      section: "How to apply"
+      lines: "L15-L22"
+    check:
+      all_of:
+        - path: "application.submission.submitted_at"
+          op: "at_least_business_days_before"
+          value: 60
+          compare_to_path: "application.submission.project_start_date"
+    severity: "stop"

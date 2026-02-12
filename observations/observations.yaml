@@ -1,0 +1,176 @@
+meta:
+  phase: E
+  scope: fault_zone_clustering
+  source_observations: observations/observations.yaml
+  last_updated: null
+  notes: >
+    This file intentionally contains no diagnosis, causality, or repair guidance.
+    It is used to cluster recurring patterns and inconsistencies across subsystems
+    based solely on observed data and evidence references.
+
+fault_zones:
+  - id: FZ-TIME-01
+    category: temporal_behavior
+    title: Early shutdown despite available energy
+    description: >
+      Events where system shuts down or inverter stops earlier than expected
+      relative to PV availability or recent charging activity.
+    related_observations:
+      - D10-2026-01-19-0010Z
+      - D10-2026-01-19-1630Z
+      - D10-2026-01-19-0000Z
+      - D6-2026-01-21-2315Z
+      - D7-2026-01-22-0419Z
+      - D7-2026-01-22-2300Z
+    evidence_refs:
+      - evidence/2026-01-19/2026-01-18_17-10_xantrex_lock.jpg
+      - evidence/2026-01-19/2026-01-19_09-33_cerbo_mppt_b_missing.jpg
+      - evidence/2026-01-21/2026-01-21_16-15_overview.jpg
+      - evidence/2026-01-22/2026-01-22_23-00_lockdown.jpg
+      - evidence/2026-01-23/2026-01-22_22-19_gen_off_12-8v.jpg
+    confidence: unknown
+
+  - id: FZ-TIME-02
+    category: temporal_behavior
+    title: Nighttime full system power-off
+    description: >
+      Nighttime/late events where the system appears fully off (DC/AC off,
+      lockdown), potentially including idle states with very low voltage and no loads.
+    related_observations:
+      - D10-2026-01-19-0010Z
+      - D10-2026-01-19-0000Z
+      - D7-2026-01-22-2300Z
+    evidence_refs:
+      - evidence/2026-01-19/2026-01-18_17-10_xantrex_lock.jpg
+      - evidence/2026-01-22/2026-01-22_23-00_lockdown.jpg
+      - evidence/user_log/2026-01-22.txt
+    confidence: unknown
+
+  - id: FZ-SUBSYS-01
+    category: subsystem_behavior
+    title: MPPT asymmetry
+    description: >
+      Observations where MPPT A output is substantially higher than MPPT B,
+      or MPPT B is missing/not visible/0 W.
+    related_observations:
+      - D3-2026-01-12-2011Z
+      - D4-2026-01-13-1929Z
+      - D5-2026-01-14-0213Z
+      - D6-2026-01-15-2019Z
+      - D7-2026-01-16-1038Z
+      - D7-2026-01-16-1718Z-B
+      - D7-2026-01-16-1802Z
+      - D9-2026-01-18-1427Z
+      - D10-2026-01-19-1033Z
+    evidence_refs:
+      - evidence/2026-01-12/2026-01-12_13-11_overview.jpg
+      - evidence/2026-01-13/2026-01-13_12-29_xantrex_status_9-1v.jpg
+      - evidence/2026-01-14/2026-01-14_02-13_mppt_b_missing.jpg
+      - evidence/2026-01-16/2026-01-16_10-38_mppt_a_b_overview.jpg
+      - evidence/2026-01-18/2026-01-18_07-27_cerbo_mppt_b_missing.jpg
+      - evidence/2026-01-19/2026-01-19_10-33_cerbo_mppt_b_missing.jpg
+      - evidence/2026-01-20/2026-01-15_13-19_mppt_b_missing.jpg
+    confidence: unknown
+
+  - id: FZ-SUBSYS-02
+    category: subsystem_behavior
+    title: Xantrex inverter lock and wake cycles
+    description: >
+      Observations suggesting inverter lock/wake cycles, manual restart, or
+      shutdown recovery behavior.
+    related_observations:
+      - D4-2026-01-13-1929Z
+    evidence_refs:
+      - evidence/2026-01-13/2026-01-13_12-29_xantrex_status_9-1v.jpg
+    confidence: unknown
+
+  - id: FZ-SUBSYS-03
+    category: subsystem_behavior
+    title: Battery bank switching effects
+    description: >
+      Observations explicitly involving switching between Lithium and AGM
+      banks, or distinct bank readings tied to selector positions.
+    related_observations:
+      - D3-2026-01-12-2011Z
+      - D4-2026-01-13-1929Z
+      - D5-2026-01-20-1114Z
+    evidence_refs:
+      - evidence/2026-01-12/2026-01-12_13-11_overview.jpg
+      - evidence/2026-01-13/2026-01-13_12-29_xantrex_status_9-1v.jpg
+      - evidence/2026-01-20/2026-01-20_11-14_oem_panel_agm_house_engine.jpg
+    confidence: unknown
+
+  - id: FZ-SIGNAL-01
+    category: signal_integrity
+    title: Voltage discrepancies across monitoring systems
+    description: >
+      Observations where multiple monitoring systems disagree (Cerbo/VRM vs
+      Xantrex vs OEM), including SOC anomalies or conflicting values at the same timestamp.
+    related_observations:
+      - D3-2026-01-12-2011Z
+      - D3-2026-01-12-2055Z
+      - D4-2026-01-13-0120Z
+      - D4-2026-01-13-0145Z
+      - D4-2026-01-13-0212Z
+      - D5-2026-01-14-0348Z
+      - D6-2026-01-15-0431Z
+      - D7-2026-01-16-1038Z
+      - D7-2026-01-16-1718Z-A
+      - D7-2026-01-16-1738Z-A
+      - D9-2026-01-18-2307Z
+      - D10-2026-01-19-1930Z
+      - D6-2026-01-21-1020Z
+      - D7-2026-01-22-0115Z-A
+      - D7-2026-01-22-0115Z-B
+    evidence_refs:
+      - evidence/2026-01-12/2026-01-12_13-11_overview.jpg
+      - evidence/2026-01-12/2026-01-12_13-55_overview.jpg
+      - evidence/2026-01-13/2026-01-12_18-20_overview.jpg
+      - evidence/2026-01-13/2026-01-12_18-45_overview.jpg
+      - evidence/2026-01-13/2026-01-12_19-12_overview.jpg
+      - evidence/2026-01-14/2026-01-13_20-48_overview.jpg
+      - evidence/2026-01-15/2026-01-14_21-31_overview.jpg
+      - evidence/2026-01-16/2026-01-16_09-05_overview.jpg
+      - evidence/2026-01-16/2026-01-16_10-18_overview.jpg
+      - evidence/2026-01-16/2026-01-16_10-38_mppt_a_b_overview.jpg
+      - evidence/2026-01-18/2026-01-18_16-07_xantrex_idle.jpg
+      - evidence/2026-01-19/2026-01-19_12-30_cerbo_vs_xantrex.jpg
+      - evidence/2026-01-21/2026-01-21_08-20_gen_on_ac_lo.jpg
+      - evidence/2026-01-22/2026-01-21_18-15_cerbo_gen_on.jpg
+      - evidence/2026-01-22/2026-01-21_18-15_gen_on_ac_lo.jpg
+    confidence: unknown
+
+  - id: FZ-SIGNAL-02
+    category: signal_integrity
+    title: Load vs. voltage collapse at low apparent consumption
+    description: >
+      Observations where apparent load is low/near-zero while battery voltage
+      is very low (<12.0 V) or shows pronounced drop states.
+    related_observations:
+      - D4-2026-01-13-1929Z
+      - D5-2026-01-14-0751Z
+      - D6-2026-01-15-1133Z
+      - D9-2026-01-18-1623Z
+    evidence_refs:
+      - evidence/2026-01-13/2026-01-13_12-29_xantrex_status_9-1v.jpg
+      - evidence/2026-01-14/2026-01-14_00-51_low_voltage_low_load.jpg
+      - evidence/2026-01-15/2026-01-15_05-33_low_voltage_low_load.jpg
+      - evidence/2026-01-18/2026-01-18_09-23_low_voltage_low_load.jpg
+    confidence: unknown
+
+  - id: FZ-EXT-01
+    category: external_dependency
+    title: Generator charging anomalies
+    description: >
+      Observations involving generator operation with anomalous charging/voltage
+      behavior (e.g., AC LO, voltage not rising, charging indicated but voltage unchanged).
+    related_observations: []
+    evidence_refs: []
+    confidence: unknown
+
+analysis_status:
+  completeness: skeleton
+  review_required: true
+  notes: >
+    Populate related_observations and evidence_refs without interpreting causes.
+    Confidence must remain unknown.

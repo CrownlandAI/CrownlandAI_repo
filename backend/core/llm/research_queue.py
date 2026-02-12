@@ -17,9 +17,9 @@ from backend.core.guards.ethics import guard_output
 from backend.core.openai_utils import (
     completion_token_parameter,
     get_max_completion_tokens,
-    get_reasoning_effort,
     resolve_chat_temperature,
     should_use_responses_api,
+    supports_reasoning_effort,
 )
 from backend.core.llm.web_search import WebSearchDecision, build_web_search_tooling
 from .response import _collect_output_text
@@ -171,6 +171,7 @@ async def _run_job(job: _ResearchJob) -> None:
         last_exc: Exception | None = None
         for model_name in models_to_try:
             use_responses = should_use_responses_api(model_name)
+            reasoning_effort = job.reasoning_effort if supports_reasoning_effort(model_name) else None
             token_param = completion_token_parameter(model_name)
 
             if use_responses and not hasattr(client, "responses"):
@@ -197,8 +198,9 @@ async def _run_job(job: _ResearchJob) -> None:
                             {"role": "user", "content": [{"type": "input_text", "text": job.user_prompt}]},
                         ],
                         "max_output_tokens": job.max_tokens,
-                        "reasoning": {"effort": job.reasoning_effort or get_reasoning_effort()},
                     }
+                    if reasoning_effort:
+                        request_payload["reasoning"] = {"effort": reasoning_effort}
                     if job.send_temperature is not None:
                         request_payload["temperature"] = job.send_temperature
                     # Responses API rejects `web_search_options`; pass only tooling.
@@ -275,8 +277,9 @@ async def _run_job(job: _ResearchJob) -> None:
                                     {"role": "user", "content": [{"type": "input_text", "text": job.user_prompt}]},
                                 ],
                                 "max_output_tokens": job.max_tokens,
-                                "reasoning": {"effort": job.reasoning_effort or get_reasoning_effort()},
                             }
+                            if reasoning_effort:
+                                req["reasoning"] = {"effort": reasoning_effort}
                             if job.send_temperature is not None:
                                 req["temperature"] = job.send_temperature
                             resp = await client.responses.create(**req)

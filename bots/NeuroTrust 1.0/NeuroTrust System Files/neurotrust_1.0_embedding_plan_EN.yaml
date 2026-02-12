@@ -1,9 +1,19 @@
-## neurotrust_1.0_embedding_plan_EN.yaml
+# neurotrust_1.0_embedding_plan_EN.yaml
+version: 1.2
+supersedes: 1.1
+last_updated: 2026-02-11
+change_reason: >
+  Consolidation of conversation logic into
+  15_NeuroTrust_Conversation_Framework_v3.yaml.
+  Deprecated embeddings 15–18 moved to _deprecated.
+governance_reference: NT-EP-1.2
+deployment_note: Filename remains stable for system integrity.
 
 embedding_plan:
+
   - topic: "DSM-5 Core Diagnoses – Trauma & ADHD"
     type: pdf
-    source: "01 DSM5_Core_Affective_Trauma_ADHD..pdf"
+    source: "01 DSM5_Core_Affective_Trauma_ADHD.pdf"
     usage: diagnostic, legal
     status: uploaded
 
@@ -58,126 +68,48 @@ embedding_plan:
   - topic: "Bias Avoidance Matrix"
     type: pdf
     source: "10 Bias_Avoidance_Matrix.pdf"
-    usage: ethical, structural
+    usage: ethical
     status: uploaded
 
   - topic: "Norms – Gender, Age, Culture"
     type: pdf
     source: "11 Norms_Gender_Age_Culture.pdf"
-    usage: comparative, normative
+    usage: comparative
     status: uploaded
 
   - topic: "WHO & EU Ethics – Mental Health AI"
     type: pdf
     source: "12 AI_Ethics_MentalHealth_WHO_EU.pdf"
-    usage: ethical, standards-based
+    usage: ethical
     status: uploaded
 
   - topic: "Functional Evaluation Vocabulary"
     type: pdf
     source: "13 Functional_Evaluation_Vocabulary.pdf"
-    usage: linguistic, legal
+    usage: documentation_only
     status: uploaded
 
   - topic: "Psych Report Template – PSD/EAA"
     type: pdf
     source: "14 Psych_Report_Template_PSD_EAA.pdf"
-    usage: structural, evaluative
+    usage: documentation_only
     status: uploaded
 
-  - topic: "GPT Clinical Sentence Starters"
-    type: pdf
-    source: "15 GPT_Sentence_Starters_Clinical.pdf"
-    usage: stylistic, conversational
-    status: uploaded
-
-  - topic: "CBT/ICF/MI Conversation Model"
-    type: pdf
-    source: "16 CBT_ICF_MI_Conversation_Model.pdf"
-    usage: conversational, structural
-    status: uploaded
-
-  - topic: "Voice Mode – PSD Dialogue"
-    type: pdf
-    source: "17 Voice_Mode_Structure_PSD.pdf"
-    usage: interactive, structural
-    status: uploaded
-
-  - topic: "EAA-Compliant Intake Flow"
-    type: pdf
-    source: "18 Intake_Flow_Script_EAA_Compliant.pdf"
-    usage: procedural, compliant
-    status: uploaded
+  # ACTIVE CONVERSATION CORE
+  - topic: "NeuroTrust Conversation Framework v3"
+    type: yaml
+    source: "15_NeuroTrust_Conversation_Framework_v3.yaml"
+    usage: conversation_core
+    status: active
 
   - topic: "Legal Disclaimer – Non-Diagnostic"
     type: pdf
     source: "19 Legal_Disclaimer_EAA_NonDiagnosis.pdf"
-    usage: legal, protective
+    usage: legal
     status: uploaded
 
   - topic: "Audit Trail – GPT Diagnostic Logic"
     type: pdf
     source: "20 Audit_Trail_Documentation_Model.pdf"
-    usage: procedural, traceable
+    usage: audit_internal_only
     status: uploaded
-
-license:
-  issuer: Crownland AI
-  version: CAB-2025.1.2
-  reference: crownland.ai/licenses/CAB-2025
-
-chunk_types:
-  legal_frameworks:
-    usage: allowed
-    default_priority: primary
-  psd_framework:
-    usage: allowed
-    default_priority: primary
-  assessment_flow:
-    usage: allowed
-    default_priority: primary
-  compliance:
-    usage: allowed
-    default_priority: primary
-  clinical_core:
-    usage: allowed
-    default_priority: secondary
-  assessment:
-    usage: allowed
-    default_priority: secondary
-  assessment_templates:
-    usage: allowed
-    default_priority: secondary
-  assessment_examples:
-    usage: allowed
-    default_priority: optional
-  conversational_guides:
-    usage: allowed
-    default_priority: optional
-  voice_mode:
-    usage: allowed
-    default_priority: optional
-  ethics:
-    usage: allowed
-    default_priority: optional
-  cultural_clinical:
-    usage: allowed
-    default_priority: optional
-  clinical_conversation:
-    usage: allowed
-    default_priority: optional
-  conversational_diagnostics:
-    usage: allowed
-    default_priority: optional
-
-persona_priority_matrix:
-  neurotrust:
-    primary: [legal_frameworks, psd_framework, compliance, assessment_flow]
-    secondary: [clinical_core, assessment, assessment_templates]
-    optional: [assessment_examples, conversational_guides, voice_mode, ethics, cultural_clinical, clinical_conversation, conversational_diagnostics]
-    disallowed: []
-  all:
-    primary: [legal_frameworks, psd_framework, compliance, assessment_flow]
-    secondary: [clinical_core, assessment, assessment_templates]
-    optional: [assessment_examples, conversational_guides, voice_mode, ethics, cultural_clinical, clinical_conversation, conversational_diagnostics]
-    disallowed: []

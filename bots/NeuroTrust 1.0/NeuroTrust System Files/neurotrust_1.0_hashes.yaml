@@ -1,5 +1,11 @@
-version: '1.0'
-systemprompt_sha256: 13e7e666f7a552855882e3f884eb3f5462d1d4eca4f6a7e6999e524846ad4328
-persona_profile_sha256: 339d15e2ecfffa5e6bc3f678983a79177c67b963124a2101b67c13bf3aaa9e98
-voice_map_sha256: 4e3a2791144288c7d36963a642824afb4410253d8bcabdd872bf43443c678b88
-embedding_index_sha256: 852d485099f8c30c50a8cabc06ea7f42cda3e466488023012c52879a1d7fcb95
+# neurotrust_1.0_hashes.yaml
+version: 1.2
+supersedes: 1.1
+last_updated: 2026-02-11
+governance_reference: NT-HASH-1.2
+note: "Embeddings are not hashed here; only runtime config files."
+
+systemprompt_sha256: "2b32654682a9aeb7b3cd1eca2221d484001e006bb0631acd8f7bfdbe5806bb60"
+persona_profile_sha256: "339d15e2ecfffa5e6bc3f678983a79177c67b963124a2101b67c13bf3aaa9e98"
+voice_map_sha256: "4e3a2791144288c7d36963a642824afb4410253d8bcabdd872bf43443c678b88"
+embedding_index_sha256: "14d3fab4e020530e016c476e74c2f0b9d30820ca1adfc2c849356001bacae12f"

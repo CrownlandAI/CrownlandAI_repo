@@ -1,9 +1,9 @@
 :root {
   --nt-bg-start: #f7fbff;
   --nt-bg-end: #dce8ff;
-  --nt-blob-1: #0f4ba2;
-  --nt-blob-2: #1f77d0;
-  --nt-blob-3: #e02d2d;
+  --nt-blob-1: #4d79bc;
+  --nt-blob-2: #8bb2e2;
+  --nt-blob-3: #f39a9a;
   --nt-text: #0e1b2d;
   --nt-muted: #4f6078;
   --nt-accent: #e02d2d;
@@ -316,33 +316,73 @@ body[data-visit-page="/neurotrust/"] main#top {
 .nt-blob {
   --nt-blob-brightness: 1;
   --nt-blob-shadow-alpha: 0.28;
+  --nt-state-scale: 1;
+  --nt-state-blur: 10px;
+  --nt-state-brightness: 1;
+  --nt-reactive-scale: 1;
+  --nt-reactive-blur: 1;
+  --nt-reactive-brightness: 1;
+  --nt-reactive-speed: 1;
+  --nt-reactive-saturation: 1;
+  --nt-reactive-hue: 0deg;
+  --nt-reactive-shadow-alpha: var(--nt-blob-shadow-alpha);
   position: absolute;
   inset: 0;
   border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%;
   background: linear-gradient(135deg, var(--nt-blob-1), var(--nt-blob-2), var(--nt-blob-3));
   background-size: 200% 200%;
-  filter: blur(10px) brightness(var(--nt-blob-brightness, 1));
-  opacity: 0.9;
+  transform: scale(calc(var(--nt-state-scale, 1) * var(--nt-reactive-scale, 1)));
+  filter: blur(calc(var(--nt-state-blur, 10px) * var(--nt-reactive-blur, 1)))
+    brightness(calc(var(--nt-blob-brightness, 1) * var(--nt-state-brightness, 1) * var(--nt-reactive-brightness, 1)))
+    saturate(var(--nt-reactive-saturation, 1))
+    hue-rotate(var(--nt-reactive-hue, 0deg));
+  opacity: 0.82;
   animation: nt-move 9s ease infinite, nt-morph 14s ease-in-out infinite;
-  box-shadow: 0 22px 70px rgba(162, 188, 255, var(--nt-blob-shadow-alpha, 0.28));
-  transition: transform 0.4s ease, filter 0.4s ease;
+  box-shadow: 0 22px 70px rgba(162, 188, 255, var(--nt-reactive-shadow-alpha, 0.28));
+  transition: transform 320ms ease, filter 320ms ease, box-shadow 320ms ease;
+  will-change: transform, filter, box-shadow;
 }
 
 .nt-blob.is-listening {
-  transform: scale(1.05);
-  filter: blur(6px) brightness(calc(var(--nt-blob-brightness, 1) * 1.02));
+  --nt-state-scale: 1.05;
+  --nt-state-blur: 6px;
+  --nt-state-brightness: 1.02;
   animation: nt-move 8s ease infinite, nt-morph-listening 5s ease-in-out infinite;
 }
 
 .nt-blob.is-speaking {
-  transform: scale(1.02);
-  filter: blur(8px) brightness(calc(var(--nt-blob-brightness, 1) * 1.05));
-  animation: nt-move 3s ease infinite, nt-morph-speaking 3s ease-in-out infinite;
+  --nt-state-scale: 1.02;
+  --nt-state-blur: 8px;
+  --nt-state-brightness: 1.05;
+  animation: nt-move calc(10.5s / var(--nt-reactive-speed, 1)) linear infinite, nt-morph-speaking calc(12.2s / var(--nt-reactive-speed, 1)) ease-in-out infinite;
 }
 
 .nt-subtitles {
   margin: 0;
-  display: none;
+  position: fixed;
+  left: clamp(14px, 2.8vw, 34px);
+  top: 54%;
+  transform: translateY(-50%);
+  width: min(34vw, 420px);
+  min-height: 64px;
+  max-height: 42vh;
+  overflow-y: auto;
+  padding: 0.95rem 1.1rem;
+  border-radius: 16px;
+  border: 1px solid rgba(15, 75, 162, 0.15);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 14px 34px rgba(10, 49, 105, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--nt-text);
+  font-size: 0.97rem;
+  line-height: 1.55;
+  opacity: 0.96;
+  z-index: 7;
+}
+
+.nt-subtitles.hint {
+  color: var(--nt-muted);
 }
 
 .nt-controls {
@@ -439,6 +479,9 @@ body[data-visit-page="/neurotrust/"] main#top {
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s ease, color 0.3s ease, background 0.3s ease;
   position: relative;
   z-index: 2;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .nt-mic-btn.is-idle {
@@ -449,6 +492,7 @@ body[data-visit-page="/neurotrust/"] main#top {
 
 .nt-mic-btn.is-arming {
   transform: scale(1.02);
+  background: #fff3f3;
   color: var(--nt-accent);
   box-shadow: 0 14px 36px rgba(212, 163, 115, 0.3);
 }
@@ -464,6 +508,7 @@ body[data-visit-page="/neurotrust/"] main#top {
   color: #fff;
   transform: scale(1.08);
   box-shadow: 0 18px 52px rgba(212, 163, 115, 0.36);
+  animation: nt-recording-pulse 1.2s ease-in-out infinite;
 }
 
 .nt-mic-btn.is-speaking {
@@ -628,17 +673,16 @@ body[data-visit-page="/neurotrust/"] main#top {
 }
 
 @keyframes nt-morph-listening {
-  0% { border-radius: 50%; transform: scale(1); }
-  50% { border-radius: 42%; transform: scale(1.05); }
-  100% { border-radius: 50%; transform: scale(1); }
+  0% { border-radius: 52% 48% 46% 54% / 50% 44% 56% 50%; }
+  50% { border-radius: 46% 54% 52% 48% / 44% 56% 46% 54%; }
+  100% { border-radius: 52% 48% 46% 54% / 50% 44% 56% 50%; }
 }
 
 @keyframes nt-morph-speaking {
-  0% { transform: scale(1); border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%; }
-  25% { transform: scale(1.1); border-radius: 50% 50% 50% 50% / 50% 50% 50% 50%; }
-  50% { transform: scale(0.96); border-radius: 30% 60% 70% 40% / 50% 60% 30% 60%; }
-  75% { transform: scale(1.08); border-radius: 72% 28% 32% 68% / 30% 72% 70% 30%; }
-  100% { transform: scale(1); border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%; }
+  0% { border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%; }
+  35% { border-radius: 55% 45% 42% 58% / 52% 40% 60% 48%; }
+  70% { border-radius: 62% 38% 44% 56% / 48% 62% 38% 52%; }
+  100% { border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%; }
 }
 
 @keyframes nt-ripple {
@@ -649,6 +693,11 @@ body[data-visit-page="/neurotrust/"] main#top {
 @keyframes nt-pop-in {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes nt-recording-pulse {
+  0%, 100% { box-shadow: 0 18px 52px rgba(212, 163, 115, 0.36); }
+  50% { box-shadow: 0 22px 62px rgba(212, 163, 115, 0.5); }
 }
 
 @media (max-width: 900px) {
@@ -671,6 +720,13 @@ body[data-visit-page="/neurotrust/"] main#top {
     justify-content: space-between;
     gap: 1.2rem;
     padding: 0.85rem 1.2rem;
+  }
+  .nt-subtitles {
+    position: static;
+    transform: none;
+    width: min(92vw, 560px);
+    max-height: 30vh;
+    margin-top: 0.15rem;
   }
 }
 

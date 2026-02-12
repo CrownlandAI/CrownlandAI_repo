@@ -49,7 +49,7 @@
     <div class="nt-blob-wrap">
       <div class="nt-blob" id="nt-blob"></div>
     </div>
-    <p class="nt-subtitles hint visible" id="nt-subtitle">{% trans "Tap the microphone to start speaking." %}</p>
+    <p class="nt-subtitles hint visible" id="nt-subtitle">{% trans "Press the microphone once to start recording, then press again to send." %}</p>
   </main>
 
   <div class="nt-controls">
@@ -66,7 +66,7 @@
       <div class="nt-mic">
         <div class="nt-ripple"></div>
         <div class="nt-ripple"></div>
-        <button id="nt-record" class="nt-mic-btn" type="button" aria-pressed="false" title="{% trans 'Toggle microphone' %}">
+        <button id="nt-record" class="nt-mic-btn" type="button" aria-pressed="false" title="{% trans 'Start or stop recording' %}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
@@ -87,7 +87,7 @@
         <span class="nt-label">{% trans "Leave" %}</span>
       </div>
     </div>
-    <p class="nt-mic-hint">{% trans "Hold the microphone to speak, release to send. Short taps won't record." %}</p>
+    <p class="nt-mic-hint">{% trans "Press once to record. Press again to stop and send." %}</p>
   </div>
 </section>
 

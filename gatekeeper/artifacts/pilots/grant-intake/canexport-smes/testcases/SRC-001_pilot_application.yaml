@@ -1,0 +1,112 @@
+application:
+  program_id: "CA-CanExport-SMEs"
+  program_version: "2025-26"
+  submission:
+    submitted_at: "2026-02-10T14:22:00Z"
+    fiscal_year: "2025-2026"
+    requested_funding_cad: 45000
+    total_project_cost_cad: 90000
+    project_duration_months: 10
+    project_start_date: "2026-04-15"
+    project_end_date: "2027-02-15"
+
+applicant:
+  legal_name: "Northstar Analytics Inc."
+  legal_form: "Corporation"
+  for_profit: true
+  incorporation_country: "Canada"
+  incorporation_province: "Ontario"
+  cra_business_number:
+    value: "123456789RC0001"
+    status: "active"
+  established_in_canada: true
+  employees_fte: 42
+  annual_revenue_cad:
+    amount: 3200000
+    reporting_basis: "last_complete_tax_year"
+  ownership:
+    parent_company: null
+    subsidiaries: []
+    affiliates: []
+  legal_signing_authority:
+    name: "Alex Morgan"
+    role: "CEO"
+    email: "alex.morgan@northstar-analytics.ca"
+    authority_confirmed: true
+
+sector:
+  primary_sector: "Information Technology"
+  excluded_sector_flags:
+    recreational_cannabis: false
+    tobacco_vaping: false
+    unabated_fossil_fuel: false
+    trade_dispute_sensitive: false
+
+products_services:
+  description: "Predictive analytics software for logistics optimization"
+  canadian_origin:
+    developed_in_canada: true
+    manufactured_in_canada: true
+    value_added_explanation: "Core IP, development, and commercialization are Canada-based"
+  legal_ownership_confirmed: true
+
+target_markets:
+  selection:
+    markets:
+      - country: "Germany"
+        sub_national_market: null
+        previous_sales_cad_last_period: 45000
+        previous_sales_share_percent: 1.4
+      - country: "France"
+        sub_national_market: null
+        previous_sales_cad_last_period: 20000
+        previous_sales_share_percent: 0.6
+    total_markets_count: 2
+    includes_united_states: false
+  new_market_confirmation: true
+  sanctions_check:
+    any_sanctioned_market: false
+  affiliate_presence_check:
+    affiliated_company_present: false
+
+destinations:
+  - country: "Germany"
+    purpose: "Trade fair participation"
+  - country: "France"
+    purpose: "Client meetings"
+
+project_constraints:
+  one_active_canexport_project: true
+  other_canexport_stream_active: false
+  total_canexport_funding_this_fiscal_year_cad: 45000
+  stacking_limit:
+    other_government_funding_percent: 20
+    within_75_percent_limit: true
+
+documents:
+  articles_of_incorporation:
+    provided: true
+    source: "Corporations Canada"
+  revenue_declaration:
+    document_type: "GST34"
+    provided: true
+    reporting_period: "2024"
+  disclosure_of_relationships:
+    consultants_declared: true
+    affiliations_declared: true
+
+activities_overview:
+  categories_used:
+    - "A"
+    - "B"
+    - "C"
+  consultants:
+    independent_confirmed: true
+    arm_length_confirmed: true
+    based_in_target_or_canada: true
+
+compliance_attestations:
+  information_complete: true
+  information_current: true
+  no_false_statements: true
+  acceptance_of_program_conditions: true

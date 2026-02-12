@@ -12,6 +12,7 @@ _DEFAULT_WHISPER_MODEL = "gpt-4o-mini-transcribe"
 _DEFAULT_WHISPER_CHUNK_SECONDS = 18
 _DEFAULT_WHISPER_TIMEOUT_SECONDS = 45.0
 _RESPONSES_MODEL_PREFIXES: Tuple[str, ...] = ("gpt-5",)
+_REASONING_EFFORT_MODEL_PREFIXES: Tuple[str, ...] = ("gpt-5",)
 _DEFAULT_REASONING_EFFORT = "medium"
 _DEFAULT_RESPONSES_MAX_TOKENS = 4096
 _DEFAULT_CHAT_COMPLETION_MAX_TOKENS = 800
@@ -129,6 +130,15 @@ def should_use_responses_api(model: Optional[str]) -> bool:
         if flag in {"1", "true", "yes", "on"}:
             return True
     return _is_responses_model(model)
+
+
+def supports_reasoning_effort(model: Optional[str]) -> bool:
+    """Return True when the model supports the `reasoning.effort` request field."""
+    try:
+        norm = (model or "").strip().lower()
+    except Exception:
+        return False
+    return any(norm.startswith(prefix) for prefix in _REASONING_EFFORT_MODEL_PREFIXES)
 
 
 def get_reasoning_effort(default: str = _DEFAULT_REASONING_EFFORT) -> str:

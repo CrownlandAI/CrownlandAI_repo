@@ -43,13 +43,16 @@ class SessionMemory:
     def __init__(self, *, max_turns: int = 5, max_summaries: int = 5) -> None:
         self._turns: Deque[TurnSnippet] = deque(maxlen=max_turns)
         self._summaries: Deque[str] = deque(maxlen=max_summaries)
+        self._full_turns: List[TurnSnippet] = []
 
     def add_turn(self, user_text: str, bot_text: str) -> None:
         user_norm = _normalize_text(user_text)
         bot_norm = _normalize_text(bot_text)
         if not user_norm or not bot_norm:
             return
-        self._turns.append(TurnSnippet(user=user_norm, bot=bot_norm))
+        snippet = TurnSnippet(user=user_norm, bot=bot_norm)
+        self._turns.append(snippet)
+        self._full_turns.append(snippet)
         summary_line = f"{_shorten(user_norm, 80)} → {_first_sentence(bot_norm, 160)}"
         self._summaries.append(summary_line)
 
@@ -65,6 +68,16 @@ class SessionMemory:
         selected = list(self._turns)[-max(1, limit) :]
         lines: List[str] = []
         for turn in selected:
+            lines.append(f"User: {turn.user}")
+            lines.append(f"{persona_name}: {turn.bot}")
+        return "\n".join(lines)
+
+    def full_dialogue(self, persona: str) -> str:
+        if not self._full_turns:
+            return ""
+        persona_name = _persona_label(persona)
+        lines: List[str] = []
+        for turn in self._full_turns:
             lines.append(f"User: {turn.user}")
             lines.append(f"{persona_name}: {turn.bot}")
         return "\n".join(lines)
