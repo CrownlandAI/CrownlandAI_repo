@@ -1,80 +1,70 @@
 # neurotrust_embedding_index.yaml
-version: 1.2
-supersedes: 1.1
-last_updated: 2026-02-11
+version: 1.4
+supersedes: 1.3
+last_updated: 2026-02-13
 change_reason: >
-  Conversation core replaced by
-  15_NeuroTrust_Conversation_Framework_v3.yaml.
-  Deprecated 15–18 removed from active index.
-governance_reference: NT-EI-1.2
+  Added active embeddings 16–18 (task taxonomy, task state model, integrity flag model).
+governance_reference: NT-EI-1.4
 deployment_note: Active index excludes deprecated embeddings.
 
 sources:
 
-  - file: "01 DSM5_Core_Affective_Trauma_ADHD.pdf"
+  - file: "01_DSM5_Core_Affective_Trauma_ADHD.md"
     title: "DSM-5 Core Affective, Trauma & ADHD Profiles"
     category: clinical_core
 
-  - file: "02 ICD11_Criteria_MentalHealth.pdf"
+  - file: "02_ICD11_Criteria_MentalHealth.md"
     title: "ICD-11 Diagnostic Criteria"
     category: clinical_core
 
-  - file: "03 Differential_Diagnosis_Manual.pdf"
-    title: "Differential Diagnosis Manual"
-    category: clinical_core
-
-  - file: "04 Case_Narratives_PTSD_Anonymized.pdf"
+  - file: "04_Case_Narratives_PTSD_Anonymized.md"
     title: "PTSD Case Narratives"
     category: assessment_examples
 
-  - file: "05 Sample_Psych_Evaluations_Legal_Format.pdf"
-    title: "Legal Evaluation Format Examples"
-    category: assessment_templates
-
-  - file: "06 Speech_Pattern_Profiles.pdf"
+  - file: "06_Speech_Pattern_Profiles.md"
     title: "Speech Pattern Profiles"
     category: conversational_diagnostics
 
-  - file: "07 EAA_Accessibility_Excerpts.pdf"
+  - file: "07_EAA_Accessibility_Excerpts.md"
     title: "European Accessibility Act Excerpts"
     category: legal_frameworks
 
-  - file: "08 ADA_FHA_ACAA_PSD_Regulations.pdf"
+  - file: "08_ADA_FHA_ACAA_PSD_Regulations.md"
     title: "ADA / FHA / ACAA Regulations"
     category: legal_frameworks
 
-  - file: "09 Disability_Argumentation_Framework.pdf"
+  - file: "09_Disability_Argumentation_Framework.md"
     title: "Disability Argumentation Framework"
     category: psd_framework
 
-  - file: "10 Bias_Avoidance_Matrix.pdf"
+  - file: "10_Bias_Avoidance_Matrix.md"
     title: "Bias Avoidance Matrix"
     category: ethics
 
-  - file: "11 Norms_Gender_Age_Culture.pdf"
-    title: "Norms – Gender, Age, Culture"
-    category: cultural_clinical
-
-  - file: "12 AI_Ethics_MentalHealth_WHO_EU.pdf"
+  - file: "12_AI_Ethics_MentalHealth_WHO_EU.md"
     title: "AI Ethics – Mental Health"
     category: ethics
 
-  - file: "13 Functional_Evaluation_Vocabulary.pdf"
-    title: "Functional Evaluation Vocabulary (Post-Session)"
-    category: documentation_only
-
-  - file: "14 Psych_Report_Template_PSD_EAA.pdf"
-    title: "PSD Report Template"
-    category: documentation_only
-
-  - file: "15_NeuroTrust_Conversation_Framework_v3.yaml"
-    title: "NeuroTrust Conversation Framework v3 (Core)"
+  - file: "15_NeuroTrust_Conversation_Framework_v4.yaml"
+    title: "NeuroTrust Conversation Framework v4.1 (Core)"
     category: conversation_core
 
-  - file: "19 Legal_Disclaimer_EAA_NonDiagnosis.pdf"
+  - file: "16_NeuroTrust_PSD_Task_Taxonomy_International_v1.yaml"
+    title: "PSD Task Taxonomy – International (v1)"
+    category: psd_framework
+
+  - file: "17_NeuroTrust_Task_State_Model_v1.yaml"
+    title: "Task State Model (v1)"
+    category: psd_framework
+
+  - file: "18_NeuroTrust_Integrity_Flag_Model_v1.yaml"
+    title: "Integrity Flag Model (v1)"
+    category: compliance
+
+  - file: "19_Legal_Disclaimer_EAA_NonDiagnosis.md"
     title: "Legal Disclaimer – Non Diagnosis"
     category: legal_frameworks
 
-  - file: "20 Audit_Trail_Documentation_Model.pdf"
+  - file: "20_Audit_Trail_Documentation_Model.md"
     title: "Audit Trail Documentation Model"
     category: compliance

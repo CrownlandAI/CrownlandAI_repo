@@ -1,12 +1,11 @@
 # neurotrust_1.0_embedding_plan_EN.yaml
-version: 1.2
-supersedes: 1.1
-last_updated: 2026-02-11
+version: 1.3
+supersedes: 1.2
+last_updated: 2026-02-13
 change_reason: >
-  Consolidation of conversation logic into
-  15_NeuroTrust_Conversation_Framework_v3.yaml.
-  Deprecated embeddings 15–18 moved to _deprecated.
-governance_reference: NT-EP-1.2
+  Conversation core reference aligned to v4.
+  Reactivated and added embeddings 16–18 as active YAML embeddings.
+governance_reference: NT-EP-1.3
 deployment_note: Filename remains stable for system integrity.
 
 embedding_plan:
@@ -95,11 +94,28 @@ embedding_plan:
     usage: documentation_only
     status: uploaded
 
-  # ACTIVE CONVERSATION CORE
-  - topic: "NeuroTrust Conversation Framework v3"
+  - topic: "NeuroTrust Conversation Framework v4"
     type: yaml
-    source: "15_NeuroTrust_Conversation_Framework_v3.yaml"
+    source: "15_NeuroTrust_Conversation_Framework_v4.yaml"
     usage: conversation_core
+    status: active
+
+  - topic: "PSD Task Taxonomy – International (v1)"
+    type: yaml
+    source: "16_NeuroTrust_PSD_Task_Taxonomy_International_v1.yaml"
+    usage: taxonomy_core
+    status: active
+
+  - topic: "Task State Model (v1)"
+    type: yaml
+    source: "17_NeuroTrust_Task_State_Model_v1.yaml"
+    usage: state_model
+    status: active
+
+  - topic: "Integrity Flag Model (v1)"
+    type: yaml
+    source: "18_NeuroTrust_Integrity_Flag_Model_v1.yaml"
+    usage: integrity_model
     status: active
 
   - topic: "Legal Disclaimer – Non-Diagnostic"

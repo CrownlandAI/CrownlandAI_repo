@@ -1,0 +1,52 @@
+version: 1.0
+supersedes: null
+last_updated: 2026-02-13
+internal_reference: NT-INTEGRITY-FLAG-18
+status: active
+
+integrity_flags:
+
+  - code: IF-01
+    label: Missing_Disability_Link
+    trigger_condition: Task description lacks explicit psychiatric or comorbid-psychiatric linkage.
+    severity: critical
+
+  - code: IF-02
+    label: Protection_Behavior_Indicated
+    trigger_condition: Task implies guarding, aggression, or territorial defense.
+    severity: critical
+
+  - code: IF-03
+    label: Vague_Functional_Claim
+    trigger_condition: Outcome described without observable trigger-behavior-outcome chain.
+    severity: high
+
+  - code: IF-04
+    label: Standalone_Medical_Task
+    trigger_condition: Medical task described without psychiatric linkage.
+    severity: high
+
+  - code: IF-05
+    label: Pure_Companionship_Frame
+    trigger_condition: Description relies solely on emotional comfort without structured task logic.
+    severity: medium
+
+  - code: IF-06
+    label: Non_Deterministic_Alert_Claim
+    trigger_condition: Claim that dog detects everything without defined signaling pattern.
+    severity: high
+
+  - code: IF-07
+    label: Cross_Domain_Misuse
+    trigger_condition: MED-X or MOB-X invoked without psych-trigger justification.
+    severity: high
+
+  - code: IF-08
+    label: No_Demonstrable_Outcome
+    trigger_condition: Functional benefit cannot be behaviorally described.
+    severity: medium
+
+flag_resolution_logic:
+  - critical flags block progression to verification.
+  - high flags require clarification before verification.
+  - medium flags require documentation refinement.

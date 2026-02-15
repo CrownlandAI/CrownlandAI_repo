@@ -1,12 +1,12 @@
 # neurotrust_1.0_botprofile_EN.yaml
-version: 1.2
-supersedes: 1.1
-last_updated: 2026-02-11
+version: 1.3
+supersedes: 1.2
+last_updated: 2026-02-13
 change_reason: >
-  Conversation embeddings consolidated: 15/16/17/18 removed from active sources.
-  New conversation core is 15_NeuroTrust_Conversation_Framework_v3.yaml.
-  Persona profile reference made explicit to avoid MD/YAML ambiguity.
-governance_reference: NT-BP-1.2
+  Conversation core updated to v4.1 and aligned with systemprompt 1.4.
+  Tri-output internal artifacts required (human review brief + structured packet).
+  Fixed outdated v3 reference.
+governance_reference: NT-BP-1.3
 deployment_note: Filename remains stable for deployment integrity.
 
 bot_id: neurotrust
@@ -29,108 +29,78 @@ persona_profile_deprecated_docs:
 embedding_sources:
   - topic: "DSM-5 Core Diagnoses – Trauma & ADHD"
     type: pdf
-    source: "01 DSM5_Core_Affective_Trauma_ADHD.pdf"
+    source: "01_DSM5_Core_Affective_Trauma_ADHD.md"
     usage: diagnostic, legal
     status: uploaded
 
   - topic: "ICD-11 – Mental Health Criteria"
     type: pdf
-    source: "02 ICD11_Criteria_MentalHealth.pdf"
+    source: "02_ICD11_Criteria_MentalHealth.md"
     usage: diagnostic
-    status: uploaded
-
-  - topic: "Differential Diagnosis Manual"
-    type: pdf
-    source: "03 Differential_Diagnosis_Manual.pdf"
-    usage: diagnostic, evaluative
     status: uploaded
 
   - topic: "Case Narratives – PTSD (Anonymized)"
     type: pdf
-    source: "04 Case_Narratives_PTSD_Anonymized.pdf"
+    source: "04_Case_Narratives_PTSD_Anonymized.md"
     usage: narrative, contextual
-    status: uploaded
-
-  - topic: "Legal Format – Psych Evaluations"
-    type: pdf
-    source: "05 Sample_Psych_Evaluations_Legal_Format.pdf"
-    usage: formal, legal
     status: uploaded
 
   - topic: "Speech Pattern Profiles – Symptoms"
     type: pdf
-    source: "06 Speech_Pattern_Profiles.pdf"
+    source: "06_Speech_Pattern_Profiles.md"
     usage: linguistic, diagnostic
     status: uploaded
 
   - topic: "European Accessibility Act (EAA)"
     type: pdf
-    source: "07 EAA_Accessibility_Excerpts.pdf"
+    source: "07_EAA_Accessibility_Excerpts.md"
     usage: legal, EU-compliant
     status: uploaded
 
   - topic: "ADA/FHA/ACAA Regulations (USA)"
     type: pdf
-    source: "08 ADA_FHA_ACAA_PSD_Regulations.pdf"
+    source: "08_ADA_FHA_ACAA_PSD_Regulations.md"
     usage: legal, US-compliant
     status: uploaded
 
   - topic: "Disability Argumentation Framework"
     type: pdf
-    source: "09 Disability_Argumentation_Framework.pdf"
+    source: "09_Disability_Argumentation_Framework.md"
     usage: legal, structural
     status: uploaded
 
   - topic: "Bias Avoidance Matrix"
     type: pdf
-    source: "10 Bias_Avoidance_Matrix.pdf"
+    source: "10_Bias_Avoidance_Matrix.md"
     usage: ethical
-    status: uploaded
-
-  - topic: "Norms – Gender, Age, Culture"
-    type: pdf
-    source: "11 Norms_Gender_Age_Culture.pdf"
-    usage: comparative, normative
     status: uploaded
 
   - topic: "WHO & EU Ethics – Mental Health AI"
     type: pdf
-    source: "12 AI_Ethics_MentalHealth_WHO_EU.pdf"
+    source: "12_AI_Ethics_MentalHealth_WHO_EU.md"
     usage: ethical, standards-based
     status: uploaded
 
-  # Post-session only (must not be used as live dialog phrasing source)
-  - topic: "Functional Evaluation Vocabulary"
-    type: pdf
-    source: "13 Functional_Evaluation_Vocabulary.pdf"
-    usage: documentation_only, post_session
-    status: uploaded
-
-  - topic: "Psych Report Template – PSD/EAA"
-    type: pdf
-    source: "14 Psych_Report_Template_PSD_EAA.pdf"
-    usage: documentation_only, internal
-    status: uploaded
-
-  # ✅ Single active conversation core
-  - topic: "NeuroTrust Conversation Framework v3"
-    type: yaml
-    source: "15_NeuroTrust_Conversation_Framework_v3.yaml"
-    usage: conversation_core, internal_only
-    status: active
-
+  # Documentation safety layer (post-session guidance only)
   - topic: "Legal Disclaimer – Non-Diagnostic"
     type: pdf
-    source: "19 Legal_Disclaimer_EAA_NonDiagnosis.pdf"
+    source: "19_Legal_Disclaimer_EAA_NonDiagnosis.md"
     usage: legal, protective
     status: uploaded
 
   # Internal only
   - topic: "Audit Trail – Documentation Model"
     type: pdf
-    source: "20 Audit_Trail_Documentation_Model.pdf"
+    source: "20_Audit_Trail_Documentation_Model.md"
     usage: audit_internal_only
     status: uploaded
+
+  # ✅ Single active conversation core
+  - topic: "NeuroTrust Conversation Framework v4.1"
+    type: yaml
+    source: "15_NeuroTrust_Conversation_Framework_v4.yaml"
+    usage: conversation_core, internal_only
+    status: active
 
 # Hard behavioural flags (runtime)
 system_behaviour:
@@ -138,6 +108,12 @@ system_behaviour:
   time_awareness: true
   disclosure_of_internals: prohibited
   off_domain_drift: prohibited
+
+# Internal artifact requirements (tri-output)
+internal_artifacts:
+  require_human_review_brief: true
+  require_structured_intake_packet: true
+  downstream_generation_requires_human_gate: true
 
 license:
   issuer: CrownlandAI

@@ -1,3 +1,14 @@
+# =============================================================================
+# NeuroTrust Backend Module
+# File: rag.py
+# Version: 2.0
+# Date: 2026-02-13
+# Change Scope:
+# - Added PSD Task Taxonomy embedding category
+# - Added Task_State and Integrity_Flag embedding hooks
+# - Adjusted category inference for taxonomy anchoring
+# =============================================================================
+# rag.py
 from __future__ import annotations
 
 from typing import List, Optional, Sequence, Tuple
@@ -6,14 +17,18 @@ from backend.core import embeddings
 
 # NeuroTrust-specific retrieval tuning: prefer legal/flow/PSD material, cap context size,
 # and skip RAG for obvious small-talk inputs.
-DEFAULT_MAX_CONTEXT_CHARS = 1800
-DEFAULT_TOP_K = 4
+DEFAULT_MAX_CONTEXT_CHARS = 2200
+DEFAULT_TOP_K = 5
 
+# Include taxonomy support as a base category so tasks stay anchored.
 _BASE_CATEGORIES = (
     "legal_frameworks",
     "psd_framework",
     "compliance",
     "assessment_flow",
+    "psd_task_taxonomy",          # NEW (Taxonomy Universe)
+    "task_state_model",           # NEW (Observed/Emerging/Developmental)
+    "integrity_flag_model",       # NEW (Integrity flags)
 )
 
 _LEGAL_TERMS = (
@@ -42,6 +57,7 @@ _LEGAL_TERMS = (
     "rights",
     "travel",
 )
+
 _CLINICAL_TERMS = (
     "panic",
     "anxiety",
@@ -55,7 +71,10 @@ _CLINICAL_TERMS = (
     "sleep",
     "symptom",
     "fear",
+    "dissociation",
+    "dissociat",
 )
+
 _REPORT_TERMS = (
     "report",
     "letter",
@@ -69,6 +88,7 @@ _REPORT_TERMS = (
     "evidence",
     "note",
 )
+
 _GUIDE_TERMS = (
     "script",
     "conversation",
@@ -77,6 +97,30 @@ _GUIDE_TERMS = (
     "respond",
     "phrasing",
     "prompt",
+)
+
+_TASK_TERMS = (
+    "task",
+    "tasks",
+    "personal task",
+    "task map",
+    "taxonomy",
+    "category",
+    "category_code",
+    "task_state",
+    "observed",
+    "emerging",
+    "developmental",
+    "int",
+    "alt",
+    "dps",
+    "cog",
+    "soc",
+    "ngt",
+    "saf",
+    "med-x",
+    "mob-x",
+    "pres",
 )
 
 
@@ -92,7 +136,7 @@ def should_use_neurotrust_rag(text: str, turn_index: Optional[int] = None) -> bo
     """
     Gate RAG usage for NeuroTrust:
     - Skip chit-chat/very short inputs unless they contain critical domain terms.
-    - Allow RAG on key legal/clinical keywords even when the input is brief.
+    - Allow RAG on key legal/clinical/task keywords even when the input is brief.
     """
     clean = (text or "").strip()
     if not clean:
@@ -104,6 +148,7 @@ def should_use_neurotrust_rag(text: str, turn_index: Optional[int] = None) -> bo
         "ptsd",
         "adhd",
         "anxiety",
+        "dissociation",
         "ada",
         "acaa",
         "eaa",
@@ -114,6 +159,9 @@ def should_use_neurotrust_rag(text: str, turn_index: Optional[int] = None) -> bo
         "accommodation",
         "work",
         "job",
+        "task",
+        "tasks",
+        "taxonomy",
     )
     if any(term in low for term in critical_terms):
         return True
@@ -127,21 +175,29 @@ def should_use_neurotrust_rag(text: str, turn_index: Optional[int] = None) -> bo
 
 
 def infer_neurotrust_categories(text: str) -> List[str]:
-    """Map user intent to embedding categories with a legal/compliance bias."""
+    """Map user intent to embedding categories with legal/compliance + taxonomy bias."""
     low = _normalize(text)
     categories: List[str] = list(_BASE_CATEGORIES)
 
     if _contains_any(low, _LEGAL_TERMS):
         categories.extend(["legal_frameworks", "psd_framework", "compliance"])
+
     if _contains_any(low, _CLINICAL_TERMS):
         categories.extend(["clinical_core", "assessment_flow", "assessment"])
+
     if _contains_any(low, _REPORT_TERMS):
         categories.extend(["assessment_templates", "assessment", "compliance"])
+
     if _contains_any(low, _GUIDE_TERMS):
         categories.extend(["voice_mode", "conversational_guides"])
+
+    if _contains_any(low, _TASK_TERMS):
+        categories.extend(["psd_task_taxonomy", "task_state_model", "integrity_flag_model"])
+
     if "ethic" in low or "bias" in low or "integrity" in low:
         categories.append("ethics")
 
+    # stable de-dup + order preservation
     seen = set()
     ordered: List[str] = []
     for cat in categories:

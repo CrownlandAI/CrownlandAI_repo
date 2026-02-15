@@ -1,0 +1,164 @@
+version: 1.0
+supersedes: null
+last_updated: 2026-02-13
+internal_reference: NT-PSD-TAX-INTL-16
+status: active
+
+ontology_scope: >
+  NeuroTrust establishes task candidates at foundation level.
+  Documentation readiness is evaluated later (video + human review).
+  This is not a certification ontology.
+
+category_codes:
+  - INT
+  - ALT
+  - DPS
+  - COG
+  - SOC
+  - NGT
+  - SAF
+  - MED-X
+  - MOB-X
+  - PRES
+
+cross_domain_rule: >
+  Mobility- or Medical-near tasks are permissible if functionally psychiatric
+  or comorbid-psychiatric justified. Guard or protection tasks are excluded.
+
+taxonomy:
+
+  - code: INT
+    label: Interruptive Tasks
+    definition: Dog interrupts escalating or maladaptive psychiatric states.
+    allowed_subtypes:
+      - Tactile_Interruption
+      - Proximity_Interruption
+      - Redirective_Alert
+    exclusions:
+      - Protection_or_Aggression_Based_Behavior
+    disability_link_required: true
+    cross_domain_allowed:
+      - MED-X_if_comorbid_episode_present
+    evidence_logic: Trigger → Dog_Behavior → Functional_Outcome must be definable.
+
+  - code: ALT
+    label: Alerting_and_Detection
+    definition: Dog detects early warning signs and signals onset of psychiatric episodes.
+    allowed_subtypes:
+      - Emotional_Alert
+      - Sleep_Disturbance_Alert
+      - Cross_Alert
+    exclusions:
+      - Non_specific_intuition_claims
+    disability_link_required: true
+    cross_domain_allowed:
+      - MED-X_psych_linked
+    evidence_logic: Consistent signaling pattern must be demonstrable.
+
+  - code: DPS
+    label: Deep_Pressure_and_Sensory_Modulation
+    definition: Dog provides structured pressure or tactile regulation during dysregulation.
+    allowed_subtypes:
+      - Deep_Pressure_Therapy
+      - Tactile_Grounding
+      - Sustained_Contact
+    exclusions:
+      - Mere_Companionship_without_functional_effect
+    disability_link_required: true
+    cross_domain_allowed:
+      - MOB-X_if_freeze_related
+    evidence_logic: Functional arousal reduction must be describable.
+
+  - code: COG
+    label: Memory_and_Cognitive_Support
+    definition: Dog supports executive functioning and structured routine stability.
+    allowed_subtypes:
+      - Medication_Reminder
+      - Morning_Activation
+      - Transition_Cue
+    exclusions:
+      - Pure_motivational_presence
+    disability_link_required: true
+    cross_domain_allowed:
+      - MED-X_if_comorbid_context
+    evidence_logic: Structured cue-response chain required.
+
+  - code: SOC
+    label: Social_Mediation_and_Boundary
+    definition: Dog creates distance, exit support, or regulated social navigation.
+    allowed_subtypes:
+      - Personal_Space_Buffer
+      - Exit_Signal
+      - Crowd_Navigation_Cue
+    exclusions:
+      - Guard_or_Territorial_Protection
+    disability_link_required: true
+    cross_domain_allowed:
+      - MOB-X_if_psych_triggered
+    evidence_logic: Realistic environmental trigger required.
+
+  - code: NGT
+    label: Nighttime_and_Recovery
+    definition: Dog responds to nocturnal dysregulation and post-episode instability.
+    allowed_subtypes:
+      - Nightmare_Interruption
+      - Post_Episode_Support
+    exclusions:
+      - Passive_sleeping_without_response_logic
+    disability_link_required: true
+    cross_domain_allowed:
+      - MED-X_if_psych_linked_nocturnal_event
+    evidence_logic: Clear response sequence required.
+
+  - code: SAF
+    label: Safety_and_Help_Seeking
+    definition: Dog enables help access or reduces risk during psychiatric episodes.
+    allowed_subtypes:
+      - Get_Help
+      - Bring_ID
+      - Guide_Home
+    exclusions:
+      - Aggressive_or_protective_behavior
+    disability_link_required: true
+    cross_domain_allowed:
+      - MED-X
+      - MOB-X
+    evidence_logic: Concrete safety-restoration outcome required.
+
+  - code: MED-X
+    label: Medical_Response_Psych_Linked
+    definition: Medical alert or response linked to psychiatric or comorbid-psychiatric condition.
+    allowed_subtypes:
+      - Prodromal_Alert
+      - Medication_Retrieval
+      - Post_Event_Stabilization
+    exclusions:
+      - Standalone_medical_task_without_psych_link
+    disability_link_required: true
+    cross_domain_allowed: []
+    evidence_logic: Physiological marker or psych episode must be clearly defined.
+
+  - code: MOB-X
+    label: Mobility_Guidance_Psych_Linked
+    definition: Orientation or movement support triggered by psychiatric state.
+    allowed_subtypes:
+      - Guide_to_Safe_Spot
+      - Stair_Guidance
+      - Freeze_Release
+    exclusions:
+      - Physically_risky_manipulation_tasks
+    disability_link_required: true
+    cross_domain_allowed: []
+    evidence_logic: Safety and control must be demonstrable.
+
+  - code: PRES
+    label: Structured_Therapeutic_Presence
+    definition: Trained regulatory presence with defined functional purpose.
+    allowed_subtypes:
+      - Relational_Anchoring
+      - Continuous_Co_Regulation
+    exclusions:
+      - Simple_pet_companionship
+    disability_link_required: true
+    cross_domain_allowed: []
+    evidence_logic: Structured and repeatable presence logic required.

@@ -1,0 +1,43 @@
+version: 1.0
+supersedes: null
+last_updated: 2026-02-13
+internal_reference: NT-TASK-STATE-17
+status: active
+
+task_state_axis:
+  allowed_values:
+    - Observed
+    - Emerging
+    - Developmental
+  definitions:
+    Observed: Task behavior reliably present in real-life context.
+    Emerging: Task behavior intermittently present but not yet stable.
+    Developmental: Task logic introduced but not consistently performed.
+
+confidence_level_axis:
+  allowed_values:
+    - High
+    - Medium
+    - Low
+  definitions:
+    High: Clear and consistent behavior-outcome linkage.
+    Medium: Functional pattern visible but not fully stabilized.
+    Low: Functional hypothesis present but limited behavioral evidence.
+
+evidence_state_axis:
+  allowed_values:
+    - Pre-Video
+    - In-Training
+    - Video-Ready
+    - Verified
+  definitions:
+    Pre-Video: Described and structurally plausible, no recorded proof.
+    In-Training: Active skill development with partial validation.
+    Video-Ready: Demonstrable on request under defined trigger conditions.
+    Verified: Reviewed under NeuroTrust human verification protocol.
+
+deterministic_constraints:
+  - Task_State must be one of allowed_values.
+  - Confidence_Level must be one of allowed_values.
+  - Evidence_State must be one of allowed_values.
+  - No additional state values permitted.
